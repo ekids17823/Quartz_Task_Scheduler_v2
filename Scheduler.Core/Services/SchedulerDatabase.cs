@@ -1,0 +1,37 @@
+using Microsoft.Data.Sqlite;
+
+namespace Scheduler.Core.Services;
+
+public interface ISchedulerDatabase
+{
+    string DbPath { get; }
+    string ConnectionString { get; }
+    SqliteConnection CreateConnection();
+}
+
+public sealed class SchedulerDatabase : ISchedulerDatabase
+{
+    public SchedulerDatabase(string contentRootPath)
+    {
+        DbPath = Path.Combine(contentRootPath, "quartz.db");
+
+        var builder = new SqliteConnectionStringBuilder
+        {
+            DataSource = DbPath,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Cache = SqliteCacheMode.Shared,
+            Pooling = true,
+            DefaultTimeout = 30
+        };
+
+        ConnectionString = builder.ToString();
+    }
+
+    public string DbPath { get; }
+    public string ConnectionString { get; }
+
+    public SqliteConnection CreateConnection()
+    {
+        return new SqliteConnection(ConnectionString);
+    }
+}

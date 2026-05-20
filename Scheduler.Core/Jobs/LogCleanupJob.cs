@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-using Microsoft.Data.Sqlite;
 using Quartz;
+using Scheduler.Core.Services;
 using System;
 using System.IO;
 using System.Threading.Tasks;
@@ -13,11 +13,13 @@ public class LogCleanupJob : IJob
 {
     private readonly ILogger<LogCleanupJob> _logger;
     private readonly IConfiguration _configuration;
+    private readonly ISchedulerDatabase _database;
 
-    public LogCleanupJob(ILogger<LogCleanupJob> logger, IConfiguration configuration)
+    public LogCleanupJob(ILogger<LogCleanupJob> logger, IConfiguration configuration, ISchedulerDatabase database)
     {
         _logger = logger;
         _configuration = configuration;
+        _database = database;
     }
 
     public async Task Execute(IJobExecutionContext context)
@@ -35,8 +37,7 @@ public class LogCleanupJob : IJob
         _logger.LogInformation("[系統自動清理] 開始維護：排程紀錄清除 {JobCutoff} 前 (保 {JobDays} 天)；稽核紀錄清除 {AuditCutoff} 前 (保 {AuditDays} 天)。", 
             jobCutoffDate.ToString("yyyy-MM-dd"), jobLogDays, auditCutoffDate.ToString("yyyy-MM-dd"), auditLogDays);
 
-        string dbPath = Path.Combine(Directory.GetCurrentDirectory(), "quartz.db");
-        using var conn = new SqliteConnection($"Data Source={dbPath};");
+        using var conn = _database.CreateConnection();
         await conn.OpenAsync();
         
         // 1. 刪除過期的 JobExecutionLogs

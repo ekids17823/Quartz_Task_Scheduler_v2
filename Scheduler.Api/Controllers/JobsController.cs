@@ -94,26 +94,47 @@ public class JobsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> CreateOrUpdateJob([FromBody] ScheduleRequest request)
     {
-        await SaveJobAsync(request, null);
-        return Ok(new { Message = "排程建立或更新成功" });
+        try
+        {
+            await SaveJobAsync(request, null);
+            return Ok(new { Message = "排程建立或更新成功" });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+        catch (SchedulerException ex)
+        {
+            return BadRequest($"排程設定無效：{ex.Message}");
+        }
+        catch (FormatException ex)
+        {
+            return BadRequest($"排程設定格式無效：{ex.Message}");
+        }
     }
 
     private async Task SaveJobAsync(ScheduleRequest request, bool? disabledOverride)
     {
+        ValidateScheduleRequest(request);
         var scheduler = await _schedulerFactory.GetScheduler();
         var jobKey = new JobKey(request.JobName, request.JobGroup);
+        await EnsureTriggerKeysCanBeUsedAsync(scheduler, jobKey, request.Triggers);
 
         bool isUpdate = false;
         bool disabled = disabledOverride ?? false;
-        if (await scheduler.CheckExists(jobKey))
+        var oldDetail = await scheduler.GetJobDetail(jobKey);
+        var existingTriggers = new List<TriggerKey>();
+        if (oldDetail != null)
         {
             isUpdate = true;
-            var oldDetail = await scheduler.GetJobDetail(jobKey);
             if (disabledOverride == null && oldDetail != null && oldDetail.JobDataMap.ContainsKey("IsDisabled"))
             {
                 if (bool.TryParse(oldDetail.JobDataMap.GetString("IsDisabled"), out var d)) disabled = d;
             }
-            await scheduler.DeleteJob(jobKey);
+
+            existingTriggers = (await scheduler.GetTriggersOfJob(jobKey))
+                .Select(t => t.Key)
+                .ToList();
         }
 
         var jobBuilder = JobBuilder.Create<ProcessRunnerJob>()
@@ -149,20 +170,30 @@ public class JobsController : ControllerBase
 
         if (disabled)
         {
-             await scheduler.AddJob(job, true);
+            await scheduler.AddJob(job, true, true);
+            await scheduler.PauseJob(jobKey);
+            if (existingTriggers.Count > 0)
+            {
+                await scheduler.UnscheduleJobs(existingTriggers);
+            }
         }
         else if (triggersToSchedule.Count == 0)
         {
-             var existingTriggers = await scheduler.GetTriggersOfJob(job.Key);
-             if (existingTriggers.Any())
-             {
-                 await scheduler.UnscheduleJobs(existingTriggers.Select(t => t.Key).ToList());
-             }
-             await scheduler.AddJob(job, true);
+            await scheduler.AddJob(job, true, true);
+            if (existingTriggers.Count > 0)
+            {
+                await scheduler.UnscheduleJobs(existingTriggers);
+            }
         }
         else
         {
-             await scheduler.ScheduleJob(job, triggersToSchedule, replace: true);
+            await scheduler.ScheduleJob(job, triggersToSchedule, replace: true);
+            var scheduledKeys = triggersToSchedule.Select(t => t.Key).ToHashSet();
+            var staleTriggers = existingTriggers.Where(key => !scheduledKeys.Contains(key)).ToList();
+            if (staleTriggers.Count > 0)
+            {
+                await scheduler.UnscheduleJobs(staleTriggers);
+            }
         }
 
         var description = disabledOverride.HasValue
@@ -174,6 +205,58 @@ public class JobsController : ControllerBase
             request.JobName,
             request.JobGroup,
             description);
+    }
+
+    private static void ValidateScheduleRequest(ScheduleRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.JobName))
+        {
+            throw new ArgumentException("任務名稱為必填欄位。");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.JobGroup))
+        {
+            throw new ArgumentException("任務群組為必填欄位。");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.FileName))
+        {
+            throw new ArgumentException("執行檔路徑為必填欄位。");
+        }
+
+        foreach (var trigger in request.Triggers)
+        {
+            if (string.IsNullOrWhiteSpace(trigger.TriggerName))
+            {
+                throw new ArgumentException("觸發器名稱不可空白。");
+            }
+
+            if (string.IsNullOrWhiteSpace(trigger.TriggerGroup))
+            {
+                throw new ArgumentException("觸發器群組不可空白。");
+            }
+        }
+
+        var duplicateTrigger = request.Triggers
+            .GroupBy(t => new { t.TriggerName, t.TriggerGroup })
+            .FirstOrDefault(g => g.Count() > 1);
+        if (duplicateTrigger != null)
+        {
+            throw new ArgumentException($"同一個排程內有重複的觸發器識別：{duplicateTrigger.Key.TriggerGroup}/{duplicateTrigger.Key.TriggerName}。");
+        }
+    }
+
+    private static async Task EnsureTriggerKeysCanBeUsedAsync(IScheduler scheduler, JobKey targetJobKey, IEnumerable<TriggerDto> triggers)
+    {
+        foreach (var triggerDto in triggers)
+        {
+            var triggerKey = new TriggerKey(triggerDto.TriggerName, triggerDto.TriggerGroup);
+            var existingTrigger = await scheduler.GetTrigger(triggerKey);
+            if (existingTrigger != null && !existingTrigger.JobKey.Equals(targetJobKey))
+            {
+                throw new ArgumentException($"觸發器識別已被其他排程使用：{triggerDto.TriggerGroup}/{triggerDto.TriggerName}。請更換觸發器名稱或群組。");
+            }
+        }
     }
 
     [HttpPost("{group}/{name}/trigger")]

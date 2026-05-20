@@ -11,6 +11,8 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddSingleton<ITriggerFactory, TriggerFactory>();
+var schedulerDatabase = new SchedulerDatabase(builder.Environment.ContentRootPath);
+builder.Services.AddSingleton<ISchedulerDatabase>(schedulerDatabase);
 builder.Services.AddSingleton<IJobExecutionLogService, JobExecutionLogService>();
 builder.Services.AddSingleton<IAuditLogService, AuditLogService>();
 builder.Services.AddScoped<IJobQueryService, JobQueryService>();
@@ -18,12 +20,17 @@ builder.Services.AddScoped<IJobLogQueryService, JobLogQueryService>();
 builder.Services.AddScoped<IAuditLogQueryService, AuditLogQueryService>();
 if (OperatingSystem.IsWindows() && !builder.Environment.IsEnvironment("Testing"))
 {
+    builder.Logging.AddProvider(new TrayConsoleLoggerProvider());
+}
+builder.Logging.AddProvider(new ScheduleExecutionFileLoggerProvider(builder.Configuration, builder.Environment.ContentRootPath));
+if (OperatingSystem.IsWindows() && !builder.Environment.IsEnvironment("Testing"))
+{
     builder.Services.AddHostedService<TrayApplicationService>();
 }
 
 // 1. 初始化資料庫
-var dbPath = Path.Combine(builder.Environment.ContentRootPath, "quartz.db");
-var connString = $"Data Source={dbPath};";
+var dbPath = schedulerDatabase.DbPath;
+var connString = schedulerDatabase.ConnectionString;
 
 if (!File.Exists(dbPath))
 {
@@ -83,6 +90,11 @@ using (var connection = new SqliteConnection(connString))
         using var alterCmd1 = connection.CreateCommand();
         alterCmd1.CommandText = "ALTER TABLE JobExecutionLogs ADD COLUMN CorrelationId TEXT;";
         alterCmd1.ExecuteNonQuery();
+    }
+    catch { /* 已經存在的欄位會引發例外，安全忽略 */ }
+
+    try
+    {
         using var alterCmd2 = connection.CreateCommand();
         alterCmd2.CommandText = "ALTER TABLE JobExecutionLogs ADD COLUMN EventId INTEGER;";
         alterCmd2.ExecuteNonQuery();
@@ -102,11 +114,24 @@ using (var connection = new SqliteConnection(connString))
             AccountName TEXT
         );";
     auditCmd.ExecuteNonQuery();
+
+    using var lateIndexCmd = connection.CreateCommand();
+    lateIndexCmd.CommandText = @"
+        CREATE INDEX IF NOT EXISTS IDX_JobExecutionLogs_Event_Group_Name_FireTime ON JobExecutionLogs (EventId, JobGroup, JobName, FireTimeUtc DESC, Id DESC);
+        CREATE INDEX IF NOT EXISTS IDX_JobExecutionLogs_FireTime ON JobExecutionLogs (FireTimeUtc DESC, Id DESC);
+        CREATE INDEX IF NOT EXISTS IDX_AuditLogs_EventTime ON AuditLogs (EventTimeUtc DESC, Id DESC);";
+    lateIndexCmd.ExecuteNonQuery();
 }
 
 // 2. 註冊 Quartz
 builder.Services.AddQuartz(q =>
 {
+    var maxConcurrency = builder.Configuration.GetValue<int?>("Quartz:ThreadPool:MaxConcurrency") ?? 50;
+    q.UseDefaultThreadPool(threadPool =>
+    {
+        threadPool.MaxConcurrency = maxConcurrency;
+    });
+
     // 如果想要確保我們能在 DI 容器中拿到 Job，可以設定 Concurrent / Scoped
     
     // 使用資料庫持久化

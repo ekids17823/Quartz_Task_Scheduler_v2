@@ -247,6 +247,50 @@ public class ProcessRunnerJob : IJob
 
     private Task SaveLog(int eventId, string correlation, string name, string group, DateTime fireTime, long runTime, bool isSuccess, int? exitCode, string? stdOut, string? stdErr, string? error)
     {
+        var eventName = GetEventName(eventId);
+        var logMessage = "排程事件 {EventName}({EventId}) Job={JobGroup}/{JobName} CorrelationId={CorrelationId} RunTimeMs={RunTimeMs} Success={IsSuccess} ExitCode={ExitCode}";
+        if (!isSuccess || eventId is SchedulerEventIds.ActionFailed or SchedulerEventIds.ActionStopped or SchedulerEventIds.SkippedByConcurrency or SchedulerEventIds.SkippedByWeeklyInterval)
+        {
+            _logger.LogWarning(logMessage, eventName, eventId, group, name, correlation, runTime, isSuccess, exitCode);
+        }
+        else
+        {
+            _logger.LogInformation(logMessage, eventName, eventId, group, name, correlation, runTime, isSuccess, exitCode);
+        }
+
+        if (!string.IsNullOrWhiteSpace(error))
+        {
+            _logger.LogError("排程事件 {EventName}({EventId}) Job={JobGroup}/{JobName} Error={Error}", eventName, eventId, group, name, error);
+        }
+
+        if (!string.IsNullOrWhiteSpace(stdErr))
+        {
+            _logger.LogWarning("排程事件 {EventName}({EventId}) Job={JobGroup}/{JobName} STDERR:{NewLine}{StdErr}", eventName, eventId, group, name, Environment.NewLine, stdErr);
+        }
+
+        if (!string.IsNullOrWhiteSpace(stdOut))
+        {
+            _logger.LogInformation("排程事件 {EventName}({EventId}) Job={JobGroup}/{JobName} STDOUT:{NewLine}{StdOut}", eventName, eventId, group, name, Environment.NewLine, stdOut);
+        }
+
         return _jobLogService.SaveAsync(eventId, correlation, name, group, fireTime, runTime, isSuccess, exitCode, stdOut, stdErr, error);
+    }
+
+    private static string GetEventName(int eventId)
+    {
+        return eventId switch
+        {
+            SchedulerEventIds.WorkStarted => nameof(SchedulerEventIds.WorkStarted),
+            SchedulerEventIds.SchedulerTriggered => nameof(SchedulerEventIds.SchedulerTriggered),
+            SchedulerEventIds.UserTriggered => nameof(SchedulerEventIds.UserTriggered),
+            SchedulerEventIds.ProcessCreated => nameof(SchedulerEventIds.ProcessCreated),
+            SchedulerEventIds.ActionStarted => nameof(SchedulerEventIds.ActionStarted),
+            SchedulerEventIds.ActionCompleted => nameof(SchedulerEventIds.ActionCompleted),
+            SchedulerEventIds.ActionFailed => nameof(SchedulerEventIds.ActionFailed),
+            SchedulerEventIds.SkippedByConcurrency => nameof(SchedulerEventIds.SkippedByConcurrency),
+            SchedulerEventIds.SkippedByWeeklyInterval => nameof(SchedulerEventIds.SkippedByWeeklyInterval),
+            SchedulerEventIds.ActionStopped => nameof(SchedulerEventIds.ActionStopped),
+            _ => "Unknown"
+        };
     }
 }

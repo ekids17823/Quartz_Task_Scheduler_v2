@@ -14,7 +14,7 @@ public class SchedulerApiService
     
     public SchedulerApiService()
     {
-        string url = "http://localhost:5196/";
+        string url = "http://127.0.0.1:5196/";
         var jsonPath = System.IO.Path.Combine(System.AppDomain.CurrentDomain.BaseDirectory, "appsettings.json");
         if (System.IO.File.Exists(jsonPath))
         {
@@ -36,7 +36,11 @@ public class SchedulerApiService
         }
 
         var handler = new HttpClientHandler { UseProxy = false };
-        _httpClient = new HttpClient(handler) { BaseAddress = new System.Uri(url) };
+        _httpClient = new HttpClient(handler)
+        {
+            BaseAddress = new System.Uri(url),
+            Timeout = TimeSpan.FromSeconds(15)
+        };
     }
 
     public async Task<List<JobInfo>> GetAllJobsAsync()
@@ -52,25 +56,25 @@ public class SchedulerApiService
 
     public async Task TriggerJobAsync(string group, string name)
     {
-        var response = await _httpClient.PostAsync($"api/jobs/{group}/{name}/trigger", null);
+        var response = await _httpClient.PostAsync($"{BuildJobPath(group, name)}/trigger", null);
         await EnsureSuccessAsync(response);
     }
 
     public async Task PauseJobAsync(string group, string name)
     {
-        var response = await _httpClient.PostAsync($"api/jobs/{group}/{name}/pause", null);
+        var response = await _httpClient.PostAsync($"{BuildJobPath(group, name)}/pause", null);
         await EnsureSuccessAsync(response);
     }
 
     public async Task ResumeJobAsync(string group, string name)
     {
-        var response = await _httpClient.PostAsync($"api/jobs/{group}/{name}/resume", null);
+        var response = await _httpClient.PostAsync($"{BuildJobPath(group, name)}/resume", null);
         await EnsureSuccessAsync(response);
     }
 
     public async Task DeleteJobAsync(string group, string name)
     {
-        var response = await _httpClient.DeleteAsync($"api/jobs/{group}/{name}");
+        var response = await _httpClient.DeleteAsync(BuildJobPath(group, name));
         await EnsureSuccessAsync(response);
     }
 
@@ -81,9 +85,7 @@ public class SchedulerApiService
 
     public async Task<JobExportPackage> ExportJobAsync(string group, string name)
     {
-        var encodedGroup = Uri.EscapeDataString(group);
-        var encodedName = Uri.EscapeDataString(name);
-        return await _httpClient.GetFromJsonAsync<JobExportPackage>($"api/jobs/{encodedGroup}/{encodedName}/export") ?? new JobExportPackage();
+        return await _httpClient.GetFromJsonAsync<JobExportPackage>($"{BuildJobPath(group, name)}/export") ?? new JobExportPackage();
     }
 
     public async Task<JobImportResult> ImportJobsAsync(JobExportPackage package)
@@ -95,7 +97,7 @@ public class SchedulerApiService
 
     public async Task InterruptJobAsync(string group, string name)
     {
-        var response = await _httpClient.PostAsync($"api/jobs/{group}/{name}/interrupt", null);
+        var response = await _httpClient.PostAsync($"{BuildJobPath(group, name)}/interrupt", null);
         await EnsureSuccessAsync(response);
     }
 
@@ -119,7 +121,7 @@ public class SchedulerApiService
     {
         try 
         {
-            return await _httpClient.GetFromJsonAsync<List<JobLogEntry>>($"api/jobs/{group}/{name}/logs") ?? new List<JobLogEntry>();
+            return await _httpClient.GetFromJsonAsync<List<JobLogEntry>>($"{BuildJobPath(group, name)}/logs") ?? new List<JobLogEntry>();
         } 
         catch 
         { 
@@ -137,5 +139,10 @@ public class SchedulerApiService
         { 
             return new List<AuditLogEntry>(); 
         }
+    }
+
+    private static string BuildJobPath(string group, string name)
+    {
+        return $"api/jobs/{Uri.EscapeDataString(group)}/{Uri.EscapeDataString(name)}";
     }
 }

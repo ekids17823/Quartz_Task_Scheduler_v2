@@ -1,4 +1,3 @@
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 
 namespace Scheduler.Core.Services;
@@ -11,18 +10,19 @@ public interface IJobExecutionLogService
 public class JobExecutionLogService : IJobExecutionLogService
 {
     private readonly ILogger<JobExecutionLogService> _logger;
+    private readonly ISchedulerDatabase _database;
 
-    public JobExecutionLogService(ILogger<JobExecutionLogService> logger)
+    public JobExecutionLogService(ILogger<JobExecutionLogService> logger, ISchedulerDatabase database)
     {
         _logger = logger;
+        _database = database;
     }
 
     public async Task SaveAsync(int eventId, string correlation, string name, string group, DateTime fireTime, long runTime, bool isSuccess, int? exitCode, string? stdOut, string? stdErr, string? error)
     {
         try
         {
-            string dbPath = Path.Combine(Directory.GetCurrentDirectory(), "quartz.db");
-            await using var conn = new SqliteConnection($"Data Source={dbPath};");
+            await using var conn = _database.CreateConnection();
             await conn.OpenAsync();
             await using var cmd = conn.CreateCommand();
             cmd.CommandText = @"

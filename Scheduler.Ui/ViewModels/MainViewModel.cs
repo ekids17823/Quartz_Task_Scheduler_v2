@@ -33,6 +33,7 @@ public partial class MainViewModel : ObservableObject
     private string _apiStatusText = "連線中...";
 
     private readonly DispatcherTimer _refreshTimer;
+    private bool _isLoadingJobs;
 
     [ObservableProperty]
     private string _apiHostName = string.Empty;
@@ -55,6 +56,12 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task LoadJobsAsync()
     {
+        if (_isLoadingJobs)
+        {
+            return;
+        }
+
+        _isLoadingJobs = true;
         try
         {
             var jobs = await _apiService.GetAllJobsAsync();
@@ -89,6 +96,10 @@ public partial class MainViewModel : ObservableObject
             IsConnected = false;
             ApiStatusText = "未連線";
             // 背景刷新失敗 (API沒開) 不必嚴重報錯
+        }
+        finally
+        {
+            _isLoadingJobs = false;
         }
     }
 

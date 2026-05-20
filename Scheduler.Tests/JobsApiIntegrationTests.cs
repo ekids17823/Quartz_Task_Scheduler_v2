@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Runtime.CompilerServices;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Scheduler.Core.Models;
@@ -76,6 +77,102 @@ public class JobsApiIntegrationTests : IClassFixture<JobsApiIntegrationFixture>
         var job = Assert.Single(jobs!, x => x.JobName == request.JobName);
         Assert.Equal("就緒", job.State);
         Assert.True(job.Triggers[0].NextFireTime > DateTime.Now);
+    }
+
+    [Fact]
+    public async Task CreateSecondJob_DoesNotMutateExistingJob()
+    {
+        var first = CreateIntervalRequest("IsolationFirst");
+        var second = CreateIntervalRequest("IsolationSecond");
+        (await _client.PostAsJsonAsync("/api/jobs", first)).EnsureSuccessStatusCode();
+
+        (await _client.PostAsJsonAsync("/api/jobs", second)).EnsureSuccessStatusCode();
+
+        var jobs = await _client.GetFromJsonAsync<List<JobInfo>>("/api/jobs");
+        var firstJob = Assert.Single(jobs!, x => x.JobName == first.JobName && x.JobGroup == first.JobGroup);
+        var secondJob = Assert.Single(jobs!, x => x.JobName == second.JobName && x.JobGroup == second.JobGroup);
+        Assert.Equal("就緒", firstJob.State);
+        Assert.Equal("就緒", secondJob.State);
+        Assert.Single(firstJob.Triggers);
+        Assert.True(firstJob.Triggers[0].NextFireTime.HasValue);
+    }
+
+    [Fact]
+    public async Task PauseOneJob_DoesNotPauseOtherJobs()
+    {
+        var paused = CreateIntervalRequest("PauseOnlyThis");
+        var unaffected = CreateIntervalRequest("PauseUnaffected");
+        (await _client.PostAsJsonAsync("/api/jobs", paused)).EnsureSuccessStatusCode();
+        (await _client.PostAsJsonAsync("/api/jobs", unaffected)).EnsureSuccessStatusCode();
+
+        (await _client.PostAsync($"/api/jobs/{paused.JobGroup}/{paused.JobName}/pause", null)).EnsureSuccessStatusCode();
+
+        var jobs = await _client.GetFromJsonAsync<List<JobInfo>>("/api/jobs");
+        var pausedJob = Assert.Single(jobs!, x => x.JobName == paused.JobName && x.JobGroup == paused.JobGroup);
+        var unaffectedJob = Assert.Single(jobs!, x => x.JobName == unaffected.JobName && x.JobGroup == unaffected.JobGroup);
+        Assert.Equal("已停用", pausedJob.State);
+        Assert.Equal("就緒", unaffectedJob.State);
+        Assert.True(unaffectedJob.Triggers[0].NextFireTime.HasValue);
+    }
+
+    [Fact]
+    public async Task ResumeOneJob_DoesNotResumeOtherDisabledJobs()
+    {
+        var resumed = CreateIntervalRequest("ResumeOnlyThis");
+        var stillDisabled = CreateIntervalRequest("ResumeUnaffected");
+        (await _client.PostAsJsonAsync("/api/jobs", resumed)).EnsureSuccessStatusCode();
+        (await _client.PostAsJsonAsync("/api/jobs", stillDisabled)).EnsureSuccessStatusCode();
+        (await _client.PostAsync($"/api/jobs/{resumed.JobGroup}/{resumed.JobName}/pause", null)).EnsureSuccessStatusCode();
+        (await _client.PostAsync($"/api/jobs/{stillDisabled.JobGroup}/{stillDisabled.JobName}/pause", null)).EnsureSuccessStatusCode();
+
+        (await _client.PostAsync($"/api/jobs/{resumed.JobGroup}/{resumed.JobName}/resume", null)).EnsureSuccessStatusCode();
+
+        var jobs = await _client.GetFromJsonAsync<List<JobInfo>>("/api/jobs");
+        var resumedJob = Assert.Single(jobs!, x => x.JobName == resumed.JobName && x.JobGroup == resumed.JobGroup);
+        var stillDisabledJob = Assert.Single(jobs!, x => x.JobName == stillDisabled.JobName && x.JobGroup == stillDisabled.JobGroup);
+        Assert.Equal("就緒", resumedJob.State);
+        Assert.Equal("已停用", stillDisabledJob.State);
+    }
+
+    [Fact]
+    public async Task DuplicateTriggerKeyAcrossJobs_ReturnsBadRequest_AndKeepsExistingJobScheduled()
+    {
+        var first = CreateIntervalRequest("TriggerOwner");
+        first.Triggers[0].TriggerName = "SharedTrigger";
+        first.Triggers[0].TriggerGroup = "SharedTriggerGroup";
+        (await _client.PostAsJsonAsync("/api/jobs", first)).EnsureSuccessStatusCode();
+
+        var second = CreateIntervalRequest("TriggerConflict");
+        second.Triggers[0].TriggerName = first.Triggers[0].TriggerName;
+        second.Triggers[0].TriggerGroup = first.Triggers[0].TriggerGroup;
+        var response = await _client.PostAsJsonAsync("/api/jobs", second);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("觸發器識別已被其他排程使用", await response.Content.ReadAsStringAsync());
+
+        var jobs = await _client.GetFromJsonAsync<List<JobInfo>>("/api/jobs");
+        var firstJob = Assert.Single(jobs!, x => x.JobName == first.JobName && x.JobGroup == first.JobGroup);
+        Assert.Equal("就緒", firstJob.State);
+        Assert.True(firstJob.Triggers[0].NextFireTime.HasValue);
+        Assert.DoesNotContain(jobs!, x => x.JobName == second.JobName && x.JobGroup == second.JobGroup);
+    }
+
+    [Fact]
+    public async Task FailedUpdate_DoesNotDeleteExistingJob()
+    {
+        var request = CreateIntervalRequest("FailedUpdateKeepsOldJob");
+        (await _client.PostAsJsonAsync("/api/jobs", request)).EnsureSuccessStatusCode();
+
+        request.Triggers[0].CronExpression = "not a cron expression";
+        request.Triggers[0].RepeatInterval = null;
+        request.Triggers[0].RepeatIntervalMinutes = null;
+        var response = await _client.PostAsJsonAsync("/api/jobs", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var jobs = await _client.GetFromJsonAsync<List<JobInfo>>("/api/jobs");
+        var existingJob = Assert.Single(jobs!, x => x.JobName == request.JobName && x.JobGroup == request.JobGroup);
+        Assert.Equal("就緒", existingJob.State);
+        Assert.True(existingJob.Triggers[0].NextFireTime.HasValue);
     }
 
     [Fact]
@@ -210,17 +307,29 @@ public sealed class JobsApiIntegrationFixture : IDisposable
         }
     }
 
-    private static string FindRepoRoot()
+    private static string FindRepoRoot([CallerFilePath] string? sourceFilePath = null)
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir != null)
+        var sourceDirectory = string.IsNullOrWhiteSpace(sourceFilePath)
+            ? null
+            : Path.GetDirectoryName(sourceFilePath);
+
+        foreach (var startPath in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory(), sourceDirectory })
         {
-            if (File.Exists(Path.Combine(dir.FullName, "QuartzTaskScheduler.slnx")))
+            if (string.IsNullOrWhiteSpace(startPath))
             {
-                return dir.FullName;
+                continue;
             }
 
-            dir = dir.Parent;
+            var dir = new DirectoryInfo(startPath);
+            while (dir != null)
+            {
+                if (File.Exists(Path.Combine(dir.FullName, "QuartzTaskScheduler.slnx")))
+                {
+                    return dir.FullName;
+                }
+
+                dir = dir.Parent;
+            }
         }
 
         throw new DirectoryNotFoundException("Unable to locate QuartzTaskScheduler.slnx from test output directory.");

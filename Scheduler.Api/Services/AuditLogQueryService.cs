@@ -1,5 +1,5 @@
-using Microsoft.Data.Sqlite;
 using Scheduler.Core.Models;
+using Scheduler.Core.Services;
 
 namespace Scheduler.Api.Services;
 
@@ -10,10 +10,16 @@ public interface IAuditLogQueryService
 
 public class AuditLogQueryService : IAuditLogQueryService
 {
+    private readonly ISchedulerDatabase _database;
+
+    public AuditLogQueryService(ISchedulerDatabase database)
+    {
+        _database = database;
+    }
+
     public async Task<List<AuditLogEntry>> GetAuditLogsAsync()
     {
-        string dbPath = Path.Combine(Directory.GetCurrentDirectory(), "quartz.db");
-        await using var conn = new SqliteConnection($"Data Source={dbPath};");
+        await using var conn = _database.CreateConnection();
         await conn.OpenAsync();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = "SELECT Id, EventId, EventTimeUtc, JobName, JobGroup, Description, AccountName FROM AuditLogs ORDER BY EventTimeUtc DESC, Id DESC LIMIT 1000";

@@ -1,5 +1,3 @@
-using Microsoft.Data.Sqlite;
-
 namespace Scheduler.Core.Services;
 
 public interface IAuditLogService
@@ -9,12 +7,18 @@ public interface IAuditLogService
 
 public class AuditLogService : IAuditLogService
 {
+    private readonly ISchedulerDatabase _database;
+
+    public AuditLogService(ISchedulerDatabase database)
+    {
+        _database = database;
+    }
+
     public async Task SaveAsync(int eventId, string jobName, string jobGroup, string description)
     {
         try
         {
-            string dbPath = Path.Combine(Directory.GetCurrentDirectory(), "quartz.db");
-            await using var conn = new SqliteConnection($"Data Source={dbPath};");
+            await using var conn = _database.CreateConnection();
             await conn.OpenAsync();
             await using var cmd = conn.CreateCommand();
             cmd.CommandText = @"

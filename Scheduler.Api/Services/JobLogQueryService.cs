@@ -1,5 +1,4 @@
 using Microsoft.Data.Sqlite;
-using Scheduler.Core.Constants;
 using Scheduler.Core.Models;
 using Scheduler.Core.Services;
 
@@ -19,39 +18,23 @@ public sealed class JobRunSummary
 
 public class JobLogQueryService : IJobLogQueryService
 {
+    private readonly ISchedulerDatabase _database;
+
+    public JobLogQueryService(ISchedulerDatabase database)
+    {
+        _database = database;
+    }
+
     public async Task<JobRunSummary> GetRunSummaryAsync()
     {
         var summary = new JobRunSummary();
 
         try
         {
-            await using var conn = CreateConnection();
+            await using var conn = _database.CreateConnection();
             await conn.OpenAsync();
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT JobGroup, JobName, ExitCode, IsSuccess, ErrorMessage, FireTimeUtc, EventId FROM JobExecutionLogs ORDER BY FireTimeUtc DESC, Id DESC";
-            await using var reader = await cmd.ExecuteReaderAsync();
-            while (await reader.ReadAsync())
-            {
-                string key = $"{reader.GetString(0)}::{reader.GetString(1)}";
-                int eventId = reader.GetInt32(6);
-                bool isSuccess = reader.GetInt32(3) == 1;
-                string? errMsg = reader.IsDBNull(4) ? null : reader.GetString(4);
-                int? exitCode = reader.IsDBNull(2) ? null : reader.GetInt32(2);
-
-                if (!summary.LastRunResults.ContainsKey(key))
-                {
-                    var result = JobLogDisplayMapper.ToLastRunResult(eventId, isSuccess, exitCode, errMsg);
-                    if (result != null)
-                    {
-                        summary.LastRunResults[key] = result;
-                    }
-                }
-
-                if (!summary.LastRunTimes.ContainsKey(key) && SchedulerEventIds.IsTriggerEvent(eventId))
-                {
-                    summary.LastRunTimes[key] = reader.GetDateTime(5);
-                }
-            }
+            await AddLastRunResultsAsync(conn, summary);
+            await AddLastRunTimesAsync(conn, summary);
         }
         catch
         {
@@ -61,9 +44,70 @@ public class JobLogQueryService : IJobLogQueryService
         return summary;
     }
 
+    private static async Task AddLastRunResultsAsync(SqliteConnection conn, JobRunSummary summary)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+            WITH RankedResults AS (
+                SELECT JobGroup, JobName, ExitCode, IsSuccess, ErrorMessage, EventId,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY JobGroup, JobName
+                           ORDER BY FireTimeUtc DESC, Id DESC
+                       ) AS RowNumber
+                FROM JobExecutionLogs
+                WHERE EventId IN (201, 203, 322, 323, 328)
+                   OR EventId IS NULL
+                   OR EventId = 0
+            )
+            SELECT JobGroup, JobName, ExitCode, IsSuccess, ErrorMessage, EventId
+            FROM RankedResults
+            WHERE RowNumber = 1";
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            string key = $"{reader.GetString(0)}::{reader.GetString(1)}";
+            int? exitCode = reader.IsDBNull(2) ? null : reader.GetInt32(2);
+            bool isSuccess = reader.GetInt32(3) == 1;
+            string? errMsg = reader.IsDBNull(4) ? null : reader.GetString(4);
+            int eventId = reader.IsDBNull(5) ? 0 : reader.GetInt32(5);
+
+            var result = JobLogDisplayMapper.ToLastRunResult(eventId, isSuccess, exitCode, errMsg);
+            if (result != null)
+            {
+                summary.LastRunResults[key] = result;
+            }
+        }
+    }
+
+    private static async Task AddLastRunTimesAsync(SqliteConnection conn, JobRunSummary summary)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+            WITH RankedTriggers AS (
+                SELECT JobGroup, JobName, FireTimeUtc,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY JobGroup, JobName
+                           ORDER BY FireTimeUtc DESC, Id DESC
+                       ) AS RowNumber
+                FROM JobExecutionLogs
+                WHERE EventId IN (107, 110)
+            )
+            SELECT JobGroup, JobName, FireTimeUtc
+            FROM RankedTriggers
+            WHERE RowNumber = 1";
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            string key = $"{reader.GetString(0)}::{reader.GetString(1)}";
+            summary.LastRunTimes[key] = reader.GetDateTime(2);
+        }
+    }
+
     public async Task<List<JobLogEntry>> GetJobLogsAsync(string group, string name)
     {
-        await using var conn = CreateConnection();
+        await using var conn = _database.CreateConnection();
         await conn.OpenAsync();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = "SELECT * FROM JobExecutionLogs WHERE JobName = @JobName AND JobGroup = @JobGroup AND FireTimeUtc >= datetime('now', '-7 days') ORDER BY FireTimeUtc DESC, Id DESC LIMIT 2000";
@@ -97,11 +141,5 @@ public class JobLogQueryService : IJobLogQueryService
         }
 
         return logs;
-    }
-
-    private static SqliteConnection CreateConnection()
-    {
-        string dbPath = Path.Combine(Directory.GetCurrentDirectory(), "quartz.db");
-        return new SqliteConnection($"Data Source={dbPath};");
     }
 }
