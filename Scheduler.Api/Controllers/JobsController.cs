@@ -44,21 +44,74 @@ public class JobsController : ControllerBase
         return Ok(await _jobQueryService.GetAllJobsAsync());
     }
 
+    [HttpGet("export")]
+    public async Task<IActionResult> ExportAllJobs()
+    {
+        var jobs = await _jobQueryService.GetAllJobsAsync();
+        return Ok(CreateExportPackage(jobs));
+    }
+
+    [HttpGet("{group}/{name}/export")]
+    public async Task<IActionResult> ExportJob(string group, string name)
+    {
+        var jobs = await _jobQueryService.GetAllJobsAsync();
+        var job = jobs.FirstOrDefault(x => x.JobGroup == group && x.JobName == name);
+        if (job == null)
+        {
+            return NotFound("找不到指定的排程。");
+        }
+
+        return Ok(CreateExportPackage(new[] { job }));
+    }
+
+    [HttpPost("import")]
+    public async Task<IActionResult> ImportJobs([FromBody] JobExportPackage package)
+    {
+        if (package.Jobs.Count == 0)
+        {
+            return BadRequest("匯入檔案沒有任何排程。");
+        }
+
+        var result = new JobImportResult();
+        foreach (var job in package.Jobs)
+        {
+            try
+            {
+                await SaveJobAsync(job, job.IsDisabled);
+                result.ImportedCount++;
+                result.ImportedJobs.Add($"{job.JobGroup}/{job.JobName}");
+            }
+            catch (Exception ex)
+            {
+                result.FailedCount++;
+                result.Errors.Add($"{job.JobGroup}/{job.JobName}: {ex.Message}");
+            }
+        }
+
+        return Ok(result);
+    }
+
     [HttpPost]
     public async Task<IActionResult> CreateOrUpdateJob([FromBody] ScheduleRequest request)
+    {
+        await SaveJobAsync(request, null);
+        return Ok(new { Message = "排程建立或更新成功" });
+    }
+
+    private async Task SaveJobAsync(ScheduleRequest request, bool? disabledOverride)
     {
         var scheduler = await _schedulerFactory.GetScheduler();
         var jobKey = new JobKey(request.JobName, request.JobGroup);
 
         bool isUpdate = false;
-        bool existingDisabled = false;
+        bool disabled = disabledOverride ?? false;
         if (await scheduler.CheckExists(jobKey))
         {
             isUpdate = true;
             var oldDetail = await scheduler.GetJobDetail(jobKey);
-            if (oldDetail != null && oldDetail.JobDataMap.ContainsKey("IsDisabled"))
+            if (disabledOverride == null && oldDetail != null && oldDetail.JobDataMap.ContainsKey("IsDisabled"))
             {
-                if (bool.TryParse(oldDetail.JobDataMap.GetString("IsDisabled"), out var d)) existingDisabled = d;
+                if (bool.TryParse(oldDetail.JobDataMap.GetString("IsDisabled"), out var d)) disabled = d;
             }
             await scheduler.DeleteJob(jobKey);
         }
@@ -71,7 +124,7 @@ public class JobsController : ControllerBase
             .UsingJobData("WorkingDirectory", request.WorkingDirectory)
             .UsingJobData("MisfireActionFireAndProceed", request.MisfireActionFireAndProceed.ToString())
             .UsingJobData("ConcurrencyRule", request.ConcurrencyRule)
-            .UsingJobData("IsDisabled", existingDisabled.ToString())
+            .UsingJobData("IsDisabled", disabled.ToString())
             .UsingJobData("IsHidden", request.IsHidden.ToString())
             .UsingJobData("Author", request.Author)
             .UsingJobData("OriginalTriggers", System.Text.Json.JsonSerializer.Serialize(request.Triggers))
@@ -94,7 +147,7 @@ public class JobsController : ControllerBase
             }
         }
 
-        if (existingDisabled)
+        if (disabled)
         {
              await scheduler.AddJob(job, true);
         }
@@ -112,9 +165,15 @@ public class JobsController : ControllerBase
              await scheduler.ScheduleJob(job, triggersToSchedule, replace: true);
         }
 
-        await _auditLogService.SaveAsync(isUpdate ? SchedulerEventIds.JobUpdated : SchedulerEventIds.JobCreated, request.JobName, request.JobGroup, isUpdate ? "更新了排程任務的設定與觸發條件。" : "建立了新的排程任務。");
+        var description = disabledOverride.HasValue
+            ? "匯入了排程任務的設定與觸發條件。"
+            : isUpdate ? "更新了排程任務的設定與觸發條件。" : "建立了新的排程任務。";
 
-        return Ok(new { Message = "排程建立或更新成功" });
+        await _auditLogService.SaveAsync(
+            isUpdate ? SchedulerEventIds.JobUpdated : SchedulerEventIds.JobCreated,
+            request.JobName,
+            request.JobGroup,
+            description);
     }
 
     [HttpPost("{group}/{name}/trigger")]
@@ -263,6 +322,36 @@ public class JobsController : ControllerBase
     public async Task<IActionResult> GetAuditLogs()
     {
         return Ok(await _auditLogQueryService.GetAuditLogsAsync());
+    }
+
+    private static JobExportPackage CreateExportPackage(IEnumerable<JobInfo> jobs)
+    {
+        return new JobExportPackage
+        {
+            Version = 1,
+            ExportedAtUtc = DateTimeOffset.UtcNow,
+            Jobs = jobs.Select(ToExportItem).ToList()
+        };
+    }
+
+    private static JobExportItem ToExportItem(JobInfo job)
+    {
+        return new JobExportItem
+        {
+            JobName = job.JobName,
+            JobGroup = job.JobGroup,
+            Description = job.Description ?? string.Empty,
+            FileName = job.FileName ?? string.Empty,
+            Arguments = job.Arguments ?? string.Empty,
+            WorkingDirectory = job.WorkingDirectory ?? string.Empty,
+            MaxRunTimeSeconds = job.MaxRunTimeSeconds,
+            MisfireActionFireAndProceed = job.MisfireActionFireAndProceed,
+            ConcurrencyRule = job.ConcurrencyRule,
+            IsHidden = job.IsHidden,
+            Author = job.Author,
+            Triggers = job.Triggers,
+            IsDisabled = job.State == "已停用"
+        };
     }
 
 }

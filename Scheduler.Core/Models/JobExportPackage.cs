@@ -1,0 +1,24 @@
+using System;
+using System.Collections.Generic;
+
+namespace Scheduler.Core.Models;
+
+public class JobExportPackage
+{
+    public int Version { get; set; } = 1;
+    public DateTimeOffset ExportedAtUtc { get; set; } = DateTimeOffset.UtcNow;
+    public List<JobExportItem> Jobs { get; set; } = new();
+}
+
+public class JobExportItem : ScheduleRequest
+{
+    public bool IsDisabled { get; set; }
+}
+
+public class JobImportResult
+{
+    public int ImportedCount { get; set; }
+    public int FailedCount { get; set; }
+    public List<string> ImportedJobs { get; set; } = new();
+    public List<string> Errors { get; set; } = new();
+}

@@ -2,6 +2,7 @@ using System.Net.Http;
 using System.Net.Http.Json;
 using System.Threading.Tasks;
 using System.Collections.Generic;
+using System;
 using Scheduler.Core.Models;
 
 namespace Scheduler.Ui.Services;
@@ -71,6 +72,25 @@ public class SchedulerApiService
     {
         var response = await _httpClient.DeleteAsync($"api/jobs/{group}/{name}");
         await EnsureSuccessAsync(response);
+    }
+
+    public async Task<JobExportPackage> ExportJobsAsync()
+    {
+        return await _httpClient.GetFromJsonAsync<JobExportPackage>("api/jobs/export") ?? new JobExportPackage();
+    }
+
+    public async Task<JobExportPackage> ExportJobAsync(string group, string name)
+    {
+        var encodedGroup = Uri.EscapeDataString(group);
+        var encodedName = Uri.EscapeDataString(name);
+        return await _httpClient.GetFromJsonAsync<JobExportPackage>($"api/jobs/{encodedGroup}/{encodedName}/export") ?? new JobExportPackage();
+    }
+
+    public async Task<JobImportResult> ImportJobsAsync(JobExportPackage package)
+    {
+        var response = await _httpClient.PostAsJsonAsync("api/jobs/import", package);
+        await EnsureSuccessAsync(response);
+        return await response.Content.ReadFromJsonAsync<JobImportResult>() ?? new JobImportResult();
     }
 
     public async Task InterruptJobAsync(string group, string name)

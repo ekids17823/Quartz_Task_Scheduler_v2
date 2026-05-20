@@ -78,6 +78,64 @@ public class JobsApiIntegrationTests : IClassFixture<JobsApiIntegrationFixture>
         Assert.True(job.Triggers[0].NextFireTime > DateTime.Now);
     }
 
+    [Fact]
+    public async Task ExportJob_ReturnsImportablePackage()
+    {
+        var request = CreateIntervalRequest("ExportSingle");
+        (await _client.PostAsJsonAsync("/api/jobs", request)).EnsureSuccessStatusCode();
+
+        var package = await _client.GetFromJsonAsync<JobExportPackage>($"/api/jobs/{request.JobGroup}/{request.JobName}/export");
+
+        Assert.NotNull(package);
+        Assert.Equal(1, package!.Version);
+        var job = Assert.Single(package.Jobs);
+        Assert.Equal(request.JobName, job.JobName);
+        Assert.Equal(request.JobGroup, job.JobGroup);
+        Assert.Equal(request.FileName, job.FileName);
+        Assert.False(job.IsDisabled);
+        Assert.NotEmpty(job.Triggers);
+    }
+
+    [Fact]
+    public async Task ImportJobs_PreservesDisabledState()
+    {
+        var request = CreateIntervalRequest("ImportDisabled");
+        var package = new JobExportPackage
+        {
+            Jobs = new List<JobExportItem>
+            {
+                new()
+                {
+                    JobName = request.JobName,
+                    JobGroup = request.JobGroup,
+                    Description = request.Description,
+                    FileName = request.FileName,
+                    Arguments = request.Arguments,
+                    WorkingDirectory = request.WorkingDirectory,
+                    MisfireActionFireAndProceed = request.MisfireActionFireAndProceed,
+                    ConcurrencyRule = request.ConcurrencyRule,
+                    IsHidden = request.IsHidden,
+                    Author = request.Author,
+                    Triggers = request.Triggers,
+                    IsDisabled = true
+                }
+            }
+        };
+
+        var response = await _client.PostAsJsonAsync("/api/jobs/import", package);
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<JobImportResult>();
+
+        Assert.NotNull(result);
+        Assert.Equal(1, result!.ImportedCount);
+        Assert.Equal(0, result.FailedCount);
+
+        var jobs = await _client.GetFromJsonAsync<List<JobInfo>>("/api/jobs");
+        var job = Assert.Single(jobs!, x => x.JobName == request.JobName && x.JobGroup == request.JobGroup);
+        Assert.Equal("已停用", job.State);
+        Assert.Null(job.Triggers[0].NextFireTime);
+    }
+
     private static ScheduleRequest CreateIntervalRequest(string jobName)
     {
         return new ScheduleRequest
@@ -129,6 +187,7 @@ public sealed class JobsApiIntegrationFixture : IDisposable
         _factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
             {
+                builder.UseEnvironment("Testing");
                 builder.UseContentRoot(_tempDir);
                 builder.UseSetting("Kestrel:Endpoints:Http:Url", "http://localhost:0");
             });

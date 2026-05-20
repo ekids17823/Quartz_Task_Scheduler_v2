@@ -16,6 +16,10 @@ builder.Services.AddSingleton<IAuditLogService, AuditLogService>();
 builder.Services.AddScoped<IJobQueryService, JobQueryService>();
 builder.Services.AddScoped<IJobLogQueryService, JobLogQueryService>();
 builder.Services.AddScoped<IAuditLogQueryService, AuditLogQueryService>();
+if (OperatingSystem.IsWindows() && !builder.Environment.IsEnvironment("Testing"))
+{
+    builder.Services.AddHostedService<TrayApplicationService>();
+}
 
 // 1. 初始化資料庫
 var dbPath = Path.Combine(builder.Environment.ContentRootPath, "quartz.db");

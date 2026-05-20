@@ -81,6 +81,9 @@
             <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,15">
                 <ui:Button Appearance="Primary" Icon="{ui:SymbolIcon Add24}" Content="新增排程" Command="{Binding OpenAddJobCommand}" Margin="0,0,10,0"/>
                 <ui:Button Icon="{ui:SymbolIcon ArrowClockwise24}" Content="重新整理" Command="{Binding LoadJobsCommand}" Margin="0,0,10,0"/>
+                <ui:Button Icon="{ui:SymbolIcon ArrowUpload24}" Content="匯入" Command="{Binding ImportJobsCommand}" Margin="0,0,10,0"/>
+                <ui:Button Icon="{ui:SymbolIcon ArrowDownload24}" Content="匯出全部" Command="{Binding ExportAllJobsCommand}" Margin="0,0,10,0"/>
+                <ui:Button Icon="{ui:SymbolIcon Save24}" Content="匯出選取" Command="{Binding ExportSelectedJobCommand}" Margin="0,0,10,0"/>
                 
                 <ui:Button Icon="{ui:SymbolIcon Play24}" Content="執行" Command="{Binding RunJobCommand}" Margin="0,0,10,0"/>
                 <ui:Button Icon="{ui:SymbolIcon Stop24}" Content="結束" Command="{Binding EndJobCommand}" Margin="0,0,10,0"/>
@@ -120,7 +123,7 @@
                                                   Visibility="{Binding PlacementTarget.DataContext.IsActiveState, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVis}}" />
                                         <MenuItem Header="啟用(N)" Command="{Binding PlacementTarget.Tag.EnableJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" 
                                                   Visibility="{Binding PlacementTarget.DataContext.IsDisabledState, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVis}}" />
-                                        <MenuItem Header="匯出(X)..." IsEnabled="False" />
+                                        <MenuItem Header="匯出(X)..." Command="{Binding PlacementTarget.Tag.ExportSelectedJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                         <MenuItem Header="內容(P)" Command="{Binding PlacementTarget.Tag.EditJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                         <MenuItem Header="刪除(D)" Command="{Binding PlacementTarget.Tag.DeleteJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                     </ContextMenu>

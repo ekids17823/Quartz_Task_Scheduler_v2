@@ -6,12 +6,20 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 using System;
+using System.Text.Json;
+using Microsoft.Win32;
+using Scheduler.Core.Models;
 
 namespace Scheduler.Ui.ViewModels;
 
 public partial class MainViewModel : ObservableObject
 {
     private readonly SchedulerApiService _apiService;
+    private static readonly JsonSerializerOptions ExportJsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNameCaseInsensitive = true
+    };
 
     public ObservableCollection<JobItemViewModel> Jobs { get; } = new();
 
@@ -98,6 +106,7 @@ public partial class MainViewModel : ObservableObject
         EditJobCommand.NotifyCanExecuteChanged();
         DeleteJobCommand.NotifyCanExecuteChanged();
         ViewLogsCommand.NotifyCanExecuteChanged();
+        ExportSelectedJobCommand.NotifyCanExecuteChanged();
     }
 
     private bool HasSelectedJob() => SelectedJob != null;
@@ -178,6 +187,114 @@ public partial class MainViewModel : ObservableObject
         await LoadJobsAsync();
     }
 
+    [RelayCommand]
+    private async Task ExportAllJobsAsync()
+    {
+        try
+        {
+            var package = await _apiService.ExportJobsAsync();
+            var dialog = new SaveFileDialog
+            {
+                Title = "匯出全部排程",
+                Filter = "Quartz Scheduler 匯出檔 (*.json)|*.json|所有檔案 (*.*)|*.*",
+                FileName = $"scheduler-jobs-{DateTime.Now:yyyyMMdd-HHmmss}.json"
+            };
+
+            if (dialog.ShowDialog() != true)
+            {
+                return;
+            }
+
+            await System.IO.File.WriteAllTextAsync(dialog.FileName, JsonSerializer.Serialize(package, ExportJsonOptions));
+            System.Windows.MessageBox.Show($"已匯出 {package.Jobs.Count} 筆排程。", "匯出完成");
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show($"匯出失敗: {ex.Message}", "匯出失敗");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasSelectedJob))]
+    private async Task ExportSelectedJobAsync()
+    {
+        if (SelectedJob == null) return;
+
+        try
+        {
+            var package = await _apiService.ExportJobAsync(SelectedJob.JobGroup, SelectedJob.JobName);
+            var dialog = new SaveFileDialog
+            {
+                Title = "匯出選取排程",
+                Filter = "Quartz Scheduler 匯出檔 (*.json)|*.json|所有檔案 (*.*)|*.*",
+                FileName = $"{SanitizeFileName(SelectedJob.JobGroup)}-{SanitizeFileName(SelectedJob.JobName)}.json"
+            };
+
+            if (dialog.ShowDialog() != true)
+            {
+                return;
+            }
+
+            await System.IO.File.WriteAllTextAsync(dialog.FileName, JsonSerializer.Serialize(package, ExportJsonOptions));
+            System.Windows.MessageBox.Show($"已匯出 {package.Jobs.Count} 筆排程。", "匯出完成");
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show($"匯出失敗: {ex.Message}", "匯出失敗");
+        }
+    }
+
+    [RelayCommand]
+    private async Task ImportJobsAsync()
+    {
+        try
+        {
+            var dialog = new OpenFileDialog
+            {
+                Title = "匯入排程",
+                Filter = "Quartz Scheduler 匯出檔 (*.json)|*.json|所有檔案 (*.*)|*.*",
+                Multiselect = false
+            };
+
+            if (dialog.ShowDialog() != true)
+            {
+                return;
+            }
+
+            var json = await System.IO.File.ReadAllTextAsync(dialog.FileName);
+            var package = JsonSerializer.Deserialize<JobExportPackage>(json, ExportJsonOptions);
+            if (package == null || package.Jobs.Count == 0)
+            {
+                System.Windows.MessageBox.Show("匯入檔案沒有任何排程。", "匯入失敗");
+                return;
+            }
+
+            var confirm = System.Windows.MessageBox.Show(
+                $"即將匯入 {package.Jobs.Count} 筆排程；若名稱與群組相同，會更新既有排程。是否繼續？",
+                "確認匯入",
+                System.Windows.MessageBoxButton.YesNo,
+                System.Windows.MessageBoxImage.Question);
+            if (confirm != System.Windows.MessageBoxResult.Yes)
+            {
+                return;
+            }
+
+            var result = await _apiService.ImportJobsAsync(package);
+            await LoadJobsAsync();
+
+            var message = $"匯入完成：成功 {result.ImportedCount} 筆，失敗 {result.FailedCount} 筆。";
+            if (result.Errors.Count > 0)
+            {
+                message += $"{Environment.NewLine}{Environment.NewLine}{string.Join(Environment.NewLine, result.Errors.Take(5))}";
+            }
+
+            System.Windows.MessageBox.Show(message, "匯入完成");
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show($"匯入失敗: {ex.Message}", "匯入失敗");
+        }
+    }
+
     [RelayCommand(CanExecute = nameof(HasSelectedJob))]
     private void ViewLogs()
     {
@@ -191,5 +308,12 @@ public partial class MainViewModel : ObservableObject
     {
         var window = new SystemLogViewerWindow();
         window.ShowDialog();
+    }
+
+    private static string SanitizeFileName(string value)
+    {
+        var invalid = System.IO.Path.GetInvalidFileNameChars();
+        var chars = value.Select(ch => invalid.Contains(ch) ? '_' : ch).ToArray();
+        return new string(chars);
     }
 }
