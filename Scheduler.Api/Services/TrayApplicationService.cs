@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using Quartz;
 
 namespace Scheduler.Api.Services;
 
@@ -11,13 +12,21 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
     private const uint ScClose = 0xF060;
 
     private readonly IHostApplicationLifetime _applicationLifetime;
+    private readonly ISchedulerFactory _schedulerFactory;
+    private readonly ILogger<TrayApplicationService> _logger;
     private Thread? _trayThread;
     private NotifyIcon? _notifyIcon;
     private ApplicationContext? _applicationContext;
+    private bool _isExitRequested;
 
-    public TrayApplicationService(IHostApplicationLifetime applicationLifetime)
+    public TrayApplicationService(
+        IHostApplicationLifetime applicationLifetime,
+        ISchedulerFactory schedulerFactory,
+        ILogger<TrayApplicationService> logger)
     {
         _applicationLifetime = applicationLifetime;
+        _schedulerFactory = schedulerFactory;
+        _logger = logger;
     }
 
     public Task StartAsync(CancellationToken cancellationToken)
@@ -79,8 +88,71 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
         menu.Items.Add("顯示主控台", null, (_, _) => ShowConsoleWindow());
         menu.Items.Add("隱藏主控台（縮小到通知區域）", null, (_, _) => HideConsoleWindow(showTip: true));
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("結束 API", null, (_, _) => _applicationLifetime.StopApplication());
+        menu.Items.Add("結束 API", null, async (_, _) => await RequestExitAsync());
         return menu;
+    }
+
+    private async Task RequestExitAsync()
+    {
+        if (_isExitRequested)
+        {
+            return;
+        }
+
+        try
+        {
+            var scheduler = await _schedulerFactory.GetScheduler();
+            var executingJobs = await scheduler.GetCurrentlyExecutingJobs();
+
+            if (executingJobs.Count == 0 || ConfirmExitWhileJobsAreRunning(executingJobs))
+            {
+                _isExitRequested = true;
+                _applicationLifetime.StopApplication();
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "無法檢查目前是否有排程執行中。");
+
+            var result = MessageBox.Show(
+                "無法確認目前是否有排程仍在執行。仍要結束 API 嗎？",
+                "確認結束 API",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning,
+                MessageBoxDefaultButton.Button2);
+
+            if (result == DialogResult.Yes)
+            {
+                _isExitRequested = true;
+                _applicationLifetime.StopApplication();
+            }
+        }
+    }
+
+    private static bool ConfirmExitWhileJobsAreRunning(IReadOnlyCollection<IJobExecutionContext> executingJobs)
+    {
+        var jobNames = executingJobs
+            .Select(x => $"{x.JobDetail.Key.Group}/{x.JobDetail.Key.Name}")
+            .Distinct()
+            .Take(5)
+            .ToList();
+        var extraJobCount = executingJobs
+            .Select(x => x.JobDetail.Key)
+            .Distinct()
+            .Count() - jobNames.Count;
+        var jobList = string.Join(Environment.NewLine, jobNames.Select(name => $"  {name}"));
+        var remainingText = extraJobCount > 0
+            ? $"{Environment.NewLine}  另有 {extraJobCount} 個排程"
+            : string.Empty;
+
+        var result = MessageBox.Show(
+            $"目前有 {executingJobs.Count} 個排程執行個體仍在執行：{Environment.NewLine}{jobList}{remainingText}{Environment.NewLine}{Environment.NewLine}確認後 API 會停止接受新的操作，並等待目前執行中的排程結束後退出。是否繼續？",
+            "確認結束 API",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Warning,
+            MessageBoxDefaultButton.Button2);
+
+        return result == DialogResult.Yes;
     }
 
     private void DisposeTrayIcon()
