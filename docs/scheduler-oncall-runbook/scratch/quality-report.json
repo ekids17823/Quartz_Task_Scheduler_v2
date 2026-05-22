@@ -1,0 +1,14 @@
+{
+  "workspace": "D:\\NUK\\Program\\VS code\\Quartz_Task_Scheduler_v2\\docs\\scheduler-oncall-runbook",
+  "pptx": "D:\\NUK\\Program\\VS code\\Quartz_Task_Scheduler_v2\\docs\\scheduler-oncall-runbook\\output\\output.pptx",
+  "checks": {
+    "output_hygiene": {
+      "output_dir": "D:\\NUK\\Program\\VS code\\Quartz_Task_Scheduler_v2\\docs\\scheduler-oncall-runbook\\output",
+      "unexpected_files": []
+    }
+  },
+  "failures": [
+    "PPTX package inspection failed: unzip -Z1 D:\\NUK\\Program\\VS code\\Quartz_Task_Scheduler_v2\\docs\\scheduler-oncall-runbook\\output\\output.pptx failed"
+  ],
+  "warnings": []
+}
