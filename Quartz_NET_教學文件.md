@@ -27,6 +27,7 @@
 20. [WeeklyInterval：每隔 N 週執行](#20-weeklyinterval每隔-n-週執行)
 21. [TriggerDescriptionHelper：人性化排程描述](#21-triggerdescriptionhelper人性化排程描述)
 22. [常見錯誤與除錯技巧](#22-常見錯誤與除錯技巧)
+23. [2026 穩定性強化：排程隔離、資料庫路徑與關閉流程](#23-2026-穩定性強化排程隔離資料庫路徑與關閉流程)
 
 ---
 
@@ -363,11 +364,11 @@ public async Task<IActionResult> CreateOrUpdateJob([FromBody] ScheduleRequest re
     var scheduler = await _schedulerFactory.GetScheduler();
     var jobKey = new JobKey(request.JobName, request.JobGroup);
 
-    // 若已存在則先刪除（更新操作）
-    if (await scheduler.CheckExists(jobKey))
-    {
-        await scheduler.DeleteJob(jobKey);
-    }
+    // 先驗證 request 與 TriggerKey 是否可用。
+    // 本專案不再用「先刪舊 Job 再重建」處理更新，
+    // 避免新設定失敗時把原排程一起刪掉。
+    ValidateScheduleRequest(request);
+    await EnsureTriggerKeysCanBeUsedAsync(scheduler, jobKey, request.Triggers);
 
     // 建立 JobDetail
     var job = JobBuilder.Create<ProcessRunnerJob>()
@@ -389,7 +390,7 @@ public async Task<IActionResult> CreateOrUpdateJob([FromBody] ScheduleRequest re
 
     // 排程
     if (triggersToSchedule.Count == 0)
-        await scheduler.AddJob(job, true);          // 只儲存 Job，沒有觸發
+        await scheduler.AddJob(job, true, true);    // 只儲存 Job，沒有觸發
     else
         await scheduler.ScheduleJob(job, triggersToSchedule, replace: true);
 
@@ -400,6 +401,17 @@ public async Task<IActionResult> CreateOrUpdateJob([FromBody] ScheduleRequest re
 > **`StoreDurably()` 說明**  
 > 若不加這個，當所有 Trigger 都失效（過期）後，Job 本身也會被 Quartz 自動刪除。  
 > 使用 `StoreDurably()` 讓 Job 即使沒有 Trigger 也能被保留。
+
+### 更新安全性補充
+
+本專案目前先完成這些檢查，再碰目標 Job：
+
+1. `JobName`、`JobGroup`、`FileName`、Trigger 名稱與群組不可空白。
+2. 同一個 request 內不可放入重複 TriggerKey。
+3. 不同 Job 不可共用同一組 `TriggerName + TriggerGroup`。
+4. Cron 或 Trigger 建立失敗時 API 回傳 `BadRequest`，既有 Job 不會先被刪除。
+
+更新成功後，才會移除該 Job 已不再使用的舊 Trigger；其他 Job 的 Trigger 不會被修改。
 
 ### JobKey 與 TriggerKey：唯一識別鍵
 
@@ -874,24 +886,23 @@ private void SaveLog(int eventId, string correlation, string name, string group,
 
 ### 查詢執行結果與效能優化
 
-本系統在 API 層 `/logs` 端點實作了強制過濾器，為保護前端記憶體與傳輸頻寬，**一律只回傳最近 7 天內的紀錄（上限 500 筆）**。
+本系統在 API 層 `/logs` 端點實作了強制過濾器，為保護前端記憶體與傳輸頻寬，**一律只回傳最近 7 天內的紀錄（上限 2000 筆）**。
 
-```csharp
-// 從日誌中取得每個 Job 的最後執行結果
-cmd.CommandText = @"SELECT JobGroup, JobName, ExitCode, IsSuccess, ErrorMessage, FireTimeUtc 
-                    FROM JobExecutionLogs ORDER BY FireTimeUtc DESC, Id DESC";
-
-// 只取每個 Job 的最新一筆
-while (reader.Read())
-{
-    string key = $"{reader.GetString(0)}::{reader.GetString(1)}";
-    if (!lastRunResults.ContainsKey(key))  // 只保留最新的
-    {
-        bool isSuccess = reader.GetInt32(3) == 1;
-        // ... 組合狀態文字
-        lastRunResults[key] = isSuccess ? $"成功執行 ({exitCode})" : "執行失敗";
-    }
-}
+```sql
+-- 首頁摘要只查每個 Job 最新的結果事件與最新觸發事件。
+-- 請避免掃描整張 JobExecutionLogs 再在 C# 端逐筆去重。
+WITH RankedResults AS (
+    SELECT JobGroup, JobName, EventId,
+           ROW_NUMBER() OVER (
+               PARTITION BY JobGroup, JobName
+               ORDER BY FireTimeUtc DESC, Id DESC
+           ) AS RowNumber
+    FROM JobExecutionLogs
+    WHERE EventId IN (201, 203, 322, 323, 328)
+)
+SELECT JobGroup, JobName, EventId
+FROM RankedResults
+WHERE RowNumber = 1;
 ```
 
 ---
@@ -899,6 +910,20 @@ while (reader.Read())
 ## 17. 持久化儲存：使用 SQLite
 
 Quartz 的 `UsePersistentStore` 設定會自動將排程資料（Job、Trigger）存入資料庫，重新啟動後自動恢復。
+
+### 固定資料庫路徑
+
+目前專案以 `SchedulerDatabase` 服務集中管理 SQLite 連線字串：
+
+```csharp
+var schedulerDatabase = new SchedulerDatabase(builder.Environment.ContentRootPath);
+builder.Services.AddSingleton<ISchedulerDatabase>(schedulerDatabase);
+
+var dbPath = schedulerDatabase.DbPath;
+var connString = schedulerDatabase.ConnectionString;
+```
+
+Quartz 持久化、Job 日誌、稽核日誌與清理排程都應走這個服務，避免 `Directory.GetCurrentDirectory()` 因啟動方式不同而寫到不同 `quartz.db`。
 
 ### 資料庫初始化
 
@@ -1175,6 +1200,69 @@ else
 ### 🔧 使用 Simulator 除錯觸發邏輯
 
 在修改排程設定前，先到 `Scheduler.Simulator/Program.cs` 設定相同的參數，執行模擬，確認觸發落點符合預期，再到實際專案套用。
+
+---
+
+## 23. 2026 穩定性強化：排程隔離、資料庫路徑與關閉流程
+
+### 23.1 Quartz Thread Pool 與長任務
+
+API 目前會在 Quartz 註冊時設定：
+
+```csharp
+var maxConcurrency = builder.Configuration.GetValue<int?>(
+    "Quartz:ThreadPool:MaxConcurrency") ?? 50;
+
+q.UseDefaultThreadPool(threadPool =>
+{
+    threadPool.MaxConcurrency = maxConcurrency;
+});
+```
+
+`MaxConcurrency` 表示同時間可執行的 Job 執行個體上限。  
+它不是可建立的 Job 數量上限，也不保證主機資源一定足夠支撐所有外部程序。
+
+| 情境 | 影響 |
+|------|------|
+| 單一長任務搭配 `DoNotStart` | 長跑實例佔 1 個執行名額，後續同 Job 觸發會快速略過 |
+| 多個長任務同時執行 | 可能排隊等待 Quartz worker |
+| 外部程序吃滿 CPU、記憶體、磁碟或共用 DB | API/UI 也可能間接受影響 |
+
+### 23.2 UI 未連線不等於 Quartz 已停止
+
+UI 透過 `SchedulerApiService` 呼叫 API。  
+本機預設使用 `http://127.0.0.1:5196/`，`HttpClient` 設 15 秒 timeout，畫面輪詢也避免重疊請求。
+
+值班排查順序：
+
+1. API 通知區程序是否仍在。
+2. `Kestrel` Port 與 UI `BaseUrl` 是否一致。
+3. `GET /api/jobs` 是否回應。
+4. 主機資源是否被外部排程程序耗盡。
+5. `quartz.db` 是否為目前 API `ContentRoot` 下的那一份。
+
+### 23.3 通知區結束 API
+
+通知區選單的「結束 API」會先查 `GetCurrentlyExecutingJobs()`：
+
+```csharp
+var scheduler = await _schedulerFactory.GetScheduler();
+var executingJobs = await scheduler.GetCurrentlyExecutingJobs();
+```
+
+* 沒有執行中 Job：直接呼叫 `StopApplication()`。
+* 有執行中 Job：先列出目前執行中的排程並要求確認。
+* 目前仍保留 `WaitForJobsToComplete = true`，確認後 API 會等現有 Job 結束才退出。
+
+### 23.4 已驗證的隔離情境
+
+整合測試至少覆蓋：
+
+1. 新增第二個 Job 不會改動既有 Job。
+2. 停用單一 Job 不會暫停其他 Job。
+3. 啟用單一 Job 不會恢復其他已停用 Job。
+4. 不同 Job 之間 TriggerKey 衝突會被拒絕。
+5. 更新設定失敗時原 Job 仍保留且可繼續排程。
 
 ---
 
