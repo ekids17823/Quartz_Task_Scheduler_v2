@@ -14,10 +14,16 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
     private readonly IHostApplicationLifetime _applicationLifetime;
     private readonly ISchedulerFactory _schedulerFactory;
     private readonly ILogger<TrayApplicationService> _logger;
+    private readonly object _trayStateLock = new();
+    private readonly TaskCompletionSource _trayStopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Thread? _trayThread;
+    private Control? _trayDispatcher;
     private NotifyIcon? _notifyIcon;
     private ApplicationContext? _applicationContext;
     private bool _isExitRequested;
+    private volatile bool _isTrayShutdownRequested;
+    private CancellationTokenRegistration _applicationStartedRegistration;
+    private CancellationTokenRegistration _applicationStoppingRegistration;
 
     public TrayApplicationService(
         IHostApplicationLifetime applicationLifetime,
@@ -31,6 +37,11 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
+        // StopAsync for this service can run only after Quartz has finished waiting
+        // for active jobs. Listen to ApplicationStopping as well so the tray icon is
+        // removed as soon as shutdown begins, rather than after that potentially long wait.
+        _applicationStoppingRegistration = _applicationLifetime.ApplicationStopping.Register(RequestTrayShutdown);
+
         _trayThread = new Thread(RunTrayApplication)
         {
             IsBackground = true,
@@ -42,44 +53,79 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
         return Task.CompletedTask;
     }
 
-    public Task StopAsync(CancellationToken cancellationToken)
+    public async Task StopAsync(CancellationToken cancellationToken)
     {
-        DisposeTrayIcon();
-        return Task.CompletedTask;
+        RequestTrayShutdown();
+        await _trayStopped.Task.WaitAsync(cancellationToken);
     }
 
     public void Dispose()
     {
-        DisposeTrayIcon();
+        _applicationStartedRegistration.Dispose();
+        _applicationStoppingRegistration.Dispose();
+        RequestTrayShutdown();
     }
 
     private void RunTrayApplication()
     {
-        Application.EnableVisualStyles();
-        Application.SetCompatibleTextRenderingDefault(false);
-
-        _applicationContext = new ApplicationContext();
-        _notifyIcon = new NotifyIcon
+        try
         {
-            Icon = System.Drawing.SystemIcons.Application,
-            Text = "Quartz Task Scheduler API",
-            Visible = true,
-            ContextMenuStrip = CreateContextMenu()
-        };
-        _notifyIcon.DoubleClick += (_, _) => ToggleConsoleWindow();
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
 
-        HideConsoleWindow();
+            var dispatcher = new Control();
+            _ = dispatcher.Handle; // Create a handle used to marshal cleanup to this UI thread.
+            var applicationContext = new ApplicationContext();
+            var notifyIcon = new NotifyIcon
+            {
+                Icon = System.Drawing.SystemIcons.Application,
+                Text = "Quartz Task Scheduler API",
+                Visible = true,
+                ContextMenuStrip = CreateContextMenu()
+            };
+            notifyIcon.DoubleClick += (_, _) => ToggleConsoleWindow();
 
-        _applicationLifetime.ApplicationStarted.Register(() =>
+            lock (_trayStateLock)
+            {
+                _trayDispatcher = dispatcher;
+                _applicationContext = applicationContext;
+                _notifyIcon = notifyIcon;
+            }
+
+            HideConsoleWindow();
+
+            _applicationStartedRegistration = _applicationLifetime.ApplicationStarted.Register(
+                () => RunOnTrayThread(() => _notifyIcon?.ShowBalloonTip(
+                    3000,
+                    "Quartz Task Scheduler API",
+                    "API 已在背景執行。可從通知區域顯示、隱藏主控台或結束服務。",
+                    ToolTipIcon.Info)));
+
+            if (_isTrayShutdownRequested)
+            {
+                DisposeTrayIconOnTrayThread();
+            }
+            else
+            {
+                Application.Run(applicationContext);
+            }
+        }
+        catch (Exception ex)
         {
-            _notifyIcon?.ShowBalloonTip(
-                3000,
-                "Quartz Task Scheduler API",
-                "API 已在背景執行。可從通知區域顯示、隱藏主控台或結束服務。",
-                ToolTipIcon.Info);
-        });
+            _logger.LogError(ex, "通知區域服務發生未預期錯誤。");
+        }
+        finally
+        {
+            DisposeTrayIconOnTrayThread();
 
-        Application.Run(_applicationContext);
+            lock (_trayStateLock)
+            {
+                _trayDispatcher?.Dispose();
+                _trayDispatcher = null;
+            }
+
+            _trayStopped.TrySetResult();
+        }
     }
 
     private ContextMenuStrip CreateContextMenu()
@@ -107,6 +153,7 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
             if (executingJobs.Count == 0 || ConfirmExitWhileJobsAreRunning(executingJobs))
             {
                 _isExitRequested = true;
+                DisposeTrayIconOnTrayThread();
                 _applicationLifetime.StopApplication();
             }
         }
@@ -124,6 +171,7 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
             if (result == DialogResult.Yes)
             {
                 _isExitRequested = true;
+                DisposeTrayIconOnTrayThread();
                 _applicationLifetime.StopApplication();
             }
         }
@@ -155,18 +203,65 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
         return result == DialogResult.Yes;
     }
 
-    private void DisposeTrayIcon()
+    private void RequestTrayShutdown()
+    {
+        _isTrayShutdownRequested = true;
+        RunOnTrayThread(DisposeTrayIconOnTrayThread);
+    }
+
+    private void RunOnTrayThread(Action action)
+    {
+        Control? dispatcher;
+        lock (_trayStateLock)
+        {
+            dispatcher = _trayDispatcher;
+        }
+
+        if (dispatcher is null || dispatcher.IsDisposed)
+        {
+            return;
+        }
+
+        try
+        {
+            if (dispatcher.InvokeRequired)
+            {
+                dispatcher.BeginInvoke(action);
+            }
+            else
+            {
+                action();
+            }
+        }
+        catch (InvalidOperationException ex)
+        {
+            _logger.LogDebug(ex, "通知區域執行緒已結束，無須再次清理。");
+        }
+    }
+
+    private void DisposeTrayIconOnTrayThread()
     {
         try
         {
-            _notifyIcon?.Dispose();
+            var notifyIcon = _notifyIcon;
             _notifyIcon = null;
-            _applicationContext?.ExitThread();
+
+            if (notifyIcon is not null)
+            {
+                // Setting Visible to false sends NIM_DELETE immediately; relying on
+                // finalization alone can leave a stale Explorer notification icon.
+                notifyIcon.Visible = false;
+                notifyIcon.ContextMenuStrip?.Dispose();
+                notifyIcon.Dispose();
+            }
+
+            var applicationContext = _applicationContext;
             _applicationContext = null;
+            applicationContext?.ExitThread();
         }
-        catch
+        catch (Exception ex)
         {
-            // Tray cleanup is best-effort during host shutdown.
+            _logger.LogWarning(ex, "清理通知區域圖示時發生錯誤。");
         }
     }
 
