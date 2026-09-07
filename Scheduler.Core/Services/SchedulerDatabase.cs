@@ -7,6 +7,7 @@ public interface ISchedulerDatabase
     string DbPath { get; }
     string ConnectionString { get; }
     SqliteConnection CreateConnection();
+    SqliteConnection CreateMaintenanceConnection(int busyTimeoutSeconds);
 }
 
 public sealed class SchedulerDatabase : ISchedulerDatabase
@@ -33,5 +34,19 @@ public sealed class SchedulerDatabase : ISchedulerDatabase
     public SqliteConnection CreateConnection()
     {
         return new SqliteConnection(ConnectionString);
+    }
+
+    public SqliteConnection CreateMaintenanceConnection(int busyTimeoutSeconds)
+    {
+        var builder = new SqliteConnectionStringBuilder
+        {
+            DataSource = DbPath,
+            Mode = SqliteOpenMode.ReadWrite,
+            Cache = SqliteCacheMode.Private,
+            Pooling = false,
+            DefaultTimeout = Math.Max(1, busyTimeoutSeconds)
+        };
+
+        return new SqliteConnection(builder.ToString());
     }
 }

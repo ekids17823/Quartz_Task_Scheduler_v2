@@ -925,6 +925,8 @@ var connString = schedulerDatabase.ConnectionString;
 
 Quartz 持久化、Job 日誌、稽核日誌與清理排程都應走這個服務，避免 `Directory.GetCurrentDirectory()` 因啟動方式不同而寫到不同 `quartz.db`。
 
+一般業務 connection 使用 shared cache 與 pooling；清理維護另用 `CreateMaintenanceConnection()`，採 private cache、停用 pooling 與短 busy timeout，避免 maintenance command 因連線池或 shared-cache table lock 長時間等待。
+
 ### 資料庫初始化
 
 ```csharp
@@ -968,6 +970,14 @@ try
 }
 catch { /* 欄位已存在，安全忽略 */ }
 ```
+
+### 線上清理與 VACUUM
+
+`LogCleanupJob` 每天 03:00 分批刪除過期的 `JobExecutionLogs` 與 `AuditLogs`，但完整 `VACUUM` 預設關閉。原因是 WAL 只能改善一般讀寫併發，不能消除 VACUUM 重寫整個資料庫時的寫入鎖；讓它在線上自動執行可能阻塞 Quartz 持久化。
+
+需要實體縮小資料庫時，優先停 API 後離線整理。若在明確維護時段設定 `SystemCleanup:VacuumEnabled=true`，程式會先檢查 free pages 與 WAL checkpoint，再以 cancellation token、`command.Cancel()`、30 分鐘個別 timeout 及 45 分鐘總 timeout 保護。busy、lock 或 timeout 均不在當次重試，避免維護工作反覆加重競爭。
+
+`ScheduleExecutionFileLog:Enabled` 只控制一般系統檔案 Log provider；`AuditLogService` 與 `JobExecutionLogService` 直接寫 SQLite，因此稽核與排程執行紀錄不受此開關影響。
 
 ---
 

@@ -1,15 +1,15 @@
+using System.Diagnostics;
+using System.Globalization;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Quartz;
 using Scheduler.Core.Services;
-using System;
-using System.IO;
-using System.Threading.Tasks;
 
 namespace Scheduler.Core.Jobs;
 
-// 系統內部排程：負責定時清除陳舊的紀錄與壓縮資料庫
-public class LogCleanupJob : IJob
+[DisallowConcurrentExecution]
+public sealed class LogCleanupJob : IJob
 {
     private readonly ILogger<LogCleanupJob> _logger;
     private readonly IConfiguration _configuration;
@@ -24,52 +24,381 @@ public class LogCleanupJob : IJob
 
     public async Task Execute(IJobExecutionContext context)
     {
-        // 分別讀取排程日誌與稽核日誌的保留天數
-        int jobLogDays = 30;
-        if (int.TryParse(_configuration["JobExecutionLogRetentionDays"], out int parsedJob)) jobLogDays = parsedJob;
-        
-        int auditLogDays = 365;
-        if (int.TryParse(_configuration["AuditLogRetentionDays"], out int parsedAudit)) auditLogDays = parsedAudit;
-        
-        DateTime jobCutoffDate = DateTime.UtcNow.AddDays(-jobLogDays);
-        DateTime auditCutoffDate = DateTime.UtcNow.AddDays(-auditLogDays);
-        
-        _logger.LogInformation("[系統自動清理] 開始維護：排程紀錄清除 {JobCutoff} 前 (保 {JobDays} 天)；稽核紀錄清除 {AuditCutoff} 前 (保 {AuditDays} 天)。", 
-            jobCutoffDate.ToString("yyyy-MM-dd"), jobLogDays, auditCutoffDate.ToString("yyyy-MM-dd"), auditLogDays);
+        var options = CleanupOptions.FromConfiguration(_configuration);
+        var jobTimer = Stopwatch.StartNew();
+        using var totalTimeout = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
+        totalTimeout.CancelAfter(options.TotalTimeout);
 
-        using var conn = _database.CreateConnection();
-        await conn.OpenAsync();
-        
-        // 1. 刪除過期的 JobExecutionLogs
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = "DELETE FROM JobExecutionLogs WHERE FireTimeUtc < @Cutoff";
-        cmd.Parameters.AddWithValue("@Cutoff", jobCutoffDate);
-        int deletedExecutionLogs = await cmd.ExecuteNonQueryAsync();
+        var jobCutoffDate = DateTime.UtcNow.AddDays(-options.JobLogRetentionDays);
+        var auditCutoffDate = DateTime.UtcNow.AddDays(-options.AuditLogRetentionDays);
+        _logger.LogInformation(
+            "[系統自動清理] 開始維護。JobLogCutoff={JobCutoff:yyyy-MM-dd}, AuditLogCutoff={AuditCutoff:yyyy-MM-dd}, DeleteTimeout={DeleteTimeout}, CheckpointTimeout={CheckpointTimeout}, VacuumTimeout={VacuumTimeout}, TotalTimeout={TotalTimeout}, BatchSize={BatchSize}",
+            jobCutoffDate, auditCutoffDate, options.DeleteTimeout, options.CheckpointTimeout,
+            options.VacuumTimeout, options.TotalTimeout, options.DeleteBatchSize);
 
-        // 2. 刪除過期的 AuditLogs
-        using var auditCmd = conn.CreateCommand();
-        auditCmd.CommandText = "DELETE FROM AuditLogs WHERE EventTimeUtc < @Cutoff";
-        auditCmd.Parameters.AddWithValue("@Cutoff", auditCutoffDate);
-        int deletedAuditLogs = await auditCmd.ExecuteNonQueryAsync();
-
-        _logger.LogInformation("[系統自動清理] 完成。共移除了 {ExecCount} 筆排程任務日誌與 {AuditCount} 筆稽核日誌。", deletedExecutionLogs, deletedAuditLogs);
-
-        // 3. 壓縮資料庫以釋放閒置的實體硬碟空間
-        if (deletedExecutionLogs > 0 || deletedAuditLogs > 0)
+        try
         {
-            try
+            var executionDelete = await DeleteExpiredRowsAsync(
+                "排程任務日誌", "JobExecutionLogs", "FireTimeUtc", jobCutoffDate, options, totalTimeout.Token);
+            if (totalTimeout.IsCancellationRequested)
             {
-                _logger.LogInformation("[系統自動清理] 正對資料庫執行 VACUUM 壓縮與空間回收...");
-                using var vacuumCmd = conn.CreateCommand();
-                vacuumCmd.CommandText = "VACUUM;";
-                await vacuumCmd.ExecuteNonQueryAsync();
-                _logger.LogInformation("[系統自動清理] 空間回收與最佳化作業完畢。");
+                LogTotalTimeout(context, jobTimer, options);
+                return;
             }
-            // 忽略因高頻寫入而導致 VACUUM 無法獲取專屬鎖的情況
-            catch (Exception ex) 
+
+            var auditDelete = await DeleteExpiredRowsAsync(
+                "稽核日誌", "AuditLogs", "EventTimeUtc", auditCutoffDate, options, totalTimeout.Token);
+            if (totalTimeout.IsCancellationRequested)
             {
-                _logger.LogWarning("[系統自動清理] VACUUM 失敗，可能是資料庫目前正在高頻寫入中: {Msg}", ex.Message);
+                LogTotalTimeout(context, jobTimer, options);
+                return;
+            }
+
+            _logger.LogInformation(
+                "[系統自動清理] 刪除階段完成。排程任務日誌={ExecutionCount} 筆，稽核日誌={AuditCount} 筆，ElapsedMs={ElapsedMs}",
+                executionDelete.DeletedRows, auditDelete.DeletedRows, jobTimer.ElapsedMilliseconds);
+
+            if (!executionDelete.Completed || !auditDelete.Completed)
+            {
+                _logger.LogWarning("[系統自動清理] 至少一個刪除步驟未完整完成，本次跳過 WAL checkpoint 與 VACUUM，留待下次排程續作。");
+                return;
+            }
+
+            if (executionDelete.DeletedRows == 0 && auditDelete.DeletedRows == 0)
+            {
+                _logger.LogInformation("[系統自動清理] 沒有過期資料，本次不執行 VACUUM。TotalElapsedMs={ElapsedMs}", jobTimer.ElapsedMilliseconds);
+                return;
+            }
+
+            if (!options.VacuumEnabled)
+            {
+                _logger.LogInformation(
+                    "[系統自動清理] 線上 VACUUM 已停用；已刪除的頁面將由 SQLite 重用，不進行可能阻塞 Scheduler 的實體縮檔。TotalElapsedMs={ElapsedMs}",
+                    jobTimer.ElapsedMilliseconds);
+                return;
+            }
+
+            var before = await ReadDatabaseStatsAsync(options, totalTimeout.Token);
+            LogDatabaseStats("VACUUM 前", before);
+            if (!ShouldVacuum(before, options))
+            {
+                _logger.LogInformation(
+                    "[系統自動清理] 可回收空間未達門檻，本次跳過 VACUUM。RequiredFreeMB={RequiredFreeMB}, RequiredFreePercent={RequiredFreePercent}, TotalElapsedMs={ElapsedMs}",
+                    options.VacuumMinimumFreeMegabytes, options.VacuumMinimumFreePercent, jobTimer.ElapsedMilliseconds);
+                return;
+            }
+
+            if (!await CheckpointWalAsync(options, totalTimeout.Token) || totalTimeout.IsCancellationRequested)
+            {
+                _logger.LogWarning("[系統自動清理] WAL checkpoint 未完成或資料庫仍忙碌，本次跳過 VACUUM，避免阻塞 Scheduler 寫入。");
+                return;
+            }
+
+            var vacuumCompleted = await VacuumAsync(options, totalTimeout.Token);
+            if (vacuumCompleted && !totalTimeout.IsCancellationRequested)
+            {
+                var after = await ReadDatabaseStatsAsync(options, totalTimeout.Token);
+                LogDatabaseStats("VACUUM 後", after);
             }
         }
+        catch (OperationCanceledException) when (totalTimeout.IsCancellationRequested)
+        {
+            LogTotalTimeout(context, jobTimer, options);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "[系統自動清理] 維護工作發生未預期錯誤。TotalElapsedMs={ElapsedMs}", jobTimer.ElapsedMilliseconds);
+        }
+        finally
+        {
+            _logger.LogInformation("[系統自動清理] 維護工作結束。TotalElapsedMs={ElapsedMs}", jobTimer.ElapsedMilliseconds);
+        }
+    }
+
+    private async Task<DeleteResult> DeleteExpiredRowsAsync(
+        string displayName, string tableName, string cutoffColumn, DateTime cutoff,
+        CleanupOptions options, CancellationToken totalToken)
+    {
+        var timer = Stopwatch.StartNew();
+        var deletedRows = 0;
+        var batchCount = 0;
+        using var stepTimeout = CancellationTokenSource.CreateLinkedTokenSource(totalToken);
+        stepTimeout.CancelAfter(options.DeleteTimeout);
+
+        try
+        {
+            await using var connection = _database.CreateMaintenanceConnection(options.BusyTimeoutSeconds);
+            await connection.OpenAsync(stepTimeout.Token);
+
+            while (true)
+            {
+                await using var command = connection.CreateCommand();
+                command.CommandTimeout = options.BusyTimeoutSeconds;
+                command.CommandText = $"""
+                    DELETE FROM {tableName}
+                    WHERE Id IN (
+                        SELECT Id FROM {tableName}
+                        WHERE {cutoffColumn} < @Cutoff
+                        ORDER BY Id
+                        LIMIT @BatchSize
+                    );
+                    """;
+                command.Parameters.AddWithValue("@Cutoff", cutoff);
+                command.Parameters.AddWithValue("@BatchSize", options.DeleteBatchSize);
+
+                using var cancellationRegistration = stepTimeout.Token.Register(command.Cancel);
+                var batchDeleted = await command.ExecuteNonQueryAsync(stepTimeout.Token);
+                deletedRows += batchDeleted;
+                batchCount++;
+
+                if (batchDeleted < options.DeleteBatchSize)
+                {
+                    break;
+                }
+
+                if (batchCount % 10 == 0)
+                {
+                    _logger.LogInformation(
+                        "[系統自動清理] {Step} 刪除進行中。DeletedRows={DeletedRows}, Batches={Batches}, ElapsedMs={ElapsedMs}",
+                        displayName, deletedRows, batchCount, timer.ElapsedMilliseconds);
+                }
+
+                await Task.Delay(options.BatchDelay, stepTimeout.Token);
+            }
+
+            _logger.LogInformation(
+                "[系統自動清理] {Step} 刪除完成。DeletedRows={DeletedRows}, Batches={Batches}, ElapsedMs={ElapsedMs}",
+                displayName, deletedRows, batchCount, timer.ElapsedMilliseconds);
+            return new DeleteResult(true, deletedRows);
+        }
+        catch (OperationCanceledException) when (!totalToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(
+                "[系統自動清理] {Step} 刪除超時，已中止本步驟且不立即重試。DeletedRows={DeletedRows}, Timeout={Timeout}, ElapsedMs={ElapsedMs}",
+                displayName, deletedRows, options.DeleteTimeout, timer.ElapsedMilliseconds);
+            return new DeleteResult(false, deletedRows);
+        }
+        catch (SqliteException ex) when (stepTimeout.IsCancellationRequested && !totalToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(
+                ex,
+                "[系統自動清理] {Step} 刪除超時，SQLite 已中止命令。DeletedRows={DeletedRows}, Timeout={Timeout}, ElapsedMs={ElapsedMs}",
+                displayName, deletedRows, options.DeleteTimeout, timer.ElapsedMilliseconds);
+            return new DeleteResult(false, deletedRows);
+        }
+        catch (SqliteException ex)
+        {
+            LogSqliteWarning(displayName + "刪除失敗", ex, timer.ElapsedMilliseconds);
+            return new DeleteResult(false, deletedRows);
+        }
+    }
+
+    private async Task<bool> CheckpointWalAsync(CleanupOptions options, CancellationToken totalToken)
+    {
+        var timer = Stopwatch.StartNew();
+        using var stepTimeout = CancellationTokenSource.CreateLinkedTokenSource(totalToken);
+        stepTimeout.CancelAfter(options.CheckpointTimeout);
+
+        try
+        {
+            await using var connection = _database.CreateMaintenanceConnection(options.BusyTimeoutSeconds);
+            await connection.OpenAsync(stepTimeout.Token);
+            await using var command = connection.CreateCommand();
+            command.CommandTimeout = options.BusyTimeoutSeconds;
+            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+            using var cancellationRegistration = stepTimeout.Token.Register(command.Cancel);
+            await using var reader = await command.ExecuteReaderAsync(stepTimeout.Token);
+            if (!await reader.ReadAsync(stepTimeout.Token))
+            {
+                _logger.LogWarning("[系統自動清理] WAL checkpoint 未回傳狀態，本次不執行 VACUUM。");
+                return false;
+            }
+
+            var busy = reader.GetInt32(0);
+            var logFrames = reader.GetInt32(1);
+            var checkpointedFrames = reader.GetInt32(2);
+            _logger.LogInformation(
+                "[系統自動清理] WAL checkpoint 完成。Busy={Busy}, LogFrames={LogFrames}, CheckpointedFrames={CheckpointedFrames}, ElapsedMs={ElapsedMs}",
+                busy, logFrames, checkpointedFrames, timer.ElapsedMilliseconds);
+            return busy == 0;
+        }
+        catch (OperationCanceledException) when (!totalToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(
+                "[系統自動清理] WAL checkpoint 超時，本次跳過 VACUUM。Timeout={Timeout}, ElapsedMs={ElapsedMs}",
+                options.CheckpointTimeout, timer.ElapsedMilliseconds);
+            return false;
+        }
+        catch (SqliteException ex) when (stepTimeout.IsCancellationRequested && !totalToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(
+                ex,
+                "[系統自動清理] WAL checkpoint 超時，SQLite 已中止命令，本次跳過 VACUUM。Timeout={Timeout}, ElapsedMs={ElapsedMs}",
+                options.CheckpointTimeout, timer.ElapsedMilliseconds);
+            return false;
+        }
+        catch (SqliteException ex)
+        {
+            LogSqliteWarning("WAL checkpoint 失敗", ex, timer.ElapsedMilliseconds);
+            return false;
+        }
+    }
+
+    private async Task<bool> VacuumAsync(CleanupOptions options, CancellationToken totalToken)
+    {
+        var timer = Stopwatch.StartNew();
+        using var stepTimeout = CancellationTokenSource.CreateLinkedTokenSource(totalToken);
+        stepTimeout.CancelAfter(options.VacuumTimeout);
+
+        try
+        {
+            _logger.LogInformation(
+                "[系統自動清理] 開始 VACUUM。BusyTimeoutSeconds={BusyTimeoutSeconds}, VacuumTimeout={VacuumTimeout}",
+                options.BusyTimeoutSeconds, options.VacuumTimeout);
+
+            await using var connection = _database.CreateMaintenanceConnection(options.BusyTimeoutSeconds);
+            await connection.OpenAsync(stepTimeout.Token);
+            await using var command = connection.CreateCommand();
+            command.CommandTimeout = options.BusyTimeoutSeconds;
+            command.CommandText = "VACUUM;";
+            using var cancellationRegistration = stepTimeout.Token.Register(command.Cancel);
+            await command.ExecuteNonQueryAsync(stepTimeout.Token);
+            _logger.LogInformation("[系統自動清理] VACUUM 完成。ElapsedMs={ElapsedMs}", timer.ElapsedMilliseconds);
+            return true;
+        }
+        catch (OperationCanceledException) when (!totalToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(
+                "[系統自動清理] VACUUM 超時並已要求 SQLite 中止；不在本次重試，留待下次排程。Timeout={Timeout}, ElapsedMs={ElapsedMs}",
+                options.VacuumTimeout, timer.ElapsedMilliseconds);
+            return false;
+        }
+        catch (SqliteException ex) when (stepTimeout.IsCancellationRequested && !totalToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(
+                ex,
+                "[系統自動清理] VACUUM 超時，SQLite 已中止命令；本次不重試。Timeout={Timeout}, ElapsedMs={ElapsedMs}",
+                options.VacuumTimeout, timer.ElapsedMilliseconds);
+            return false;
+        }
+        catch (SqliteException ex)
+        {
+            LogSqliteWarning("VACUUM 失敗；本次不重試，留待下次排程", ex, timer.ElapsedMilliseconds);
+            return false;
+        }
+    }
+
+    private async Task<DatabaseStats> ReadDatabaseStatsAsync(CleanupOptions options, CancellationToken token)
+    {
+        await using var connection = _database.CreateMaintenanceConnection(options.BusyTimeoutSeconds);
+        await connection.OpenAsync(token);
+        var pageCount = await ReadPragmaInt64Async(connection, "page_count", options.BusyTimeoutSeconds, token);
+        var freePages = await ReadPragmaInt64Async(connection, "freelist_count", options.BusyTimeoutSeconds, token);
+        var pageSize = await ReadPragmaInt64Async(connection, "page_size", options.BusyTimeoutSeconds, token);
+        return new DatabaseStats(pageCount, freePages, pageSize, GetFileLength(_database.DbPath), GetFileLength(_database.DbPath + "-wal"));
+    }
+
+    private static async Task<long> ReadPragmaInt64Async(
+        SqliteConnection connection, string pragma, int commandTimeoutSeconds, CancellationToken token)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandTimeout = commandTimeoutSeconds;
+        command.CommandText = $"PRAGMA {pragma};";
+        return Convert.ToInt64(await command.ExecuteScalarAsync(token));
+    }
+
+    private static bool ShouldVacuum(DatabaseStats stats, CleanupOptions options) =>
+        stats.FreeMegabytes >= options.VacuumMinimumFreeMegabytes
+        && stats.FreePercent >= options.VacuumMinimumFreePercent;
+
+    private void LogDatabaseStats(string stage, DatabaseStats stats)
+    {
+        _logger.LogInformation(
+            "[系統自動清理] {Stage}資料庫狀態。DbSizeMB={DbSizeMB:F1}, WalSizeMB={WalSizeMB:F1}, PageCount={PageCount}, FreePages={FreePages}, FreeMB={FreeMB:F1}, FreePercent={FreePercent:F1}",
+            stage, stats.DatabaseMegabytes, stats.WalMegabytes, stats.PageCount,
+            stats.FreePages, stats.FreeMegabytes, stats.FreePercent);
+    }
+
+    private void LogSqliteWarning(string operation, SqliteException ex, long elapsedMilliseconds)
+    {
+        _logger.LogWarning(
+            ex,
+            "[系統自動清理] {Operation}。SqliteErrorCode={SqliteErrorCode}, ExtendedErrorCode={ExtendedErrorCode}, IsBusyOrLocked={IsBusyOrLocked}, ElapsedMs={ElapsedMs}",
+            operation, ex.SqliteErrorCode, ex.SqliteExtendedErrorCode,
+            ex.SqliteErrorCode is 5 or 6, elapsedMilliseconds);
+    }
+
+    private void LogTotalTimeout(IJobExecutionContext context, Stopwatch timer, CleanupOptions options)
+    {
+        if (context.CancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning("[系統自動清理] Scheduler 要求中止維護工作。TotalElapsedMs={ElapsedMs}", timer.ElapsedMilliseconds);
+        }
+        else
+        {
+            _logger.LogWarning(
+                "[系統自動清理] 已達整體超時，後續步驟全部跳過。TotalTimeout={TotalTimeout}, TotalElapsedMs={ElapsedMs}",
+                options.TotalTimeout, timer.ElapsedMilliseconds);
+        }
+    }
+
+    private static long GetFileLength(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? new FileInfo(path).Length : 0;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    private sealed record CleanupOptions(
+        int JobLogRetentionDays, int AuditLogRetentionDays, bool VacuumEnabled, int DeleteBatchSize,
+        TimeSpan BatchDelay, int BusyTimeoutSeconds, TimeSpan DeleteTimeout,
+        TimeSpan CheckpointTimeout, TimeSpan VacuumTimeout, TimeSpan TotalTimeout,
+        int VacuumMinimumFreeMegabytes, double VacuumMinimumFreePercent)
+    {
+        public static CleanupOptions FromConfiguration(IConfiguration configuration)
+        {
+            return new CleanupOptions(
+                ReadPositiveInt(configuration, "JobExecutionLogRetentionDays", 30),
+                ReadPositiveInt(configuration, "AuditLogRetentionDays", 365),
+                ReadBoolean(configuration, "SystemCleanup:VacuumEnabled", false),
+                ReadPositiveInt(configuration, "SystemCleanup:DeleteBatchSize", 5000),
+                TimeSpan.FromMilliseconds(ReadNonNegativeInt(configuration, "SystemCleanup:BatchDelayMilliseconds", 25)),
+                ReadPositiveInt(configuration, "SystemCleanup:BusyTimeoutSeconds", 5),
+                TimeSpan.FromSeconds(ReadPositiveInt(configuration, "SystemCleanup:DeleteStepTimeoutSeconds", 300)),
+                TimeSpan.FromSeconds(ReadPositiveInt(configuration, "SystemCleanup:WalCheckpointTimeoutSeconds", 60)),
+                TimeSpan.FromSeconds(ReadPositiveInt(configuration, "SystemCleanup:VacuumTimeoutSeconds", 1800)),
+                TimeSpan.FromSeconds(ReadPositiveInt(configuration, "SystemCleanup:TotalTimeoutSeconds", 2700)),
+                ReadNonNegativeInt(configuration, "SystemCleanup:VacuumMinimumFreeMegabytes", 64),
+                Math.Clamp(ReadDouble(configuration, "SystemCleanup:VacuumMinimumFreePercent", 10d), 0d, 100d));
+        }
+
+        private static int ReadPositiveInt(IConfiguration configuration, string key, int fallback) =>
+            int.TryParse(configuration[key], out var value) && value > 0 ? value : fallback;
+
+        private static int ReadNonNegativeInt(IConfiguration configuration, string key, int fallback) =>
+            int.TryParse(configuration[key], out var value) && value >= 0 ? value : fallback;
+
+        private static double ReadDouble(IConfiguration configuration, string key, double fallback) =>
+            double.TryParse(configuration[key], NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+                ? value
+                : fallback;
+
+        private static bool ReadBoolean(IConfiguration configuration, string key, bool fallback) =>
+            bool.TryParse(configuration[key], out var value) ? value : fallback;
+    }
+
+    private sealed record DeleteResult(bool Completed, int DeletedRows);
+
+    private sealed record DatabaseStats(long PageCount, long FreePages, long PageSize, long DatabaseBytes, long WalBytes)
+    {
+        public double FreeMegabytes => FreePages * PageSize / 1024d / 1024d;
+        public double FreePercent => PageCount == 0 ? 0 : FreePages * 100d / PageCount;
+        public double DatabaseMegabytes => DatabaseBytes / 1024d / 1024d;
+        public double WalMegabytes => WalBytes / 1024d / 1024d;
     }
 }

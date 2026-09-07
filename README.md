@@ -8,7 +8,8 @@
 
 * **原生 Fluent 現代化美學**：採用最新 WPF-UI 框架建置，完整支援 Windows 11 Mica 半透明材質、圓角視窗及動態深色主題，提供前所未有的視覺體驗。
 * **API 與 UI 分離架構**：背景排程引擎獨立為 ASP.NET Web API 伺服器，UI 客戶端透過 REST API 與其對接。不僅可以實現在地管理，更完美支援 **遠端管理** 及 **跨伺服器部署**。為了因應企業嚴格的內網環境，連線層已全面**解除系統預設 Proxy 綁定**，確保暢通無阻。
-* **長期執行穩定性防護**：API、Quartz 持久化、排程日誌與清理工作共用同一個以 API `ContentRoot` 決定的 `quartz.db` 路徑，避免因啟動目錄不同而產生多份資料庫。Quartz worker pool 可由設定調整，預設允許 50 個 Job 執行個體並行，降低少數長任務造成排隊的風險。
+* **長期執行穩定性防護**：API、Quartz 持久化、排程日誌與清理工作共用同一個以 API `ContentRoot` 決定的 `quartz.db` 路徑，避免因啟動目錄不同而產生多份資料庫。每日清理採小批次刪除、短鎖定等待與分階段超時；線上完整 `VACUUM` 預設停用，避免 SQLite 寫入鎖影響 Scheduler 主流程。
+* **日誌分流控制**：一般系統檔案 Log 可由 `ScheduleExecutionFileLog:Enabled` 開關；資料庫中的排程執行紀錄與 Audit 稽核紀錄採獨立路徑，不會因關閉一般檔案 Log 而停止寫入。
 * **排程隔離與安全更新**：新增、停用、啟用與更新排程只操作目標 Job。更新排程前會先驗證 Job/Trigger 設定與 TriggerKey 衝突，失敗時保留原排程，不會因錯誤設定先刪掉既有排程。
 * **進階的重複間隔與持續時間**：不僅支援精確到「分鐘、小時」的彈性重複執行間隔，現在更完美實裝了媲美原生系統的**「持續時間 (Duration)」**！系統會自動幫您精準換算每週/每日的當班時段，安全下達停止指令而不會跨日干擾。
 * **永世留存的歷史快照與精準溯源**：打破底層排程引擎會將「過期/僅一次」排程從資料庫抹除的限制，本系統會動態攔截並將排程的**原始 JSON 參數快照**永久封裝進資料庫。更深度區分了「使用者手動觸發」與「排程器自動執行」的日誌標籤；即使遇到衝突，狀態轉譯也極具指標性 (如：「依並發規則略過」)。未來無論如何修改排程設定，歷史軌跡永遠忠實保留！而前端日誌面板更加入了 7 日強制過濾防護機制，在享受無限期溯源的同時保障系統極致的讀取與渲染效能。
@@ -74,6 +75,21 @@
 
 ```json
 {
+  "ScheduleExecutionFileLog": {
+    "Enabled": true,
+    "Directory": "logs/schedules",
+    "RetentionDays": 30,
+    "MinimumLevel": "Information"
+  },
+  "SystemCleanup": {
+    "VacuumEnabled": false,
+    "DeleteBatchSize": 5000,
+    "BusyTimeoutSeconds": 5,
+    "DeleteStepTimeoutSeconds": 300,
+    "WalCheckpointTimeoutSeconds": 60,
+    "VacuumTimeoutSeconds": 1800,
+    "TotalTimeoutSeconds": 2700
+  },
   "Quartz": {
     "ThreadPool": {
       "MaxConcurrency": 50
@@ -91,6 +107,8 @@
 
 * `MaxConcurrency` 是同時間可執行的 **Job 執行個體** 上限，不是可建立的排程數量上限。
 * 長時間外部程序會佔用一個執行名額，值班應同時觀察 CPU、記憶體、磁碟 I/O、共用資料庫與網路服務。
+* 將 `ScheduleExecutionFileLog:Enabled` 設為 `false` 只會停止 `logs/schedules` 一般檔案 Log；`AuditLogs` 與 `JobExecutionLogs` 不受影響。
+* SQLite 會重用刪除後的空閒頁面。只有在停機或低風險維護時段需要縮小實體檔案時，才建議暫時啟用 `SystemCleanup:VacuumEnabled`。
 
 ---
 *維護人員須知：未來若升級 Quartz.NET 大版號，請關注官方 SQLite Table Schema 腳本是否有改版或需要遷移 (Migration)，以免造成排程讀取錯誤。*

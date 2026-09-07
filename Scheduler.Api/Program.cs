@@ -22,7 +22,10 @@ if (OperatingSystem.IsWindows() && !builder.Environment.IsEnvironment("Testing")
 {
     builder.Logging.AddProvider(new TrayConsoleLoggerProvider());
 }
-builder.Logging.AddProvider(new ScheduleExecutionFileLoggerProvider(builder.Configuration, builder.Environment.ContentRootPath));
+if (builder.Configuration.GetValue("ScheduleExecutionFileLog:Enabled", true))
+{
+    builder.Logging.AddProvider(new ScheduleExecutionFileLoggerProvider(builder.Configuration, builder.Environment.ContentRootPath));
+}
 if (OperatingSystem.IsWindows() && !builder.Environment.IsEnvironment("Testing"))
 {
     builder.Services.AddHostedService<TrayApplicationService>();
@@ -153,7 +156,7 @@ builder.Services.AddQuartz(q =>
         .ForJob(cleanupJobKey)
         .WithIdentity("System_LogCleanup_Trigger", "System")
         // 預設為每天凌晨 3:00 自動進行掃描與清除
-        .WithCronSchedule("0 0 3 * * ?")
+        .WithCronSchedule("0 0 3 * * ?", schedule => schedule.WithMisfireHandlingInstructionDoNothing())
     );
 });
 

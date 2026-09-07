@@ -10,7 +10,7 @@
 * **分離式架構**：前端 UI (WPF) 與後端排程引擎 (ASP.NET Core API) 分離，確保介面關閉或當機，背景的排程任務依舊準時運行。
 * **資料來源一致**：API、Quartz 排程資料、執行日誌、稽核日誌與清理工作固定使用 API 執行根目錄下的同一份 `quartz.db`，避免從不同工作目錄啟動後看到不同排程清單。
 * **排程互不覆蓋**：新增排程與編輯排程會先檢查 Trigger 識別衝突；停用與啟用只處理選取排程，不會暫停或恢復其他 Job。
-* **系統全自動清理**：內建防爆量清道夫，每天凌晨自動清理過期的排程紀錄與稽核紀錄，並執行 `VACUUM` 回收實體硬碟空間。
+* **系統全自動清理**：每天凌晨以小批次清理過期排程與稽核紀錄。完整 `VACUUM` 預設停用，避免線上縮檔長時間占用 SQLite 寫入鎖。
 
 ---
 
@@ -84,19 +84,53 @@
 
 為了確保 `quartz.db` 長期運轉下不會撐爆硬碟容量，系統內建了名為 `LogCleanupJob` 的每日全自動大掃除任務。
 
-### 5.1 參數自訂 (appsettings.json)
-您可以隨時用記事本打開 API 資料夾 (`Scheduler.Api`) 下的 `appsettings.json`，對日誌保存期限進行個別分流的修改調整：
+### 5.1 一般系統 Log 開關
+
+編輯 API 資料夾下的 `appsettings.json`：
+
 ```json
 {
-  "JobExecutionLogRetentionDays": 30, // 排程歷史腳本紀錄保留天數 (預設30天)
-  "AuditLogRetentionDays": 365,       // 系統變更與新增稽核紀錄保留天數 (預設365天)
-  "Logging": { ... }
+  "ScheduleExecutionFileLog": {
+    "Enabled": true
+  }
 }
 ```
 
-### 5.2 執行邏輯
-* **清道夫出巡**：系統會在 **每天凌晨 03:00** 於背景自動啟動這個隱藏排程。
-* **空間深度回收**：尋找並抹除超過天數的過期足跡後，清道夫會向資料庫下達 `VACUUM;` 指令。這能強力重組並釋放資料庫的實體空間，將浪費的硬碟容量完整退還給作業系統。
+設為 `false` 後，停止寫入 `logs/schedules` 的一般系統檔案 Log。此開關不會停用：
+
+* `JobExecutionLogs`：排程執行結果與 stdout/stderr。
+* `AuditLogs`：新增、修改、刪除、啟停等稽核紀錄。
+
+### 5.2 清理與超時設定
+
+```json
+{
+  "JobExecutionLogRetentionDays": 30,
+  "AuditLogRetentionDays": 365,
+  "SystemCleanup": {
+    "VacuumEnabled": false,
+    "DeleteBatchSize": 5000,
+    "BatchDelayMilliseconds": 25,
+    "BusyTimeoutSeconds": 5,
+    "DeleteStepTimeoutSeconds": 300,
+    "WalCheckpointTimeoutSeconds": 60,
+    "VacuumTimeoutSeconds": 1800,
+    "TotalTimeoutSeconds": 2700,
+    "VacuumMinimumFreeMegabytes": 64,
+    "VacuumMinimumFreePercent": 10
+  }
+}
+```
+
+* 每天凌晨 03:00 執行；若 API 當時未運行，重新啟動後不補跑維護工作。
+* 兩張 Log 表各自最多刪除 5 分鐘，採每批 5,000 筆並在批次間短暫讓出資料庫。
+* SQLite busy/lock 最多等待 5 秒。遇到鎖定、超時或刪除未完成時，本次不重試，留待隔日續作。
+* `VACUUM` 預設停用，已刪除頁面仍會由 SQLite 自動重用。
+* 如需縮小 `quartz.db` 實體檔案，建議先備份、選擇沒有重要排程的維護時段，再將 `VacuumEnabled` 設為 `true`。VACUUM 最多 30 分鐘，整個清理 Job 最多 45 分鐘。
+
+### 5.3 清理 Log 判讀
+
+清理 Log 會包含每個刪除步驟的筆數、批次數、耗時、資料庫與 WAL 大小、free pages、checkpoint 狀態，以及 SQLite error code。若看到 `IsBusyOrLocked=true`、checkpoint `Busy` 非 0 或 timeout，代表系統已安全跳過後續 VACUUM，不需要立即重跑。
 
 ---
 
