@@ -5,7 +5,7 @@ namespace Scheduler.Api.Services;
 
 public interface IJobQueryService
 {
-    Task<List<JobInfo>> GetAllJobsAsync();
+    Task<List<JobInfo>> GetAllJobsAsync(CancellationToken cancellationToken = default);
 }
 
 public class JobQueryService : IJobQueryService
@@ -19,13 +19,13 @@ public class JobQueryService : IJobQueryService
         _jobLogQueryService = jobLogQueryService;
     }
 
-    public async Task<List<JobInfo>> GetAllJobsAsync()
+    public async Task<List<JobInfo>> GetAllJobsAsync(CancellationToken cancellationToken = default)
     {
-        var scheduler = await _schedulerFactory.GetScheduler();
-        var jobKeys = await scheduler.GetJobKeys(global::Quartz.Impl.Matchers.GroupMatcher<JobKey>.AnyGroup());
-        var executingJobs = await scheduler.GetCurrentlyExecutingJobs();
+        var scheduler = await _schedulerFactory.GetScheduler(cancellationToken);
+        var jobKeys = await scheduler.GetJobKeys(global::Quartz.Impl.Matchers.GroupMatcher<JobKey>.AnyGroup(), cancellationToken);
+        var executingJobs = await scheduler.GetCurrentlyExecutingJobs(cancellationToken);
         var jobs = new List<JobInfo>();
-        var runSummary = await _jobLogQueryService.GetRunSummaryAsync();
+        var runSummary = await _jobLogQueryService.GetRunSummaryAsync(cancellationToken);
 
         foreach (var jobKey in jobKeys)
         {
@@ -34,13 +34,14 @@ public class JobQueryService : IJobQueryService
                 continue;
             }
 
-            var detail = await scheduler.GetJobDetail(jobKey);
+            cancellationToken.ThrowIfCancellationRequested();
+            var detail = await scheduler.GetJobDetail(jobKey, cancellationToken);
             if (detail == null)
             {
                 continue;
             }
 
-            var triggers = await scheduler.GetTriggersOfJob(jobKey);
+            var triggers = await scheduler.GetTriggersOfJob(jobKey, cancellationToken);
             bool isRunning = executingJobs.Any(x => x.JobDetail.Key.Equals(jobKey));
             bool isDisabled = detail.JobDataMap.ContainsKey("IsDisabled")
                 && bool.TryParse(detail.JobDataMap.GetString("IsDisabled"), out var disabled)
@@ -53,11 +54,11 @@ public class JobQueryService : IJobQueryService
             var originalTriggers = ReadOriginalTriggers(detail);
             if (originalTriggers.Count > 0)
             {
-                await AddOriginalTriggersAsync(scheduler, triggers, jobInfo, originalTriggers, jobLastRunTime);
+                await AddOriginalTriggersAsync(scheduler, triggers, jobInfo, originalTriggers, jobLastRunTime, cancellationToken);
             }
             else
             {
-                await AddLiveTriggersAsync(scheduler, triggers, jobInfo, jobLastRunTime);
+                await AddLiveTriggersAsync(scheduler, triggers, jobInfo, jobLastRunTime, cancellationToken);
             }
 
             jobInfo.LastRunResult = runSummary.LastRunResults.TryGetValue(summaryKey, out var result) ? result : null;
@@ -123,7 +124,7 @@ public class JobQueryService : IJobQueryService
         }
     }
 
-    private static async Task AddOriginalTriggersAsync(IScheduler scheduler, IReadOnlyCollection<ITrigger> liveTriggers, JobInfo jobInfo, List<TriggerDto> originalTriggers, DateTime? jobLastRunTime)
+    private static async Task AddOriginalTriggersAsync(IScheduler scheduler, IReadOnlyCollection<ITrigger> liveTriggers, JobInfo jobInfo, List<TriggerDto> originalTriggers, DateTime? jobLastRunTime, CancellationToken cancellationToken)
     {
         foreach (var origT in originalTriggers)
         {
@@ -131,7 +132,7 @@ public class JobQueryService : IJobQueryService
             var liveT = liveTriggers.FirstOrDefault(x => x.Key.Name == origT.TriggerName && x.Key.Group == origT.TriggerGroup);
             if (liveT != null)
             {
-                var state = await scheduler.GetTriggerState(liveT.Key);
+                var state = await scheduler.GetTriggerState(liveT.Key, cancellationToken);
                 origT.State = ToDisplayState(state);
                 origT.NextFireTime = liveT.GetNextFireTimeUtc()?.LocalDateTime;
             }
@@ -145,11 +146,11 @@ public class JobQueryService : IJobQueryService
         }
     }
 
-    private static async Task AddLiveTriggersAsync(IScheduler scheduler, IReadOnlyCollection<ITrigger> triggers, JobInfo jobInfo, DateTime? jobLastRunTime)
+    private static async Task AddLiveTriggersAsync(IScheduler scheduler, IReadOnlyCollection<ITrigger> triggers, JobInfo jobInfo, DateTime? jobLastRunTime, CancellationToken cancellationToken)
     {
         foreach (var trigger in triggers)
         {
-            var state = await scheduler.GetTriggerState(trigger.Key);
+            var state = await scheduler.GetTriggerState(trigger.Key, cancellationToken);
             jobInfo.Triggers.Add(new TriggerDto
             {
                 TriggerName = trigger.Key.Name,

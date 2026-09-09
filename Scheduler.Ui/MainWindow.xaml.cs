@@ -11,6 +11,13 @@ namespace Scheduler.Ui
         {
             ApplicationThemeManager.Apply(ApplicationTheme.Light);
             InitializeComponent();
+            Closed += async (_, _) =>
+            {
+                if (DataContext is MainViewModel viewModel)
+                {
+                    await viewModel.DisposeAsync();
+                }
+            };
         }
 
         private void DataGridRow_MouseDoubleClick(object sender, MouseButtonEventArgs e)

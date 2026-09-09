@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Scheduler.Api\Scheduler.Api.csproj" />
     <ProjectReference Include="..\Scheduler.Core\Scheduler.Core.csproj" />
+    <ProjectReference Include="..\Scheduler.Ui\Scheduler.Ui.csproj" />
   </ItemGroup>
 
 </Project>

@@ -4,10 +4,11 @@ using System.Threading.Tasks;
 using System.Collections.Generic;
 using System;
 using Scheduler.Core.Models;
+using System.Threading;
 
 namespace Scheduler.Ui.Services;
 
-public class SchedulerApiService
+public class SchedulerApiService : IDisposable
 {
     private readonly HttpClient _httpClient;
     public string BaseUrl => _httpClient.BaseAddress?.ToString() ?? "Unknown";
@@ -45,7 +46,20 @@ public class SchedulerApiService
 
     public async Task<List<JobInfo>> GetAllJobsAsync()
     {
-        return await _httpClient.GetFromJsonAsync<List<JobInfo>>("api/jobs") ?? new List<JobInfo>();
+        return await GetAllJobsAsync(CancellationToken.None);
+    }
+
+    public async Task<List<JobInfo>> GetAllJobsAsync(CancellationToken cancellationToken)
+    {
+        return await _httpClient.GetFromJsonAsync<List<JobInfo>>("api/jobs", cancellationToken) ?? new List<JobInfo>();
+    }
+
+    public async Task<ApiHealthInfo> CheckHealthAsync(CancellationToken cancellationToken)
+    {
+        using var response = await _httpClient.GetAsync("api/health", HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        await EnsureSuccessAsync(response);
+        return await response.Content.ReadFromJsonAsync<ApiHealthInfo>(cancellationToken: cancellationToken)
+            ?? throw new HttpRequestException("API health check returned an empty response.");
     }
 
     public async Task CreateJobAsync(ScheduleRequest request)
@@ -144,5 +158,10 @@ public class SchedulerApiService
     private static string BuildJobPath(string group, string name)
     {
         return $"api/jobs/{Uri.EscapeDataString(group)}/{Uri.EscapeDataString(name)}";
+    }
+
+    public void Dispose()
+    {
+        _httpClient.Dispose();
     }
 }

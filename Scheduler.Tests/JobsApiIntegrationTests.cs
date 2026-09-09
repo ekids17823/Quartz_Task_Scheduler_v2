@@ -18,6 +18,54 @@ public class JobsApiIntegrationTests : IClassFixture<JobsApiIntegrationFixture>
     }
 
     [Fact]
+    public async Task HealthEndpoint_ReturnsImmediatelyWithoutQueryingSchedulerState()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        var startedAt = DateTime.UtcNow;
+
+        var health = await _client.GetFromJsonAsync<ApiHealthInfo>("/api/health", timeout.Token);
+
+        Assert.NotNull(health);
+        Assert.Equal("Healthy", health!.Status);
+        Assert.True(health.ProcessId > 0);
+        Assert.False(string.IsNullOrWhiteSpace(health.RequestId));
+        Assert.InRange(health.ServerTimeUtc, startedAt.AddSeconds(-1), DateTime.UtcNow.AddSeconds(1));
+    }
+
+    [Fact]
+    public async Task HiddenProcess_WhenMaxRunTimeExpires_IsKilledAndLoggedAsStopped()
+    {
+        var request = CreateIntervalRequest("HiddenPingTimeout");
+        request.FileName = "ping.exe";
+        request.Arguments = "-n 10 -w 1000 127.0.0.1";
+        request.MaxRunTimeSeconds = 1;
+        request.IsHidden = true;
+        (await _client.PostAsJsonAsync("/api/jobs", request)).EnsureSuccessStatusCode();
+
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        (await _client.PostAsync($"/api/jobs/{request.JobGroup}/{request.JobName}/trigger", null)).EnsureSuccessStatusCode();
+
+        JobLogEntry? stopped = null;
+        while (stopwatch.Elapsed < TimeSpan.FromSeconds(7))
+        {
+            var logs = await _client.GetFromJsonAsync<List<JobLogEntry>>($"/api/jobs/{request.JobGroup}/{request.JobName}/logs");
+            stopped = logs?.FirstOrDefault(x => x.EventId == 328);
+            if (stopped != null)
+            {
+                break;
+            }
+
+            await Task.Delay(100);
+        }
+
+        Assert.NotNull(stopped);
+        Assert.False(stopped!.IsSuccess);
+        Assert.Contains("執行時間超過上限 1 秒", stopped.ErrorMessage);
+        Assert.InRange(stopped.RunTimeMs, 800, 6000);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(7));
+    }
+
+    [Fact]
     public async Task CreateJob_ThenGetJobs_ReturnsCreatedJob()
     {
         var request = CreateIntervalRequest("CreateJob");

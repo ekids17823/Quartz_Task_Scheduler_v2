@@ -9,12 +9,19 @@ using System;
 using System.Text.Json;
 using Microsoft.Win32;
 using Scheduler.Core.Models;
+using System.Diagnostics;
+using System.Threading;
 
 namespace Scheduler.Ui.ViewModels;
 
-public partial class MainViewModel : ObservableObject
+public partial class MainViewModel : ObservableObject, IAsyncDisposable
 {
+    private const int OfflineFailureThreshold = 3;
+    private static readonly TimeSpan HealthCheckTimeout = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan JobsRefreshTimeout = TimeSpan.FromSeconds(10);
     private readonly SchedulerApiService _apiService;
+    private readonly ConnectionDiagnosticsLog _connectionLog;
+    private readonly ConnectionStateTracker _connectionState = new(OfflineFailureThreshold);
     private static readonly JsonSerializerOptions ExportJsonOptions = new()
     {
         WriteIndented = true,
@@ -32,8 +39,14 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private string _apiStatusText = "連線中...";
 
+    [ObservableProperty]
+    private string _connectionVisualState = "Checking";
+
     private readonly DispatcherTimer _refreshTimer;
-    private bool _isLoadingJobs;
+    private int _healthProbeInProgress;
+    private int _jobsRefreshInProgress;
+    private long _nextProbeId;
+    private long _lastAppliedProbeId;
 
     [ObservableProperty]
     private string _apiHostName = string.Empty;
@@ -41,39 +54,147 @@ public partial class MainViewModel : ObservableObject
     public MainViewModel()
     {
         _apiService = new SchedulerApiService();
+        _connectionLog = new ConnectionDiagnosticsLog();
         ApiHostName = _apiService.BaseUrl;
-        _ = LoadJobsAsync();
 
         // 建立背景自動刷新機制
         _refreshTimer = new DispatcherTimer
         {
             Interval = TimeSpan.FromSeconds(2.5)
         };
-        _refreshTimer.Tick += async (s, e) => await LoadJobsAsync();
+        _refreshTimer.Tick += async (s, e) => await RefreshJobsAndConnectionAsync("timer");
         _refreshTimer.Start();
+        _ = RefreshJobsAndConnectionAsync("startup");
     }
 
     [RelayCommand]
     private async Task LoadJobsAsync()
     {
-        if (_isLoadingJobs)
+        await RefreshJobsAndConnectionAsync("manual");
+    }
+
+    private async Task RefreshJobsAndConnectionAsync(string source)
+    {
+        var probeId = Interlocked.Increment(ref _nextProbeId);
+        if (Interlocked.CompareExchange(ref _healthProbeInProgress, 1, 0) != 0)
+        {
+            _connectionLog.Write(new
+            {
+                Event = "ConnectionProbeSkipped",
+                ProbeId = probeId,
+                Endpoint = _apiService.BaseUrl,
+                Source = source,
+                Reason = "PreviousRefreshStillRunning",
+                LoggedAtUtc = DateTime.UtcNow,
+                LastAppliedProbeId = Volatile.Read(ref _lastAppliedProbeId)
+            });
+            return;
+        }
+
+        var startedAtUtc = DateTime.UtcNow;
+        var stopwatch = Stopwatch.StartNew();
+        ApiHealthInfo? health = null;
+        Exception? healthError = null;
+        bool timedOut = false;
+
+        try
+        {
+            using (var healthCts = new CancellationTokenSource(HealthCheckTimeout))
+            {
+                try
+                {
+                    health = await _apiService.CheckHealthAsync(healthCts.Token);
+                }
+                catch (OperationCanceledException) when (healthCts.IsCancellationRequested)
+                {
+                    timedOut = true;
+                    healthError = new TimeoutException($"Health check exceeded {HealthCheckTimeout.TotalSeconds:0.#} seconds.");
+                }
+                catch (Exception ex)
+                {
+                    healthError = ex;
+                }
+            }
+
+            var stateUpdate = health != null
+                ? _connectionState.ApplySuccess(probeId)
+                : _connectionState.ApplyFailure(probeId);
+            ApplyConnectionState(stateUpdate);
+            var uiUpdatedAtUtc = DateTime.UtcNow;
+
+            stopwatch.Stop();
+            _connectionLog.Write(new
+            {
+                Event = "ConnectionProbeCompleted",
+                ProbeId = probeId,
+                Endpoint = new Uri(new Uri(_apiService.BaseUrl), "api/health").ToString(),
+                Source = source,
+                Method = "HTTP GET /api/health",
+                StartedAtUtc = startedAtUtc,
+                CompletedAtUtc = DateTime.UtcNow,
+                DurationMs = stopwatch.ElapsedMilliseconds,
+                Outcome = health != null ? "Success" : timedOut ? "Timeout" : "Failure",
+                FailureReason = healthError?.GetBaseException().Message,
+                ServerTimeUtc = health?.ServerTimeUtc,
+                ServerProcessId = health?.ProcessId,
+                ServerRequestId = health?.RequestId,
+                ConsecutiveFailures = stateUpdate.ConsecutiveFailures,
+                FinalConnectionState = ConnectionVisualState,
+                FinalIsConnected = IsConnected,
+                UiUpdatedAtUtc = uiUpdatedAtUtc,
+                LastAppliedProbeId = stateUpdate.LastAppliedProbeId,
+                StaleResultDiscarded = !stateUpdate.Applied
+            });
+
+        }
+        finally
+        {
+            Volatile.Write(ref _healthProbeInProgress, 0);
+        }
+
+        if (health != null)
+        {
+            await RefreshJobsAsync(probeId, source);
+        }
+    }
+
+    private void ApplyConnectionState(ConnectionStateUpdate update)
+    {
+        if (!update.Applied)
         {
             return;
         }
 
-        _isLoadingJobs = true;
+        Volatile.Write(ref _lastAppliedProbeId, update.LastAppliedProbeId);
+        IsConnected = update.IsConnected;
+        ConnectionVisualState = update.VisualState;
+        ApiStatusText = update.StatusText;
+    }
+
+    private async Task RefreshJobsAsync(long probeId, string source)
+    {
+        if (Interlocked.CompareExchange(ref _jobsRefreshInProgress, 1, 0) != 0)
+        {
+            _connectionLog.Write(new
+            {
+                Event = "JobsRefreshSkipped",
+                ProbeId = probeId,
+                Source = source,
+                Reason = "PreviousJobsRefreshStillRunning",
+                LoggedAtUtc = DateTime.UtcNow
+            });
+            return;
+        }
+
+        var startedAtUtc = DateTime.UtcNow;
+        var stopwatch = Stopwatch.StartNew();
         try
         {
-            var jobs = await _apiService.GetAllJobsAsync();
-
-            IsConnected = true;
-            ApiStatusText = "已連線";
-            
-            // 移除被刪除的排程
+            using var jobsCts = new CancellationTokenSource(JobsRefreshTimeout);
+            var jobs = await _apiService.GetAllJobsAsync(jobsCts.Token);
             var toRemove = Jobs.Where(old => !jobs.Any(n => n.JobName == old.JobName && n.JobGroup == old.JobGroup)).ToList();
             foreach (var old in toRemove) Jobs.Remove(old);
 
-            // 新增或平滑更新既有排程，維持 UI 被選取狀態不閃爍
             foreach (var job in jobs)
             {
                 var existing = Jobs.FirstOrDefault(old => old.JobName == job.JobName && old.JobGroup == job.JobGroup);
@@ -90,17 +211,43 @@ public partial class MainViewModel : ObservableObject
             }
 
             NotifySelectionCommands();
+            _connectionLog.Write(new
+            {
+                Event = "JobsRefreshCompleted",
+                ProbeId = probeId,
+                Source = source,
+                StartedAtUtc = startedAtUtc,
+                DurationMs = stopwatch.ElapsedMilliseconds,
+                JobCount = jobs.Count,
+                UiUpdatedAtUtc = DateTime.UtcNow
+            });
         }
-        catch
+        catch (Exception ex)
         {
-            IsConnected = false;
-            ApiStatusText = "未連線";
-            // 背景刷新失敗 (API沒開) 不必嚴重報錯
+            _connectionLog.Write(new
+            {
+                Event = "JobsRefreshFailed",
+                ProbeId = probeId,
+                Source = source,
+                StartedAtUtc = startedAtUtc,
+                DurationMs = stopwatch.ElapsedMilliseconds,
+                Outcome = ex is OperationCanceledException ? "Timeout" : "Failure",
+                FailureReason = ex.GetBaseException().Message,
+                ConnectionStateKept = ConnectionVisualState,
+                LoggedAtUtc = DateTime.UtcNow
+            });
         }
         finally
         {
-            _isLoadingJobs = false;
+            Volatile.Write(ref _jobsRefreshInProgress, 0);
         }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _refreshTimer.Stop();
+        _apiService.Dispose();
+        await _connectionLog.DisposeAsync();
     }
 
     partial void OnSelectedJobChanged(JobItemViewModel? value)

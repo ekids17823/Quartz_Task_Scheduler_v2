@@ -39,9 +39,9 @@ public class JobsController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAllJobs()
+    public async Task<IActionResult> GetAllJobs(CancellationToken cancellationToken)
     {
-        return Ok(await _jobQueryService.GetAllJobsAsync());
+        return Ok(await _jobQueryService.GetAllJobsAsync(cancellationToken));
     }
 
     [HttpGet("export")]

@@ -137,6 +137,10 @@
 ## 6. API、UI 與關閉操作
 
 ### 6.1 UI 顯示未連線時
+UI 會每 2.5 秒呼叫輕量的 `GET /api/health`，單次最多等待 3 秒。第一次與第二次失敗會顯示橘色「連線不穩定」；連續第三次失敗才顯示紅色「未連線」。工作清單 `GET /api/jobs` 另有 10 秒上限，清單查詢失敗不會把已成功的 API health 狀態改成未連線。
+
+連線診斷 Log 位於 `%LOCALAPPDATA%\QuartzTaskScheduler\logs\connections\ui-connection-yyyyMMdd.jsonl`，保留 30 天。每筆包含探測編號、API 位址、觸發來源、開始/完成時間、耗時、成功/失敗/逾時、原因、連續失敗次數、UI 最終狀態與後端 RequestId；若上一輪仍在執行，會記錄 `ConnectionProbeSkipped`。
+
 1. 先確認通知區仍有 **Quartz Task Scheduler API**。
 2. 確認 API `appsettings.json` 的 `Kestrel:Endpoints:Http:Url` 與 UI `appsettings.json` 的 `SchedulerApi:BaseUrl` 使用相同 Port。
 3. 本機預設 UI 連線位址為 `http://127.0.0.1:5196/`。若 API 部署在其他主機，請改為該主機 IP 或 DNS。

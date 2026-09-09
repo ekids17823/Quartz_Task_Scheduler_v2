@@ -6,7 +6,7 @@ namespace Scheduler.Api.Services;
 
 public interface IJobLogQueryService
 {
-    Task<JobRunSummary> GetRunSummaryAsync();
+    Task<JobRunSummary> GetRunSummaryAsync(CancellationToken cancellationToken = default);
     Task<List<JobLogEntry>> GetJobLogsAsync(string group, string name);
 }
 
@@ -25,16 +25,20 @@ public class JobLogQueryService : IJobLogQueryService
         _database = database;
     }
 
-    public async Task<JobRunSummary> GetRunSummaryAsync()
+    public async Task<JobRunSummary> GetRunSummaryAsync(CancellationToken cancellationToken = default)
     {
         var summary = new JobRunSummary();
 
         try
         {
             await using var conn = _database.CreateConnection();
-            await conn.OpenAsync();
-            await AddLastRunResultsAsync(conn, summary);
-            await AddLastRunTimesAsync(conn, summary);
+            await conn.OpenAsync(cancellationToken);
+            await AddLastRunResultsAsync(conn, summary, cancellationToken);
+            await AddLastRunTimesAsync(conn, summary, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch
         {
@@ -44,7 +48,7 @@ public class JobLogQueryService : IJobLogQueryService
         return summary;
     }
 
-    private static async Task AddLastRunResultsAsync(SqliteConnection conn, JobRunSummary summary)
+    private static async Task AddLastRunResultsAsync(SqliteConnection conn, JobRunSummary summary, CancellationToken cancellationToken)
     {
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = @"
@@ -63,8 +67,8 @@ public class JobLogQueryService : IJobLogQueryService
             FROM RankedResults
             WHERE RowNumber = 1";
 
-        await using var reader = await cmd.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
         {
             string key = $"{reader.GetString(0)}::{reader.GetString(1)}";
             int? exitCode = reader.IsDBNull(2) ? null : reader.GetInt32(2);
@@ -80,7 +84,7 @@ public class JobLogQueryService : IJobLogQueryService
         }
     }
 
-    private static async Task AddLastRunTimesAsync(SqliteConnection conn, JobRunSummary summary)
+    private static async Task AddLastRunTimesAsync(SqliteConnection conn, JobRunSummary summary, CancellationToken cancellationToken)
     {
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = @"
@@ -97,8 +101,8 @@ public class JobLogQueryService : IJobLogQueryService
             FROM RankedTriggers
             WHERE RowNumber = 1";
 
-        await using var reader = await cmd.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
         {
             string key = $"{reader.GetString(0)}::{reader.GetString(1)}";
             summary.LastRunTimes[key] = reader.GetDateTime(2);

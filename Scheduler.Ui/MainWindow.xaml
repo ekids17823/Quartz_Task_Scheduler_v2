@@ -53,10 +53,16 @@
                     <Ellipse Width="10" Height="10" VerticalAlignment="Center" Margin="0,0,6,0">
                         <Ellipse.Style>
                             <Style TargetType="Ellipse">
-                                <Setter Property="Fill" Value="#EF5350"/>
+                                <Setter Property="Fill" Value="#9E9E9E"/>
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsConnected}" Value="True">
+                                    <DataTrigger Binding="{Binding ConnectionVisualState}" Value="Connected">
                                         <Setter Property="Fill" Value="#66BB6A"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding ConnectionVisualState}" Value="Degraded">
+                                        <Setter Property="Fill" Value="#FFA726"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding ConnectionVisualState}" Value="Disconnected">
+                                        <Setter Property="Fill" Value="#EF5350"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -65,10 +71,16 @@
                     <TextBlock Text="{Binding ApiStatusText}" VerticalAlignment="Center" FontSize="13">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
-                                <Setter Property="Foreground" Value="#EF5350"/>
+                                <Setter Property="Foreground" Value="#757575"/>
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsConnected}" Value="True">
+                                    <DataTrigger Binding="{Binding ConnectionVisualState}" Value="Connected">
                                         <Setter Property="Foreground" Value="#66BB6A"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding ConnectionVisualState}" Value="Degraded">
+                                        <Setter Property="Foreground" Value="#FB8C00"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding ConnectionVisualState}" Value="Disconnected">
+                                        <Setter Property="Foreground" Value="#EF5350"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>

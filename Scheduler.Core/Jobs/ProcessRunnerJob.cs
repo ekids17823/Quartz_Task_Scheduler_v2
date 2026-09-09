@@ -207,7 +207,7 @@ public class ProcessRunnerJob : IJob
                 isSuccess = true;
                 if (exitCode != 0) errorMessage = $"執行程序結束，傳回結束代碼：{process.ExitCode}。";
             }
-            catch (TaskCanceledException)
+            catch (OperationCanceledException)
             {
                 if (cts.IsCancellationRequested)
                 {
@@ -220,10 +220,19 @@ public class ProcessRunnerJob : IJob
                     _logger.LogWarning("[{JobKey}] {Msg}", jobKey, errorMessage);
                 }
                 
-                isSuccess = true; // 將主動的超時中止事件視為一種成功完成但不正常的狀態
+                isSuccess = false;
                 finalEventIdOverride = SchedulerEventIds.ActionStopped;
-                try { process.Kill(true); } catch { } 
-                await Task.Delay(100); // 讓執行緒死透、串流關閉
+                var terminationError = await TerminateProcessTreeAsync(process);
+                if (terminationError != null)
+                {
+                    errorMessage += $" {terminationError}";
+                    _logger.LogError("[{JobKey}] {TerminationError}", jobKey, terminationError);
+                }
+
+                if (process.HasExited)
+                {
+                    exitCode = process.ExitCode;
+                }
             }
 
             if (exitCode.HasValue)
@@ -242,6 +251,38 @@ public class ProcessRunnerJob : IJob
             stopwatch.Stop();
             int finalEventId = finalEventIdOverride ?? (isSuccess ? SchedulerEventIds.ActionCompleted : (errorMessage != null && errorMessage.Contains("強制中斷") ? SchedulerEventIds.ActionStopped : SchedulerEventIds.ActionFailed));
             await SaveLog(finalEventId, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, stopwatch.ElapsedMilliseconds, isSuccess, exitCode, stdOutBuilder.ToString(), stdErrBuilder.ToString(), errorMessage);
+        }
+    }
+
+    private static async Task<string?> TerminateProcessTreeAsync(Process process)
+    {
+        if (process.HasExited)
+        {
+            return null;
+        }
+
+        try
+        {
+            process.Kill(entireProcessTree: true);
+        }
+        catch (Exception ex)
+        {
+            return $"無法終止程序樹：{ex.Message}";
+        }
+
+        using var terminationCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try
+        {
+            await process.WaitForExitAsync(terminationCts.Token);
+            return null;
+        }
+        catch (OperationCanceledException)
+        {
+            return "已送出終止訊號，但程序樹在 5 秒內仍未確認退出。";
+        }
+        catch (Exception ex)
+        {
+            return $"等待程序終止時發生錯誤：{ex.Message}";
         }
     }
 
