@@ -15,10 +15,6 @@
 
     <ui:FluentWindow.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
-        <Style x:Key="ConnectedDotStyle" TargetType="Ellipse">
-            <Setter Property="Width" Value="10"/>
-            <Setter Property="Setter.Value" Value="10"/>
-        </Style>
     </ui:FluentWindow.Resources>
 
     <Grid VerticalAlignment="Stretch">
@@ -161,6 +157,7 @@
                     
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="名稱" Binding="{Binding JobName}" Width="150" ElementStyle="{StaticResource CellTextStyle}"/>
+                        <DataGridTextColumn Header="群組" Binding="{Binding JobGroup}" Width="140" ElementStyle="{StaticResource CellTextStyle}"/>
                         <DataGridTextColumn Header="狀態" Binding="{Binding State}" Width="80" ElementStyle="{StaticResource CellTextStyle}"/>
                         <DataGridTextColumn Header="觸發程序" Binding="{Binding TriggerDescription}" Width="350" ElementStyle="{StaticResource CellTextStyle}"/>
                         <DataGridTextColumn Header="下次執行時間" Binding="{Binding NextFireTime, StringFormat=\{0:yyyy/MM/dd HH:mm:ss\}, TargetNullValue='無'}" Width="160" ElementStyle="{StaticResource CellTextStyle}"/>
