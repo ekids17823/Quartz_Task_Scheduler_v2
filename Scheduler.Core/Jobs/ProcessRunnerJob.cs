@@ -60,8 +60,7 @@ public class ProcessRunnerJob : IJob
         bool isManual = triggerReason == "Manual";
         bool isRetry = triggerReason == "Retry";
         DateTimeOffset originalMissedUtc = default;
-        bool hasOriginalMissed = context.Trigger != null
-            && _misfireOriginalTimeStore?.TryConsume(context.Trigger.Key, out originalMissedUtc) == true;
+        bool hasOriginalMissed = _misfireOriginalTimeStore?.TryConsume(context.Trigger.Key, out originalMissedUtc) == true;
 
         // 補跑時間窗檢查（最開頭：週規則之前、寫 107 之前；排除手動、重試與重複型 SimpleTrigger）
         bool misfireFireAndProceed = dataMap.GetBoolOrDefault("MisfireActionFireAndProceed", true);
@@ -436,7 +435,7 @@ public class ProcessRunnerJob : IJob
     {
         var eventName = GetEventName(eventId);
         var logMessage = "排程事件 {EventName}({EventId}) Job={JobGroup}/{JobName} CorrelationId={CorrelationId} RunTimeMs={RunTimeMs} Success={IsSuccess} ExitCode={ExitCode}";
-        if (!isSuccess || eventId is SchedulerEventIds.ActionFailed or SchedulerEventIds.ActionStopped or SchedulerEventIds.SkippedByConcurrency or SchedulerEventIds.SkippedByWeeklyInterval)
+        if (!isSuccess || eventId is SchedulerEventIds.ActionFailed or SchedulerEventIds.ActionStopped or SchedulerEventIds.SkippedByConcurrency or SchedulerEventIds.SkippedByWeeklyInterval or SchedulerEventIds.ScheduleMissed or SchedulerEventIds.SkippedByMisfireGrace)
         {
             _logger.LogWarning(logMessage, eventName, eventId, group, name, correlation, runTime, isSuccess, exitCode);
         }
@@ -463,7 +462,7 @@ public class ProcessRunnerJob : IJob
         return _jobLogService.SaveAsync(eventId, correlation, name, group, fireTime, runTime, isSuccess, exitCode, stdOut, stdErr, error);
     }
 
-    private static string GetEventName(int eventId)
+    public static string GetEventName(int eventId)
     {
         return eventId switch
         {
@@ -477,6 +476,8 @@ public class ProcessRunnerJob : IJob
             SchedulerEventIds.SkippedByConcurrency => nameof(SchedulerEventIds.SkippedByConcurrency),
             SchedulerEventIds.SkippedByWeeklyInterval => nameof(SchedulerEventIds.SkippedByWeeklyInterval),
             SchedulerEventIds.ActionStopped => nameof(SchedulerEventIds.ActionStopped),
+            SchedulerEventIds.ScheduleMissed => nameof(SchedulerEventIds.ScheduleMissed),
+            SchedulerEventIds.SkippedByMisfireGrace => nameof(SchedulerEventIds.SkippedByMisfireGrace),
             _ => "Unknown"
         };
     }

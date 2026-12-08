@@ -222,6 +222,34 @@ public sealed class MisfireGraceTests
         Assert.False(store.TryConsume(trigger.Key, out _));
     }
 
+    [Fact]
+    public void M2_GetEventName_Resolves330And331AndNeverUnknown()
+    {
+        Assert.Equal("ScheduleMissed", ProcessRunnerJob.GetEventName(Scheduler.Core.Constants.SchedulerEventIds.ScheduleMissed));
+        Assert.Equal("SkippedByMisfireGrace", ProcessRunnerJob.GetEventName(Scheduler.Core.Constants.SchedulerEventIds.SkippedByMisfireGrace));
+
+        int[] allExecutionEvents =
+        {
+            Scheduler.Core.Constants.SchedulerEventIds.WorkStarted,
+            Scheduler.Core.Constants.SchedulerEventIds.SchedulerTriggered,
+            Scheduler.Core.Constants.SchedulerEventIds.UserTriggered,
+            Scheduler.Core.Constants.SchedulerEventIds.ProcessCreated,
+            Scheduler.Core.Constants.SchedulerEventIds.ActionStarted,
+            Scheduler.Core.Constants.SchedulerEventIds.ActionCompleted,
+            Scheduler.Core.Constants.SchedulerEventIds.ActionFailed,
+            Scheduler.Core.Constants.SchedulerEventIds.SkippedByConcurrency,
+            Scheduler.Core.Constants.SchedulerEventIds.SkippedByWeeklyInterval,
+            Scheduler.Core.Constants.SchedulerEventIds.ActionStopped,
+            Scheduler.Core.Constants.SchedulerEventIds.ScheduleMissed,
+            Scheduler.Core.Constants.SchedulerEventIds.SkippedByMisfireGrace
+        };
+
+        foreach (var ev in allExecutionEvents)
+        {
+            Assert.NotEqual("Unknown", ProcessRunnerJob.GetEventName(ev));
+        }
+    }
+
     private async Task<string> CreateCronJobAsync(string jobName, int graceMinutes, bool misfireAction, DateTimeOffset startAt)
     {
         var request = new ScheduleRequest
