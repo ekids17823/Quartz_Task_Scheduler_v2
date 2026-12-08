@@ -18,6 +18,7 @@ public static class SchedulerEventIds
     public const int JobDeleted = 141;
     public const int JobPaused = 142;
     public const int JobResumed = 143;
+    public const int JobTriggersRebuilt = 144;
 
     public static bool IsTriggerEvent(int eventId) => eventId is SchedulerTriggered or UserTriggered;
 

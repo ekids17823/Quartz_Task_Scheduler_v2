@@ -18,7 +18,7 @@ public class SystemLogEntryViewModel
         get => Original.EventId switch
         {
             106 or 143 => "✅ 啟用/建立",
-            140 => "✏️ 更新",
+            140 or 144 => "✏️ 更新",
             141 or 142 => "⏸️ 刪除/停用",
             _ => "ℹ️ 資訊"
         };
@@ -33,6 +33,7 @@ public class SystemLogEntryViewModel
             141 => "排程任務已刪除",
             142 => "排程任務已停用",
             143 => "排程任務已重新啟用",
+            144 => "排程觸發器已重建",
             _ => "系統管理事件"
         };
     }

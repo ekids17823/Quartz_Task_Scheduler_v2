@@ -1,0 +1,185 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.Mvc;
+using Quartz;
+using Quartz.Impl.Matchers;
+using Scheduler.Core.Constants;
+using Scheduler.Core.Models;
+using Scheduler.Core.Services;
+
+namespace Scheduler.Api.Controllers;
+
+[ApiController]
+[Route("api/admin")]
+public sealed class AdminController : ControllerBase
+{
+    private readonly ISchedulerFactory _schedulerFactory;
+    private readonly ITriggerFactory _triggerFactory;
+    private readonly IAuditLogService _auditLogService;
+    private readonly ILogger<AdminController> _logger;
+
+    public AdminController(
+        ISchedulerFactory schedulerFactory,
+        ITriggerFactory triggerFactory,
+        IAuditLogService auditLogService,
+        ILogger<AdminController> logger)
+    {
+        _schedulerFactory = schedulerFactory;
+        _triggerFactory = triggerFactory;
+        _auditLogService = auditLogService;
+        _logger = logger;
+    }
+
+    [HttpPost("rebuild-triggers")]
+    public async Task<ActionResult<RebuildTriggersResponse>> RebuildTriggers(
+        [FromQuery] bool dryRun = true,
+        CancellationToken cancellationToken = default)
+    {
+        var scheduler = await _schedulerFactory.GetScheduler(cancellationToken);
+        var jobKeys = await scheduler.GetJobKeys(GroupMatcher<JobKey>.AnyGroup(), cancellationToken);
+        var items = new List<RebuildTriggerItem>();
+        int rebuiltCount = 0;
+
+        foreach (var jobKey in jobKeys.OrderBy(k => k.Group).ThenBy(k => k.Name))
+        {
+            if (jobKey.Name == "System_LogCleanup")
+            {
+                continue;
+            }
+
+            var detail = await scheduler.GetJobDetail(jobKey, cancellationToken);
+            if (detail == null)
+            {
+                continue;
+            }
+
+            bool isDisabled = detail.JobDataMap.ContainsKey("IsDisabled")
+                && bool.TryParse(detail.JobDataMap.GetString("IsDisabled"), out var disabled)
+                && disabled;
+            if (isDisabled)
+            {
+                continue;
+            }
+
+            if (!detail.JobDataMap.ContainsKey("OriginalTriggers"))
+            {
+                continue;
+            }
+
+            List<TriggerDto> originalTriggers;
+            try
+            {
+                originalTriggers = JsonSerializer.Deserialize<List<TriggerDto>>(
+                    detail.JobDataMap.GetString("OriginalTriggers") ?? string.Empty) ?? new();
+            }
+            catch
+            {
+                continue;
+            }
+
+            if (originalTriggers.Count == 0)
+            {
+                continue;
+            }
+
+            bool misfireActionFireAndProceed = detail.JobDataMap.ContainsKey("MisfireActionFireAndProceed")
+                && bool.TryParse(detail.JobDataMap.GetString("MisfireActionFireAndProceed"), out var misfire)
+                && misfire;
+
+            var currentTriggers = await scheduler.GetTriggersOfJob(jobKey, cancellationToken);
+            var currentNextFire = currentTriggers
+                .Select(t => t.GetNextFireTimeUtc()?.LocalDateTime)
+                .Where(t => t.HasValue)
+                .Min();
+
+            var rebuiltTriggers = new HashSet<ITrigger>();
+            foreach (var triggerDto in originalTriggers)
+            {
+                var built = _triggerFactory.BuildForResume(jobKey, triggerDto, misfireActionFireAndProceed);
+                if (built != null)
+                {
+                    rebuiltTriggers.Add(built);
+                }
+            }
+
+            var rebuiltNextFire = rebuiltTriggers
+                .Select(GetProjectedNextFireTimeLocal)
+                .Where(t => t.HasValue)
+                .Min();
+
+            if (!dryRun)
+            {
+                if (currentTriggers.Count > 0)
+                {
+                    await scheduler.UnscheduleJobs(currentTriggers.Select(t => t.Key).ToList(), cancellationToken);
+                }
+
+                if (rebuiltTriggers.Count > 0)
+                {
+                    await scheduler.ScheduleJob(detail, rebuiltTriggers, replace: true, cancellationToken);
+                }
+
+                rebuiltCount++;
+                _logger.LogInformation(
+                    "已重建排程觸發器：{JobGroup}/{JobName}，重建前下次執行時間：{CurrentNextFire}，重建後下次執行時間：{RebuiltNextFire}",
+                    jobKey.Group,
+                    jobKey.Name,
+                    currentNextFire?.ToString("yyyy/MM/dd HH:mm:ss") ?? "無",
+                    rebuiltNextFire?.ToString("yyyy/MM/dd HH:mm:ss") ?? "無");
+
+                await _auditLogService.SaveAsync(
+                    SchedulerEventIds.JobTriggersRebuilt,
+                    jobKey.Name,
+                    jobKey.Group,
+                    $"重建觸發器：重建前={currentNextFire?.ToString("yyyy/MM/dd HH:mm:ss") ?? "無"}，重建後={rebuiltNextFire?.ToString("yyyy/MM/dd HH:mm:ss") ?? "無"}。");
+            }
+
+            items.Add(new RebuildTriggerItem
+            {
+                JobGroup = jobKey.Group,
+                JobName = jobKey.Name,
+                CurrentNextFireTime = currentNextFire,
+                RebuiltNextFireTime = rebuiltNextFire,
+                Rebuilt = !dryRun
+            });
+        }
+
+        return Ok(new RebuildTriggersResponse
+        {
+            DryRun = dryRun,
+            RebuiltCount = rebuiltCount,
+            Items = items
+        });
+    }
+
+    private static DateTime? GetProjectedNextFireTimeLocal(ITrigger trigger)
+    {
+        var existing = trigger.GetNextFireTimeUtc();
+        if (existing.HasValue)
+        {
+            return existing.Value.LocalDateTime;
+        }
+
+        if (trigger is Quartz.Spi.IOperableTrigger operable)
+        {
+            return operable.ComputeFirstFireTimeUtc(null)?.LocalDateTime;
+        }
+
+        return null;
+    }
+}
+
+public sealed class RebuildTriggersResponse
+{
+    public bool DryRun { get; set; }
+    public int RebuiltCount { get; set; }
+    public List<RebuildTriggerItem> Items { get; set; } = new();
+}
+
+public sealed class RebuildTriggerItem
+{
+    public string JobGroup { get; set; } = string.Empty;
+    public string JobName { get; set; } = string.Empty;
+    public DateTime? CurrentNextFireTime { get; set; }
+    public DateTime? RebuiltNextFireTime { get; set; }
+    public bool Rebuilt { get; set; }
+}

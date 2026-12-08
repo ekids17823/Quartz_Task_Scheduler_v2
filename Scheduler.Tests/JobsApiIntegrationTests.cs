@@ -3,6 +3,9 @@ using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Quartz;
+using Scheduler.Api.Controllers;
 using Scheduler.Core.Models;
 using Xunit;
 
@@ -11,10 +14,12 @@ namespace Scheduler.Tests;
 public class JobsApiIntegrationTests : IClassFixture<JobsApiIntegrationFixture>
 {
     private readonly HttpClient _client;
+    private readonly IServiceProvider _services;
 
     public JobsApiIntegrationTests(JobsApiIntegrationFixture fixture)
     {
         _client = fixture.Client;
+        _services = fixture.Services;
     }
 
     [Fact]
@@ -369,6 +374,59 @@ public class JobsApiIntegrationTests : IClassFixture<JobsApiIntegrationFixture>
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    [Fact]
+    public async Task S6_RebuildTriggers_DryRunAndExecute_RebuildsOldDailyTriggerAndPreservesDisabled()
+    {
+        var activeRequest = CreateIntervalRequest("S6ActiveDaily");
+        activeRequest.Triggers[0].StartAt = DateTimeOffset.UtcNow.AddMinutes(30);
+        activeRequest.Triggers[0].RepeatInterval = 1;
+        activeRequest.Triggers[0].RepeatIntervalUnit = "Day";
+        (await _client.PostAsJsonAsync("/api/jobs", activeRequest)).EnsureSuccessStatusCode();
+
+        // 模擬舊版資料庫中該排程被誤建為每 1 分鐘的 SimpleTrigger
+        var scheduler = await _services.GetRequiredService<ISchedulerFactory>().GetScheduler();
+        var oldTrigger = TriggerBuilder.Create()
+            .WithIdentity(activeRequest.Triggers[0].TriggerName, activeRequest.Triggers[0].TriggerGroup)
+            .ForJob(activeRequest.JobName, activeRequest.JobGroup)
+            .StartAt(DateTimeOffset.UtcNow.AddMinutes(1))
+            .WithSimpleSchedule(x => x.WithIntervalInMinutes(1).RepeatForever())
+            .Build();
+        await scheduler.RescheduleJob(oldTrigger.Key, oldTrigger);
+
+        var disabledRequest = CreateIntervalRequest("S6Disabled");
+        (await _client.PostAsJsonAsync("/api/jobs", disabledRequest)).EnsureSuccessStatusCode();
+        (await _client.PostAsync($"/api/jobs/{disabledRequest.JobGroup}/{disabledRequest.JobName}/pause", null)).EnsureSuccessStatusCode();
+
+        var dryResponse = await _client.PostAsync("/api/admin/rebuild-triggers", null);
+        dryResponse.EnsureSuccessStatusCode();
+        var dryResult = await dryResponse.Content.ReadFromJsonAsync<RebuildTriggersResponse>();
+        Assert.NotNull(dryResult);
+        Assert.True(dryResult!.DryRun);
+        Assert.Equal(0, dryResult.RebuiltCount);
+        Assert.DoesNotContain(dryResult.Items, x => x.JobName == disabledRequest.JobName);
+        var activeDry = Assert.Single(dryResult.Items, x => x.JobName == activeRequest.JobName);
+        Assert.NotNull(activeDry.CurrentNextFireTime);
+        Assert.NotNull(activeDry.RebuiltNextFireTime);
+        Assert.True(activeDry.RebuiltNextFireTime > activeDry.CurrentNextFireTime);
+
+        // DryRun 不可修改資料庫中既有觸發器
+        var liveBeforeRebuild = await scheduler.GetTrigger(oldTrigger.Key) as ISimpleTrigger;
+        Assert.Equal(TimeSpan.FromMinutes(1), liveBeforeRebuild!.RepeatInterval);
+
+        var applyResponse = await _client.PostAsync("/api/admin/rebuild-triggers?dryRun=false", null);
+        applyResponse.EnsureSuccessStatusCode();
+        var applyResult = await applyResponse.Content.ReadFromJsonAsync<RebuildTriggersResponse>();
+        Assert.NotNull(applyResult);
+        Assert.False(applyResult!.DryRun);
+        Assert.True(applyResult.RebuiltCount >= 1);
+
+        var liveAfterRebuild = await scheduler.GetTrigger(oldTrigger.Key) as ISimpleTrigger;
+        Assert.Equal(TimeSpan.FromHours(24), liveAfterRebuild!.RepeatInterval);
+
+        var audits = await _client.GetFromJsonAsync<List<AuditLogEntry>>("/api/jobs/auditlogs");
+        Assert.Contains(audits!, a => a.EventId == 144 && a.JobName == activeRequest.JobName);
+    }
+
     private static ScheduleRequest CreateIntervalRequest(string jobName)
     {
         return new ScheduleRequest
@@ -407,6 +465,7 @@ public sealed class JobsApiIntegrationFixture : IDisposable
     private readonly WebApplicationFactory<Program> _factory;
 
     public HttpClient Client { get; }
+    public IServiceProvider Services => _factory.Services;
 
     public JobsApiIntegrationFixture()
     {
