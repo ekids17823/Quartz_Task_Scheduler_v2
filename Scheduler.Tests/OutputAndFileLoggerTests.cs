@@ -174,22 +174,44 @@ public sealed class OutputAndFileLoggerTests
     [Fact]
     public async Task R02_TrayConsoleOutput_WriteLineDoesNotBlockAndRespectsBufferLimit()
     {
+        // 第一階段：驗證初始化前最多保留 1000 行緩衝
         await TrayConsoleOutput.ShutdownForTestAsync();
         for (int i = 0; i < 1200; i++)
         {
             TrayConsoleOutput.WriteLine($"PreInit-{i}");
         }
 
-        using var blockGate = new ManualResetEventSlim(false);
-        var received = new List<string>();
+        var preReceived = new List<string>();
         TrayConsoleOutput.Initialize(line =>
         {
-            blockGate.Wait(TimeSpan.FromSeconds(5));
-            lock (received)
+            lock (preReceived)
             {
-                received.Add(line);
+                preReceived.Add(line);
             }
         });
+        await TrayConsoleOutput.ShutdownForTestAsync();
+
+        Assert.Equal(1000, preReceived.Count);
+        Assert.DoesNotContain(preReceived, x => x == "PreInit-0");
+        Assert.Contains(preReceived, x => x == "PreInit-200");
+        Assert.Contains(preReceived, x => x == "PreInit-1199");
+
+        // 第二階段：驗證消費端被阻塞時 WriteLine 不阻塞且遵循 5000 上限
+        using var blockGate = new ManualResetEventSlim(false);
+        using var firstItemEntered = new ManualResetEventSlim(false);
+        var postReceived = new List<string>();
+        TrayConsoleOutput.Initialize(line =>
+        {
+            firstItemEntered.Set();
+            blockGate.Wait(TimeSpan.FromSeconds(5));
+            lock (postReceived)
+            {
+                postReceived.Add(line);
+            }
+        });
+
+        TrayConsoleOutput.WriteLine("First");
+        Assert.True(firstItemEntered.Wait(TimeSpan.FromSeconds(2)));
 
         var sw = System.Diagnostics.Stopwatch.StartNew();
         for (int i = 0; i < 6000; i++)
@@ -201,10 +223,9 @@ public sealed class OutputAndFileLoggerTests
 
         blockGate.Set();
         await TrayConsoleOutput.ShutdownForTestAsync();
-        Assert.DoesNotContain(received, x => x == "PreInit-0");
-        Assert.Contains(received, x => x == "PreInit-200");
-        Assert.Contains(received, x => x == "PostInit-5999");
-        Assert.True(received.Count <= 5001);
+        Assert.Contains(postReceived, x => x == "First");
+        Assert.Contains(postReceived, x => x == "PostInit-5999");
+        Assert.True(postReceived.Count <= 5001);
     }
 
     [Fact]
