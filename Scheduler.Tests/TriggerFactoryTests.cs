@@ -124,4 +124,84 @@ public class TriggerFactoryTests
 
         Assert.IsAssignableFrom<IDailyTimeIntervalTrigger>(trigger);
     }
+
+    [Fact]
+    public void R03_IntervalDayUnit_FiresEvery24Hours()
+    {
+        var now = new DateTimeOffset(2026, 4, 29, 8, 0, 0, TimeSpan.Zero);
+        var startAt = new DateTimeOffset(2026, 4, 30, 9, 0, 0, TimeSpan.Zero);
+        var triggerDto = new TriggerDto
+        {
+            TriggerName = "IntervalDay",
+            TriggerGroup = "TestGroup",
+            StartAt = startAt,
+            RepeatInterval = 1,
+            RepeatIntervalUnit = "Day",
+            UiTabType = "Interval"
+        };
+
+        var trigger = _factory.BuildForCreate(_jobKey, triggerDto, misfireActionFireAndProceed: false, now);
+
+        var operable = Assert.IsAssignableFrom<Quartz.Spi.IOperableTrigger>(trigger);
+        var fireTimes = TriggerUtils.ComputeFireTimes(operable, null, 3);
+        Assert.Equal(3, fireTimes.Count);
+        Assert.Equal(TimeSpan.FromHours(24), fireTimes[1] - fireTimes[0]);
+        Assert.Equal(TimeSpan.FromHours(24), fireTimes[2] - fireTimes[1]);
+    }
+
+    [Theory]
+    [InlineData("Second", 30, 30)]
+    [InlineData("Minute", 5, 300)]
+    [InlineData("Hour", 2, 7200)]
+    public void R03_IntervalUnits_SecondMinuteHour_WorkCorrectly(string unit, int value, int expectedSeconds)
+    {
+        var now = new DateTimeOffset(2026, 4, 29, 8, 0, 0, TimeSpan.Zero);
+        var triggerDto = new TriggerDto
+        {
+            TriggerName = $"Interval_{unit}",
+            TriggerGroup = "TestGroup",
+            StartAt = now.AddMinutes(1),
+            RepeatInterval = value,
+            RepeatIntervalUnit = unit,
+            UiTabType = "Interval"
+        };
+
+        var trigger = _factory.BuildForCreate(_jobKey, triggerDto, misfireActionFireAndProceed: false, now);
+
+        var operable = Assert.IsAssignableFrom<Quartz.Spi.IOperableTrigger>(trigger);
+        var fireTimes = TriggerUtils.ComputeFireTimes(operable, null, 2);
+        Assert.Equal(TimeSpan.FromSeconds(expectedSeconds), fireTimes[1] - fireTimes[0]);
+    }
+
+    [Fact]
+    public void R03_UnknownRepeatIntervalUnit_ThrowsArgumentException()
+    {
+        var now = new DateTimeOffset(2026, 4, 29, 8, 0, 0, TimeSpan.Zero);
+        var triggerDto = new TriggerDto
+        {
+            TriggerName = "UnknownUnit",
+            TriggerGroup = "TestGroup",
+            StartAt = now.AddMinutes(1),
+            RepeatInterval = 1,
+            RepeatIntervalUnit = "Week",
+            UiTabType = "Interval"
+        };
+
+        Assert.Throws<ArgumentException>(() =>
+            _factory.BuildForCreate(_jobKey, triggerDto, misfireActionFireAndProceed: false, now));
+    }
+
+    [Fact]
+    public void R03_TriggerDescriptionHelper_DayUnitDisplaysTian()
+    {
+        var dto = new TriggerDto
+        {
+            StartAt = new DateTimeOffset(2026, 4, 30, 9, 0, 0, TimeSpan.FromHours(8)),
+            RepeatInterval = 2,
+            RepeatIntervalUnit = "Day",
+            UiTabType = "Interval"
+        };
+
+        Assert.Contains("每 2 天", dto.HumanDescription);
+    }
 }

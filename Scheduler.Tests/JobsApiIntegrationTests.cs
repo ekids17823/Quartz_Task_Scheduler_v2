@@ -281,6 +281,17 @@ public class JobsApiIntegrationTests : IClassFixture<JobsApiIntegrationFixture>
         Assert.Null(job.Triggers[0].NextFireTime);
     }
 
+    [Fact]
+    public async Task R03_UnknownUnit_Returns400()
+    {
+        var request = CreateIntervalRequest("R03UnknownUnit");
+        request.Triggers[0].RepeatIntervalUnit = "Week";
+
+        var response = await _client.PostAsJsonAsync("/api/jobs", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
     private static ScheduleRequest CreateIntervalRequest(string jobName)
     {
         return new ScheduleRequest

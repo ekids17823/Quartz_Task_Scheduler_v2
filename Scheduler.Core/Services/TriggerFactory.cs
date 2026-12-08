@@ -116,11 +116,10 @@ public class TriggerFactory : ITriggerFactory
 
         if (repVal > 0)
         {
+            var interval = ToRepeatIntervalTimeSpan(repVal, repUnit, allowDay: true);
             tb.WithSimpleSchedule(x =>
             {
-                if (repUnit == "Second") x.WithIntervalInSeconds(repVal).RepeatForever();
-                else if (repUnit == "Hour") x.WithIntervalInHours(repVal).RepeatForever();
-                else x.WithIntervalInMinutes(repVal).RepeatForever();
+                x.WithInterval(interval).RepeatForever();
 
                 if (misfireActionFireAndProceed) x.WithMisfireHandlingInstructionIgnoreMisfires();
                 else x.WithMisfireHandlingInstructionNextWithExistingCount();
@@ -187,6 +186,7 @@ public class TriggerFactory : ITriggerFactory
     {
         if (repVal > 0)
         {
+            var interval = ToRepeatIntervalTimeSpan(repVal, repUnit, allowDay: false);
             var parts = triggerDto.CronExpression!.Split(' ');
             if (parts.Length >= 6
                 && int.TryParse(parts[0], out int sec)
@@ -247,10 +247,29 @@ public class TriggerFactory : ITriggerFactory
         else builder.OnEveryDay();
     }
 
+    /// <summary>
+    /// 將重複間隔與單位字串轉換為 TimeSpan；未知單位時拋出 ArgumentException。
+    /// </summary>
+    private static TimeSpan ToRepeatIntervalTimeSpan(int value, string unit, bool allowDay)
+    {
+        return unit switch
+        {
+            "Second" => TimeSpan.FromSeconds(value),
+            "Minute" => TimeSpan.FromMinutes(value),
+            "Hour" => TimeSpan.FromHours(value),
+            "Day" when allowDay => TimeSpan.FromHours(value * 24),
+            _ => throw new ArgumentException($"不支援的重複間隔單位：{unit}。")
+        };
+    }
+
     private static TimeSpan ToTimeSpan(int value, string? unit)
     {
-        return unit == "Hour" ? TimeSpan.FromHours(value)
-            : unit == "Day" ? TimeSpan.FromDays(value)
-            : TimeSpan.FromMinutes(value);
+        return unit switch
+        {
+            null or "" or "Minute" => TimeSpan.FromMinutes(value),
+            "Hour" => TimeSpan.FromHours(value),
+            "Day" => TimeSpan.FromDays(value),
+            _ => throw new ArgumentException($"不支援的持續時間單位：{unit}。")
+        };
     }
 }

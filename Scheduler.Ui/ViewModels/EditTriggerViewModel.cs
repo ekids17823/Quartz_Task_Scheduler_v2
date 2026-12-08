@@ -215,8 +215,7 @@ public partial class EditTriggerViewModel : ObservableObject
             {
                 IsRepeating = true;
                 RepeatInterval = Math.Max(1, repVal);
-                if (existing.RepeatIntervalUnit == "Hour") RepeatIntervalUnitIndex = 1;
-                else RepeatIntervalUnitIndex = 0;
+                RepeatIntervalUnitIndex = existing.RepeatIntervalUnit == "Hour" ? 1 : 0;
             }
             if (existing.RepeatDuration.HasValue && existing.RepeatDuration.Value > 0)
             {
@@ -228,14 +227,20 @@ public partial class EditTriggerViewModel : ObservableObject
             }
             
             CronExpression = existing.CronExpression ?? string.Empty;
-            ParseCron(CronExpression, existing.UiTabType);
+            ParseCron(CronExpression, existing.UiTabType, existing.RepeatIntervalUnit);
         }
     }
 
-    private void ParseCron(string cron, string? uiTabType = null)
+    private void ParseCron(string cron, string? uiTabType = null, string? repeatIntervalUnit = null)
     {
         if (string.IsNullOrWhiteSpace(cron))
         {
+            int intervalUnitIdx = repeatIntervalUnit switch
+            {
+                "Hour" => 1,
+                "Day" => 2,
+                _ => 0
+            };
             if (IsRepeating)
             {
                 if (uiTabType == "OneTime")
@@ -248,7 +253,8 @@ public partial class EditTriggerViewModel : ObservableObject
                     IsInterval = true;
                     IsOneTime = false;
                     IntervalValue = RepeatInterval;
-                    IntervalUnitIndex = RepeatIntervalUnitIndex;
+                    IntervalUnitIndex = intervalUnitIdx;
+                    IsRepeating = false;
                 }
                 else
                 {
@@ -262,7 +268,8 @@ public partial class EditTriggerViewModel : ObservableObject
                         IsInterval = true;
                         IsOneTime = false;
                         IntervalValue = RepeatInterval;
-                        IntervalUnitIndex = RepeatIntervalUnitIndex;
+                        IntervalUnitIndex = intervalUnitIdx;
+                        IsRepeating = false;
                     }
                 }
             }

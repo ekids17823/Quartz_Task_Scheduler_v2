@@ -114,7 +114,13 @@ public static class TriggerDescriptionHelper
         int repVal = trigger.RepeatInterval ?? trigger.RepeatIntervalMinutes ?? 0;
         if (repVal > 0)
         {
-            string label = trigger.RepeatIntervalUnit == "Second" ? "秒" : (trigger.RepeatIntervalUnit == "Hour" ? "小時" : "分鐘");
+            string label = trigger.RepeatIntervalUnit switch
+            {
+                "Second" => "秒",
+                "Hour" => "小時",
+                "Day" => "天",
+                _ => "分鐘"
+            };
             baseDesc += $" - 觸發之後，每 {repVal} {label}便重複一次";
             
             if (trigger.RepeatDuration.HasValue && trigger.RepeatDuration.Value > 0)
