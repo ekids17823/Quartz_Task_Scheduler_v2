@@ -25,13 +25,10 @@ public static class WeeklyIntervalHelper
 
     public static DateTime ResolveAnchorSunday(JobDataMap dataMap, DateTimeOffset fallbackStart)
     {
-        if (dataMap.ContainsKey("WeeklyAnchorDate"))
+        var raw = dataMap.GetStringOrDefault("WeeklyAnchorDate");
+        if (DateTime.TryParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
         {
-            var raw = dataMap.GetString("WeeklyAnchorDate");
-            if (DateTime.TryParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
-            {
-                return GetSundayOfWeek(parsed);
-            }
+            return GetSundayOfWeek(parsed);
         }
 
         return GetSundayOfWeek(fallbackStart.ToLocalTime().Date);

@@ -44,9 +44,7 @@ public class JobQueryService : IJobQueryService
 
             var triggers = await scheduler.GetTriggersOfJob(jobKey, cancellationToken);
             bool isRunning = executingJobs.Any(x => x.JobDetail.Key.Equals(jobKey));
-            bool isDisabled = detail.JobDataMap.ContainsKey("IsDisabled")
-                && bool.TryParse(detail.JobDataMap.GetString("IsDisabled"), out var disabled)
-                && disabled;
+            bool isDisabled = detail.JobDataMap.GetBoolOrDefault("IsDisabled", false);
 
             var jobInfo = CreateJobInfo(jobKey, detail, isRunning, isDisabled);
             string summaryKey = $"{jobKey.Group}::{jobKey.Name}";
@@ -76,91 +74,39 @@ public class JobQueryService : IJobQueryService
             JobName = jobKey.Name,
             JobGroup = jobKey.Group,
             Description = detail.Description,
-            FileName = detail.JobDataMap.ContainsKey("FileName") ? detail.JobDataMap.GetString("FileName") : null,
-            Arguments = detail.JobDataMap.ContainsKey("Arguments") ? detail.JobDataMap.GetString("Arguments") : null,
-            WorkingDirectory = detail.JobDataMap.ContainsKey("WorkingDirectory") ? detail.JobDataMap.GetString("WorkingDirectory") : null,
-            Author = detail.JobDataMap.ContainsKey("Author") ? (detail.JobDataMap.GetString("Author") ?? string.Empty) : string.Empty,
-            State = isRunning ? "執行中" : (isDisabled ? "已停用" : "就緒")
+            FileName = detail.JobDataMap.GetStringOrDefault("FileName"),
+            Arguments = detail.JobDataMap.GetStringOrDefault("Arguments"),
+            WorkingDirectory = detail.JobDataMap.GetStringOrDefault("WorkingDirectory"),
+            Author = detail.JobDataMap.GetStringOrDefault("Author", string.Empty) ?? string.Empty,
+            State = isRunning ? "執行中" : (isDisabled ? "已停用" : "就緒"),
+            MisfireActionFireAndProceed = detail.JobDataMap.GetBoolOrDefault("MisfireActionFireAndProceed", true),
+            MisfireGraceMinutes = detail.JobDataMap.GetIntOrDefault("MisfireGraceMinutes", 10),
+            RetryCount = detail.JobDataMap.GetIntOrDefault("RetryCount", 0),
+            RetryDelaySeconds = detail.JobDataMap.GetIntOrDefault("RetryDelaySeconds", 60),
+            CreatedAtUtc = detail.JobDataMap.GetNullableDateTimeOffset("CreatedAtUtc"),
+            UpdatedAtUtc = detail.JobDataMap.GetNullableDateTimeOffset("UpdatedAtUtc"),
+            ConcurrencyRule = detail.JobDataMap.GetNonEmptyStringOrDefault("ConcurrencyRule", "Parallel"),
+            IsHidden = detail.JobDataMap.GetBoolOrDefault("IsHidden", false),
+            MaxRunTimeSeconds = detail.JobDataMap.GetNullableInt("MaxRunTimeSeconds"),
+            MaxOutputKB = detail.JobDataMap.GetNullableInt("MaxOutputKB"),
+            OutputEncoding = detail.JobDataMap.GetNonEmptyStringOrDefault("OutputEncoding", "OEM"),
+            SuccessExitCodes = detail.JobDataMap.GetNonEmptyStringOrDefault("SuccessExitCodes", "0")
         };
-
-        if (detail.JobDataMap.ContainsKey("MisfireActionFireAndProceed")
-            && bool.TryParse(detail.JobDataMap.GetString("MisfireActionFireAndProceed"), out var misfire))
-        {
-            jobInfo.MisfireActionFireAndProceed = misfire;
-        }
-
-        jobInfo.MisfireGraceMinutes = detail.JobDataMap.ContainsKey("MisfireGraceMinutes")
-            && int.TryParse(detail.JobDataMap.GetString("MisfireGraceMinutes"), out var graceMinutes)
-            ? graceMinutes
-            : 10;
-
-        jobInfo.RetryCount = detail.JobDataMap.ContainsKey("RetryCount")
-            && int.TryParse(detail.JobDataMap.GetString("RetryCount"), out var retryCount)
-            ? retryCount
-            : 0;
-
-        jobInfo.RetryDelaySeconds = detail.JobDataMap.ContainsKey("RetryDelaySeconds")
-            && int.TryParse(detail.JobDataMap.GetString("RetryDelaySeconds"), out var retryDelaySeconds)
-            ? retryDelaySeconds
-            : 60;
-
-        if (detail.JobDataMap.ContainsKey("CreatedAtUtc")
-            && DateTimeOffset.TryParse(detail.JobDataMap.GetString("CreatedAtUtc"), out var createdAt))
-        {
-            jobInfo.CreatedAtUtc = createdAt;
-        }
-
-        if (detail.JobDataMap.ContainsKey("UpdatedAtUtc")
-            && DateTimeOffset.TryParse(detail.JobDataMap.GetString("UpdatedAtUtc"), out var updatedAt))
-        {
-            jobInfo.UpdatedAtUtc = updatedAt;
-        }
-
-        if (detail.JobDataMap.ContainsKey("ConcurrencyRule"))
-        {
-            jobInfo.ConcurrencyRule = detail.JobDataMap.GetString("ConcurrencyRule") ?? "Parallel";
-        }
-
-        if (detail.JobDataMap.ContainsKey("IsHidden") && bool.TryParse(detail.JobDataMap.GetString("IsHidden"), out var hidden))
-        {
-            jobInfo.IsHidden = hidden;
-        }
-
-        if (detail.JobDataMap.ContainsKey("MaxRunTimeSeconds")
-            && int.TryParse(detail.JobDataMap.GetString("MaxRunTimeSeconds"), out var maxRunTime))
-        {
-            jobInfo.MaxRunTimeSeconds = maxRunTime;
-        }
-
-        if (detail.JobDataMap.ContainsKey("MaxOutputKB")
-            && int.TryParse(detail.JobDataMap.GetString("MaxOutputKB"), out var maxOutputKb))
-        {
-            jobInfo.MaxOutputKB = maxOutputKb;
-        }
-
-        jobInfo.OutputEncoding = detail.JobDataMap.ContainsKey("OutputEncoding")
-            && !string.IsNullOrWhiteSpace(detail.JobDataMap.GetString("OutputEncoding"))
-            ? detail.JobDataMap.GetString("OutputEncoding")
-            : "OEM";
-
-        jobInfo.SuccessExitCodes = detail.JobDataMap.ContainsKey("SuccessExitCodes")
-            && !string.IsNullOrWhiteSpace(detail.JobDataMap.GetString("SuccessExitCodes"))
-            ? detail.JobDataMap.GetString("SuccessExitCodes")
-            : "0";
 
         return jobInfo;
     }
 
     private static List<TriggerDto> ReadOriginalTriggers(IJobDetail detail)
     {
-        if (!detail.JobDataMap.ContainsKey("OriginalTriggers"))
+        var rawJson = detail.JobDataMap.GetStringOrDefault("OriginalTriggers");
+        if (string.IsNullOrWhiteSpace(rawJson))
         {
             return new List<TriggerDto>();
         }
 
         try
         {
-            return System.Text.Json.JsonSerializer.Deserialize<List<TriggerDto>>(detail.JobDataMap.GetString("OriginalTriggers")!) ?? new();
+            return System.Text.Json.JsonSerializer.Deserialize<List<TriggerDto>>(rawJson) ?? new();
         }
         catch
         {
@@ -276,24 +222,15 @@ public class JobQueryService : IJobQueryService
 
     private static int? GetRepeatInterval(ITrigger trigger)
     {
-        if (trigger.JobDataMap.ContainsKey("RepeatInterval") && int.TryParse(trigger.JobDataMap.GetString("RepeatInterval"), out var repeatInterval))
-        {
-            return repeatInterval;
-        }
-
-        if (trigger.JobDataMap.ContainsKey("RepeatIntervalMinutes") && int.TryParse(trigger.JobDataMap.GetString("RepeatIntervalMinutes"), out var repeatIntervalMinutes))
-        {
-            return repeatIntervalMinutes;
-        }
-
-        return null;
+        return trigger.JobDataMap.GetNullableInt("RepeatInterval")
+            ?? trigger.JobDataMap.GetNullableInt("RepeatIntervalMinutes");
     }
 
     private static string? GetRepeatIntervalUnit(ITrigger trigger)
     {
         if (trigger.JobDataMap.ContainsKey("RepeatIntervalUnit"))
         {
-            return trigger.JobDataMap.GetString("RepeatIntervalUnit") ?? "Minute";
+            return trigger.JobDataMap.GetNonEmptyStringOrDefault("RepeatIntervalUnit", "Minute");
         }
 
         return trigger.JobDataMap.ContainsKey("RepeatIntervalMinutes") ? "Minute" : null;
@@ -301,10 +238,7 @@ public class JobQueryService : IJobQueryService
 
     private static int? GetWeeklyInterval(ITrigger trigger)
     {
-        return trigger.JobDataMap.ContainsKey("WeeklyInterval")
-            && int.TryParse(trigger.JobDataMap.GetString("WeeklyInterval"), out var weeklyInterval)
-                ? weeklyInterval
-                : null;
+        return trigger.JobDataMap.GetNullableInt("WeeklyInterval");
     }
 
     private static int? GetDailyInterval(ITrigger trigger)
@@ -314,10 +248,7 @@ public class JobQueryService : IJobQueryService
             return calTrigger.RepeatInterval;
         }
 
-        return trigger.JobDataMap.ContainsKey("DailyInterval")
-            && int.TryParse(trigger.JobDataMap.GetString("DailyInterval"), out var dailyInterval)
-                ? dailyInterval
-                : null;
+        return trigger.JobDataMap.GetNullableInt("DailyInterval");
     }
 
     private static DateTime? ResolveNextActiveFireTimeLocal(ITrigger liveT, TriggerDto origT)

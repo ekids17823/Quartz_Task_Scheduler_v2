@@ -208,15 +208,12 @@ public class JobsController : ControllerBase
         if (oldDetail != null)
         {
             isUpdate = true;
-            if (disabledOverride == null && oldDetail.JobDataMap.ContainsKey("IsDisabled"))
+            if (disabledOverride == null)
             {
-                if (bool.TryParse(oldDetail.JobDataMap.GetString("IsDisabled"), out var d)) disabled = d;
+                disabled = oldDetail.JobDataMap.GetBoolOrDefault("IsDisabled", false);
             }
 
-            if (oldDetail.JobDataMap.ContainsKey("CreatedAtUtc"))
-            {
-                createdAtIso = oldDetail.JobDataMap.GetString("CreatedAtUtc");
-            }
+            createdAtIso = oldDetail.JobDataMap.GetStringOrDefault("CreatedAtUtc");
 
             existingTriggers = (await scheduler.GetTriggersOfJob(jobKey))
                 .Select(t => t.Key)
@@ -483,9 +480,7 @@ public class JobsController : ControllerBase
     private static async Task<bool> IsJobDisabledAsync(IScheduler scheduler, JobKey jobKey)
     {
         var detail = await scheduler.GetJobDetail(jobKey);
-        return detail?.JobDataMap.ContainsKey("IsDisabled") == true
-            && bool.TryParse(detail.JobDataMap.GetString("IsDisabled"), out var disabled)
-            && disabled;
+        return detail?.JobDataMap.GetBoolOrDefault("IsDisabled", false) ?? false;
     }
 
     private async Task RebuildTriggersForResumeAsync(IScheduler scheduler, JobKey jobKey, IJobDetail? detail)
@@ -503,12 +498,12 @@ public class JobsController : ControllerBase
         }
 
         List<TriggerDto> originalTriggers = new();
-        if (detail.JobDataMap.ContainsKey("OriginalTriggers"))
+        var rawTriggersJson = detail.JobDataMap.GetStringOrDefault("OriginalTriggers");
+        if (!string.IsNullOrWhiteSpace(rawTriggersJson))
         {
             try
             {
-                originalTriggers = System.Text.Json.JsonSerializer.Deserialize<List<TriggerDto>>(
-                    detail.JobDataMap.GetString("OriginalTriggers") ?? string.Empty) ?? new();
+                originalTriggers = System.Text.Json.JsonSerializer.Deserialize<List<TriggerDto>>(rawTriggersJson) ?? new();
             }
             catch
             {
@@ -522,9 +517,7 @@ public class JobsController : ControllerBase
             return;
         }
 
-        bool misfireActionFireAndProceed = detail.JobDataMap.ContainsKey("MisfireActionFireAndProceed")
-            && bool.TryParse(detail.JobDataMap.GetString("MisfireActionFireAndProceed"), out var misfire)
-            && misfire;
+        bool misfireActionFireAndProceed = detail.JobDataMap.GetBoolOrDefault("MisfireActionFireAndProceed", true);
 
         var rebuiltTriggers = new HashSet<ITrigger>();
         foreach (var triggerDto in originalTriggers)

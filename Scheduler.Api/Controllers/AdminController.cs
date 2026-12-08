@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Quartz;
 using Quartz.Impl.Matchers;
 using Scheduler.Core.Constants;
+using Scheduler.Core.Helpers;
 using Scheduler.Core.Models;
 using Scheduler.Core.Services;
 
@@ -52,15 +53,14 @@ public sealed class AdminController : ControllerBase
                 continue;
             }
 
-            bool isDisabled = detail.JobDataMap.ContainsKey("IsDisabled")
-                && bool.TryParse(detail.JobDataMap.GetString("IsDisabled"), out var disabled)
-                && disabled;
+            bool isDisabled = detail.JobDataMap.GetBoolOrDefault("IsDisabled", false);
             if (isDisabled)
             {
                 continue;
             }
 
-            if (!detail.JobDataMap.ContainsKey("OriginalTriggers"))
+            var rawTriggersJson = detail.JobDataMap.GetStringOrDefault("OriginalTriggers");
+            if (string.IsNullOrWhiteSpace(rawTriggersJson))
             {
                 continue;
             }
@@ -68,8 +68,7 @@ public sealed class AdminController : ControllerBase
             List<TriggerDto> originalTriggers;
             try
             {
-                originalTriggers = JsonSerializer.Deserialize<List<TriggerDto>>(
-                    detail.JobDataMap.GetString("OriginalTriggers") ?? string.Empty) ?? new();
+                originalTriggers = JsonSerializer.Deserialize<List<TriggerDto>>(rawTriggersJson) ?? new();
             }
             catch
             {
@@ -81,9 +80,7 @@ public sealed class AdminController : ControllerBase
                 continue;
             }
 
-            bool misfireActionFireAndProceed = detail.JobDataMap.ContainsKey("MisfireActionFireAndProceed")
-                && bool.TryParse(detail.JobDataMap.GetString("MisfireActionFireAndProceed"), out var misfire)
-                && misfire;
+            bool misfireActionFireAndProceed = detail.JobDataMap.GetBoolOrDefault("MisfireActionFireAndProceed", true);
 
             var currentTriggers = await scheduler.GetTriggersOfJob(jobKey, cancellationToken);
             var currentNextFire = currentTriggers

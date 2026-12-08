@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Quartz;
 using Quartz.Listener;
 using Scheduler.Core.Constants;
+using Scheduler.Core.Helpers;
 
 namespace Scheduler.Core.Services;
 
@@ -41,11 +42,7 @@ public sealed class MisfireRecorderListener : TriggerListenerSupport
             {
                 var scheduler = await _schedulerFactory.GetScheduler(cancellationToken);
                 var detail = await scheduler.GetJobDetail(jobKey, cancellationToken);
-                if (detail != null && detail.JobDataMap.ContainsKey("MisfireActionFireAndProceed")
-                    && bool.TryParse(detail.JobDataMap.GetString("MisfireActionFireAndProceed"), out var parsed))
-                {
-                    fireAndProceed = parsed;
-                }
+                fireAndProceed = detail?.JobDataMap.GetBoolOrDefault("MisfireActionFireAndProceed", true) ?? true;
             }
             catch
             {

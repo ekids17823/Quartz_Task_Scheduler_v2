@@ -42,44 +42,24 @@ public class ProcessRunnerJob : IJob
     public async Task Execute(IJobExecutionContext context)
     {
         var dataMap = context.MergedJobDataMap;
-        var correlationId = dataMap.ContainsKey("OriginalCorrelationId")
-            && !string.IsNullOrWhiteSpace(dataMap.GetString("OriginalCorrelationId"))
-            ? dataMap.GetString("OriginalCorrelationId")!
-            : Guid.NewGuid().ToString("N");
-        int retryAttempt = dataMap.ContainsKey("RetryAttempt")
-            && int.TryParse(dataMap.GetString("RetryAttempt"), out var parsedAttempt)
-            ? parsedAttempt
-            : 0;
-        int retryCount = dataMap.ContainsKey("RetryCount")
-            && int.TryParse(dataMap.GetString("RetryCount"), out var parsedRetryCount)
-            ? Math.Max(0, parsedRetryCount)
-            : 0;
-        int retryDelaySeconds = dataMap.ContainsKey("RetryDelaySeconds")
-            && int.TryParse(dataMap.GetString("RetryDelaySeconds"), out var parsedRetryDelay)
-            ? Math.Max(1, parsedRetryDelay)
-            : 60;
-        var fileName = dataMap.ContainsKey("FileName") ? dataMap.GetString("FileName") : null;
-        var arguments = dataMap.ContainsKey("Arguments") ? dataMap.GetString("Arguments") : string.Empty;
-        var workingDirectory = dataMap.ContainsKey("WorkingDirectory") ? dataMap.GetString("WorkingDirectory") : string.Empty;
-        
-        var maxRunTimeSecondsStr = dataMap.ContainsKey("MaxRunTimeSeconds") ? dataMap.GetString("MaxRunTimeSeconds") : null;
-        int? maxRunTimeSeconds = int.TryParse(maxRunTimeSecondsStr, out var v) ? v : null;
+        var correlationId = dataMap.GetNonEmptyStringOrDefault("OriginalCorrelationId", Guid.NewGuid().ToString("N"));
+        int retryAttempt = Math.Max(0, dataMap.GetIntOrDefault("RetryAttempt", 0));
+        int retryCount = Math.Max(0, dataMap.GetIntOrDefault("RetryCount", 0));
+        int retryDelaySeconds = Math.Max(1, dataMap.GetIntOrDefault("RetryDelaySeconds", 60));
+        var fileName = dataMap.GetStringOrDefault("FileName");
+        var arguments = dataMap.GetStringOrDefault("Arguments", string.Empty) ?? string.Empty;
+        var workingDirectory = dataMap.GetStringOrDefault("WorkingDirectory", string.Empty) ?? string.Empty;
+
+        int? maxRunTimeSeconds = dataMap.GetNullableInt("MaxRunTimeSeconds");
 
         var jobKey = context.JobDetail.Key;
-        var triggerReason = context.MergedJobDataMap.ContainsKey("TriggerReason")
-            ? context.MergedJobDataMap.GetString("TriggerReason")
-            : null;
+        var triggerReason = dataMap.GetStringOrDefault("TriggerReason");
         bool isManual = triggerReason == "Manual";
         bool isRetry = triggerReason == "Retry";
 
         // 補跑時間窗檢查（最開頭：週規則之前、寫 107 之前；排除手動、重試與重複型 SimpleTrigger）
-        bool misfireFireAndProceed = !dataMap.ContainsKey("MisfireActionFireAndProceed")
-            || !bool.TryParse(dataMap.GetString("MisfireActionFireAndProceed"), out var mfp)
-            || mfp;
-        int graceMinutes = dataMap.ContainsKey("MisfireGraceMinutes")
-            && int.TryParse(dataMap.GetString("MisfireGraceMinutes"), out var gm)
-            ? gm
-            : 10;
+        bool misfireFireAndProceed = dataMap.GetBoolOrDefault("MisfireActionFireAndProceed", true);
+        int graceMinutes = dataMap.GetIntOrDefault("MisfireGraceMinutes", 10);
         bool isRepeatingSimple = context.Trigger is ISimpleTrigger simpleT && simpleT.RepeatCount != 0;
 
         if (!isManual && !isRetry && misfireFireAndProceed && !isRepeatingSimple && graceMinutes > 0)
@@ -110,30 +90,28 @@ public class ProcessRunnerJob : IJob
         }
 
         // WeeklyInterval 跳過機制（必須在寫入 107/110 之前判斷，且使用排定觸發時間）
-        if (context.Trigger.JobDataMap.ContainsKey("WeeklyInterval"))
+        int wInt = context.Trigger.JobDataMap.GetIntOrDefault("WeeklyInterval", 1);
+        if (wInt > 1)
         {
-            if (int.TryParse(context.Trigger.JobDataMap.GetString("WeeklyInterval"), out int wInt) && wInt > 1)
-            {
-                var anchorSunday = WeeklyIntervalHelper.ResolveAnchorSunday(context.Trigger.JobDataMap, context.Trigger.StartTimeUtc);
-                var scheduledFireTime = context.ScheduledFireTimeUtc ?? context.FireTimeUtc;
+            var anchorSunday = WeeklyIntervalHelper.ResolveAnchorSunday(context.Trigger.JobDataMap, context.Trigger.StartTimeUtc);
+            var scheduledFireTime = context.ScheduledFireTimeUtc ?? context.FireTimeUtc;
 
-                if (!WeeklyIntervalHelper.IsActiveWeek(anchorSunday, wInt, scheduledFireTime))
-                {
-                    _logger.LogInformation("Job {JobKey} skipped this execution because it is an 'off' week (WeeklyInterval = {wInt}).", jobKey, wInt);
-                    await SaveLog(
-                        SchedulerEventIds.SkippedByWeeklyInterval,
-                        correlationId,
-                        jobKey.Name,
-                        jobKey.Group,
-                        DateTime.UtcNow,
-                        0,
-                        false,
-                        null,
-                        null,
-                        null,
-                        $"因每隔 {wInt} 週規則略過該次執行：間隔={wInt} 週，基準週={anchorSunday:yyyy-MM-dd}，排定時間={scheduledFireTime.ToLocalTime():yyyy/MM/dd HH:mm:ss}");
-                    return;
-                }
+            if (!WeeklyIntervalHelper.IsActiveWeek(anchorSunday, wInt, scheduledFireTime))
+            {
+                _logger.LogInformation("Job {JobKey} skipped this execution because it is an 'off' week (WeeklyInterval = {wInt}).", jobKey, wInt);
+                await SaveLog(
+                    SchedulerEventIds.SkippedByWeeklyInterval,
+                    correlationId,
+                    jobKey.Name,
+                    jobKey.Group,
+                    DateTime.UtcNow,
+                    0,
+                    false,
+                    null,
+                    null,
+                    null,
+                    $"因每隔 {wInt} 週規則略過該次執行：間隔={wInt} 週，基準週={anchorSunday:yyyy-MM-dd}，排定時間={scheduledFireTime.ToLocalTime():yyyy/MM/dd HH:mm:ss}");
+                return;
             }
         }
 
@@ -145,7 +123,7 @@ public class ProcessRunnerJob : IJob
         await SaveLog(triggerEventId, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, 0, true, null, null, null, triggerNote);
 
         var fireInstanceId = string.IsNullOrEmpty(context.FireInstanceId) ? correlationId : context.FireInstanceId;
-        var concurrencyRule = dataMap.ContainsKey("ConcurrencyRule") ? (dataMap.GetString("ConcurrencyRule") ?? "Parallel") : "Parallel";
+        var concurrencyRule = dataMap.GetNonEmptyStringOrDefault("ConcurrencyRule", "Parallel");
         var enterResult = await _concurrencyGate.EnterAsync(
             jobKey,
             fireInstanceId,
@@ -183,10 +161,7 @@ public class ProcessRunnerJob : IJob
             int? exitCode = null;
             int? finalEventIdOverride = null;
             int defaultMaxKb = int.TryParse(_configuration?["ProcessOutput:DefaultMaxCapturedKB"], out var parsedKb) ? parsedKb : 16;
-            int maxOutputKb = dataMap.ContainsKey("MaxOutputKB")
-                && int.TryParse(dataMap.GetString("MaxOutputKB"), out var configuredKb)
-                ? configuredKb
-                : defaultMaxKb;
+            int maxOutputKb = dataMap.GetIntOrDefault("MaxOutputKB", defaultMaxKb);
             maxOutputKb = Math.Clamp(maxOutputKb, 1, 1024);
             var stdOutBuffer = new TailOutputBuffer(maxOutputKb);
             var stdErrBuffer = new TailOutputBuffer(maxOutputKb);
@@ -207,7 +182,7 @@ public class ProcessRunnerJob : IJob
 
             try
             {
-                bool isHidden = dataMap.ContainsKey("IsHidden") ? dataMap.GetBooleanValueFromString("IsHidden") : false;
+                bool isHidden = dataMap.GetBoolOrDefault("IsHidden", false);
 
                 if (!string.IsNullOrWhiteSpace(workingDirectory) && !fileName.Contains('\\') && !fileName.Contains('/'))
                 {
@@ -232,7 +207,7 @@ public class ProcessRunnerJob : IJob
                     processStartInfo.RedirectStandardOutput = true;
                     processStartInfo.RedirectStandardError = true;
 
-                    var outputEncoding = ResolveOutputEncoding(dataMap.GetString("OutputEncoding"));
+                    var outputEncoding = ResolveOutputEncoding(dataMap.GetStringOrDefault("OutputEncoding"));
                     processStartInfo.StandardOutputEncoding = outputEncoding;
                     processStartInfo.StandardErrorEncoding = outputEncoding;
                 }
@@ -293,8 +268,7 @@ public class ProcessRunnerJob : IJob
                 {
                     await process.WaitForExitAsync(linkedCts.Token);
                     exitCode = process.ExitCode;
-                    var rawRule = dataMap.ContainsKey("SuccessExitCodes") ? dataMap.GetString("SuccessExitCodes") : null;
-                    var effectiveRule = string.IsNullOrWhiteSpace(rawRule) ? "0" : rawRule.Trim();
+                    var effectiveRule = dataMap.GetNonEmptyStringOrDefault("SuccessExitCodes", "0").Trim();
                     isSuccess = ExitCodeMatcher.IsSuccess(exitCode.Value, effectiveRule);
                     if (!isSuccess)
                     {
