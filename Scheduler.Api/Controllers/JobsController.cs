@@ -236,6 +236,63 @@ public class JobsController : ControllerBase
                 throw new ArgumentException("觸發器群組不可空白。");
             }
 
+            if (trigger.RepeatInterval.HasValue && trigger.RepeatInterval.Value <= 0)
+            {
+                throw new ArgumentException("重複間隔必須大於 0。");
+            }
+
+            if (trigger.RepeatIntervalMinutes.HasValue && trigger.RepeatIntervalMinutes.Value <= 0)
+            {
+                throw new ArgumentException("重複間隔（分鐘）必須大於 0。");
+            }
+
+            if (trigger.WeeklyInterval.HasValue && trigger.WeeklyInterval.Value <= 0)
+            {
+                throw new ArgumentException("每週間隔必須大於 0。");
+            }
+
+            if (trigger.RepeatDuration.HasValue && trigger.RepeatDuration.Value <= 0)
+            {
+                throw new ArgumentException("重複持續時間必須大於 0。");
+            }
+
+            if (trigger.StartAt.HasValue && trigger.EndAt.HasValue && trigger.EndAt.Value <= trigger.StartAt.Value)
+            {
+                throw new ArgumentException("結束時間必須晚於開始時間。");
+            }
+
+            if (!string.IsNullOrWhiteSpace(trigger.RepeatIntervalUnit)
+                && trigger.RepeatIntervalUnit is not ("Second" or "Minute" or "Hour" or "Day"))
+            {
+                throw new ArgumentException($"不支援的重複間隔單位：{trigger.RepeatIntervalUnit}。");
+            }
+
+            if (!string.IsNullOrWhiteSpace(trigger.RepeatDurationUnit)
+                && trigger.RepeatDurationUnit is not ("Minute" or "Hour" or "Day"))
+            {
+                throw new ArgumentException($"不支援的持續時間單位：{trigger.RepeatDurationUnit}。");
+            }
+
+            if (string.Equals(trigger.UiTabType, "Weekly", StringComparison.OrdinalIgnoreCase)
+                && string.IsNullOrWhiteSpace(trigger.CronExpression))
+            {
+                throw new ArgumentException("每週排程至少須選取一天。");
+            }
+
+            if (!string.IsNullOrWhiteSpace(trigger.CronExpression))
+            {
+                if (!global::Quartz.CronExpression.IsValidExpression(trigger.CronExpression))
+                {
+                    throw new ArgumentException($"無效的 Cron 表達式：{trigger.CronExpression}。");
+                }
+
+                var cronParts = trigger.CronExpression.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (cronParts.Length >= 4 && cronParts[3].Contains('L', StringComparison.OrdinalIgnoreCase) && cronParts[3].Contains(','))
+                {
+                    throw new ArgumentException("每月日期不可同時選取「最後一天」與其他日期。");
+                }
+            }
+
             int repVal = trigger.RepeatInterval ?? trigger.RepeatIntervalMinutes ?? 0;
             if (repVal > 0 && !string.IsNullOrWhiteSpace(trigger.CronExpression))
             {

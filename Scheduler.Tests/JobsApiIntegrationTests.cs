@@ -330,6 +330,31 @@ public class JobsApiIntegrationTests : IClassFixture<JobsApiIntegrationFixture>
         Assert.Contains("跨越午夜", message);
     }
 
+    [Fact]
+    public async Task N04_InvalidTriggerValues_Return400()
+    {
+        var cases = new Action<TriggerDto>[]
+        {
+            t => t.RepeatInterval = 0,
+            t => t.RepeatInterval = -5,
+            t => t.WeeklyInterval = 0,
+            t => t.RepeatDuration = 0,
+            t => { t.StartAt = DateTimeOffset.UtcNow.AddHours(2); t.EndAt = DateTimeOffset.UtcNow.AddHours(1); },
+            t => { t.RepeatInterval = null; t.CronExpression = "invalid cron"; },
+            t => t.RepeatIntervalUnit = "Week",
+            t => t.RepeatDurationUnit = "Second",
+            t => { t.RepeatInterval = null; t.CronExpression = "0 0 9 1,L * ?"; }
+        };
+
+        foreach (var mutate in cases)
+        {
+            var request = CreateIntervalRequest("N04Invalid");
+            mutate(request.Triggers[0]);
+            var response = await _client.PostAsJsonAsync("/api/jobs", request);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+    }
+
     private static ScheduleRequest CreateIntervalRequest(string jobName)
     {
         return new ScheduleRequest
