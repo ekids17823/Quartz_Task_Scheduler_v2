@@ -58,6 +58,8 @@ builder.Services.AddSingleton<JobConcurrencyGate>();
 builder.Services.AddSingleton<ITriggerFactory, TriggerFactory>();
 var schedulerDatabase = earlyDb;
 builder.Services.AddSingleton<ISchedulerDatabase>(schedulerDatabase);
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<IAuditContextAccessor, HttpContextAuditContextAccessor>();
 builder.Services.AddSingleton<IJobExecutionLogService, JobExecutionLogService>();
 builder.Services.AddSingleton<IAuditLogService, AuditLogService>();
 builder.Services.AddScoped<IJobQueryService, JobQueryService>();

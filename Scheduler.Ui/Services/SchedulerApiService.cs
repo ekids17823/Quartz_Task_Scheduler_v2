@@ -42,6 +42,13 @@ public class SchedulerApiService : IDisposable
             BaseAddress = new System.Uri(url),
             Timeout = TimeSpan.FromSeconds(15)
         };
+        // 附上客戶端使用者與機器資訊標頭（僅供稽核紀錄追查參考，非安全驗證機制）
+        _httpClient.DefaultRequestHeaders.TryAddWithoutValidation(
+            "X-Client-User",
+            $"{Environment.UserDomainName}\\{Environment.UserName}");
+        _httpClient.DefaultRequestHeaders.TryAddWithoutValidation(
+            "X-Client-Machine",
+            Environment.MachineName);
     }
 
     public async Task<List<JobInfo>> GetAllJobsAsync()

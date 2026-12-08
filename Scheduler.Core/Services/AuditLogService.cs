@@ -1,5 +1,11 @@
 namespace Scheduler.Core.Services;
 
+public interface IAuditContextAccessor
+{
+    string? GetClientUser();
+    string? GetClientMachine();
+}
+
 public interface IAuditLogService
 {
     Task SaveAsync(int eventId, string jobName, string jobGroup, string description);
@@ -8,10 +14,12 @@ public interface IAuditLogService
 public class AuditLogService : IAuditLogService
 {
     private readonly ISchedulerDatabase _database;
+    private readonly IAuditContextAccessor? _auditContextAccessor;
 
-    public AuditLogService(ISchedulerDatabase database)
+    public AuditLogService(ISchedulerDatabase database, IAuditContextAccessor? auditContextAccessor = null)
     {
         _database = database;
+        _auditContextAccessor = auditContextAccessor;
     }
 
     public async Task SaveAsync(int eventId, string jobName, string jobGroup, string description)
@@ -29,12 +37,38 @@ public class AuditLogService : IAuditLogService
             cmd.Parameters.AddWithValue("@JobName", jobName);
             cmd.Parameters.AddWithValue("@JobGroup", jobGroup);
             cmd.Parameters.AddWithValue("@Description", description);
-            cmd.Parameters.AddWithValue("@AccountName", Environment.UserDomainName + "\\" + Environment.UserName);
+            cmd.Parameters.AddWithValue("@AccountName", BuildAccountName());
             await cmd.ExecuteNonQueryAsync();
         }
         catch
         {
             // Audit logging must not block scheduler operations.
         }
+    }
+
+    private string BuildAccountName()
+    {
+        string apiAccount = $"{Environment.UserDomainName}\\{Environment.UserName}";
+        string? clientUser = _auditContextAccessor?.GetClientUser()?.Trim();
+        string? clientMachine = _auditContextAccessor?.GetClientMachine()?.Trim();
+
+        bool hasUser = !string.IsNullOrWhiteSpace(clientUser);
+        bool hasMachine = !string.IsNullOrWhiteSpace(clientMachine);
+        if (hasUser && hasMachine)
+        {
+            return $"{clientUser}@{clientMachine}（經由 {apiAccount}）";
+        }
+
+        if (hasUser)
+        {
+            return $"{clientUser}（經由 {apiAccount}）";
+        }
+
+        if (hasMachine)
+        {
+            return $"@{clientMachine}（經由 {apiAccount}）";
+        }
+
+        return apiAccount;
     }
 }

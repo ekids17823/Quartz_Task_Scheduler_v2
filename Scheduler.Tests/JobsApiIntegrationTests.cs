@@ -1072,6 +1072,26 @@ public class JobsApiIntegrationTests
         Assert.Equal("modified", jobsAfterOverwrite!.Single(j => j.JobName == "N11Existing").Description);
     }
 
+    [Fact]
+    public async Task N12_AuditLog_IncludesClientUserAndMachineHeaders()
+    {
+        var req = CreateIntervalRequest("N12AuditHeaders");
+        using var message = new HttpRequestMessage(HttpMethod.Post, "/api/jobs")
+        {
+            Content = JsonContent.Create(req)
+        };
+        message.Headers.TryAddWithoutValidation("X-Client-User", @"CORP\alice");
+        message.Headers.TryAddWithoutValidation("X-Client-Machine", "WORKSTATION01");
+
+        var res = await _client.SendAsync(message);
+        res.EnsureSuccessStatusCode();
+
+        var audits = await _client.GetFromJsonAsync<List<AuditLogEntry>>("/api/jobs/auditlogs");
+        var entry = audits!.FirstOrDefault(a => a.JobName == req.JobName);
+        Assert.NotNull(entry);
+        Assert.Contains(@"CORP\alice@WORKSTATION01（經由 ", entry!.AccountName);
+    }
+
     private async Task<JobLogEntry?> WaitForFinalEventAsync(string group, string name, int timeoutSeconds = 8)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
