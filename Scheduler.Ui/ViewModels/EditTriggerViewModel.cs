@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Scheduler.Core.Models;
 using System;
+using System.Linq;
 using System.Windows;
 
 namespace Scheduler.Ui.ViewModels;
@@ -487,13 +488,106 @@ public partial class EditTriggerViewModel : ObservableObject
             WeeklyInterval = IsWeekly && WeeklyInterval > 1 ? WeeklyInterval : null,
             CronExpression = string.IsNullOrWhiteSpace(finalCron) ? null : finalCron.Trim(),
             State = _original.State,
-            UiTabType = "OneTime"
+            UiTabType = IsDaily ? "Daily"
+                : IsWeekly ? "Weekly"
+                : IsMonthly ? "Monthly"
+                : "OneTime"
         };
+    }
+
+    public string? ValidateInput()
+    {
+        if (IsInterval && IntervalValue < 1)
+        {
+            return "定期循環的間隔數值必須大於或等於 1。";
+        }
+
+        if (IsDaily && DailyInterval < 1)
+        {
+            return "每天的間隔天數必須大於或等於 1。";
+        }
+
+        if (IsWeekly)
+        {
+            if (WeeklyInterval < 1)
+            {
+                return "每週的間隔週數必須大於或等於 1。";
+            }
+
+            if (!(WeekSun || WeekMon || WeekTue || WeekWed || WeekThu || WeekFri || WeekSat))
+            {
+                return "每週排程至少須選取一個星期。";
+            }
+        }
+
+        if (IsMonthly)
+        {
+            if (!MonthsList.Any(m => m.IsSelected))
+            {
+                return "每月排程至少須選取一個月份。";
+            }
+
+            if (IsMonthlyModeDays)
+            {
+                var selectedDays = MonthDaysList.Where(d => d.IsSelected).ToList();
+                if (selectedDays.Count == 0)
+                {
+                    return "每月「天」模式至少須選取一個日期。";
+                }
+
+                if (selectedDays.Any(d => d.Value == "L") && selectedDays.Count > 1)
+                {
+                    return "每月日期選取「最後」時，不可同時選取其他日期。";
+                }
+            }
+        }
+
+        if (CanUseAdvancedRepeat && IsRepeating)
+        {
+            if (RepeatInterval < 1)
+            {
+                return "重複工作間隔必須大於或等於 1。";
+            }
+
+            if (HasRepeatDuration && RepeatDuration < 1)
+            {
+                return "持續時間必須大於或等於 1。";
+            }
+        }
+
+        if (HasEndDate)
+        {
+            if (!StartAtDate.HasValue || !TimeSpan.TryParse(StartAtTimeString, out var startTime))
+            {
+                return "請設定有效的開始日期與時間。";
+            }
+
+            if (!EndAtDate.HasValue || !TimeSpan.TryParse(EndAtTimeString, out var endTime))
+            {
+                return "請設定有效的到期日期與時間。";
+            }
+
+            var start = new DateTimeOffset(StartAtDate.Value.Date.Add(startTime));
+            var end = new DateTimeOffset(EndAtDate.Value.Date.Add(endTime));
+            if (end <= start)
+            {
+                return "到期時間必須晚於開始時間。";
+            }
+        }
+
+        return null;
     }
 
     [RelayCommand]
     private void Save(Window window)
     {
+        var error = ValidateInput();
+        if (error != null)
+        {
+            MessageBox.Show(error, "設定無效", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         window.DialogResult = true;
         window.Close();
     }

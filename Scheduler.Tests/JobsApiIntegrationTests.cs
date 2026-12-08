@@ -355,6 +355,20 @@ public class JobsApiIntegrationTests : IClassFixture<JobsApiIntegrationFixture>
         }
     }
 
+    [Fact]
+    public async Task R18_WeeklyWithoutDays_Returns400()
+    {
+        var request = CreateIntervalRequest("R18WeeklyEmpty");
+        request.Triggers[0].RepeatInterval = null;
+        request.Triggers[0].RepeatIntervalUnit = null;
+        request.Triggers[0].CronExpression = null;
+        request.Triggers[0].UiTabType = "Weekly";
+
+        var response = await _client.PostAsJsonAsync("/api/jobs", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
     private static ScheduleRequest CreateIntervalRequest(string jobName)
     {
         return new ScheduleRequest
