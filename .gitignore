@@ -35,3 +35,7 @@ quartz.db
 quartz.db-wal
 quartz.db-shm
 Scheduler.Api/quartz.db
+
+# 本機建置記錄檔
+build.log
+build_errors.txt
