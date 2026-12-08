@@ -6,17 +6,20 @@ public sealed record ConnectionStateUpdate(
     string VisualState,
     string StatusText,
     int ConsecutiveFailures,
-    long LastAppliedProbeId);
+    long LastAppliedProbeId,
+    string LastUpdatedText = "");
 
 public sealed class ConnectionStateTracker
 {
     private readonly int _offlineFailureThreshold;
     private long _lastAppliedProbeId;
     private int _consecutiveFailures;
+    private int _jobsRefreshConsecutiveFailures;
     private bool _hasConnectedSuccessfully;
     private bool _isConnected;
     private string _visualState = "Checking";
     private string _statusText = "連線中...";
+    private string _lastUpdatedText = string.Empty;
 
     public ConnectionStateTracker(int offlineFailureThreshold = 3)
     {
@@ -39,8 +42,41 @@ public sealed class ConnectionStateTracker
         _consecutiveFailures = 0;
         _hasConnectedSuccessfully = true;
         _isConnected = true;
-        _visualState = "Connected";
-        _statusText = "已連線";
+        if (_jobsRefreshConsecutiveFailures >= 3)
+        {
+            _visualState = "Degraded";
+            _statusText = "已連線（資料更新失敗）";
+        }
+        else
+        {
+            _visualState = "Connected";
+            _statusText = "已連線";
+        }
+        return Snapshot(applied: true);
+    }
+
+    public ConnectionStateUpdate ApplyJobsRefreshSuccess(DateTimeOffset updatedAtLocal)
+    {
+        _jobsRefreshConsecutiveFailures = 0;
+        _lastUpdatedText = $"最後更新 {updatedAtLocal:HH:mm:ss}";
+        if (_isConnected && _consecutiveFailures == 0)
+        {
+            _visualState = "Connected";
+            _statusText = "已連線";
+        }
+
+        return Snapshot(applied: true);
+    }
+
+    public ConnectionStateUpdate ApplyJobsRefreshFailure()
+    {
+        _jobsRefreshConsecutiveFailures++;
+        if (_isConnected && _consecutiveFailures == 0 && _jobsRefreshConsecutiveFailures >= 3)
+        {
+            _visualState = "Degraded";
+            _statusText = "已連線（資料更新失敗）";
+        }
+
         return Snapshot(applied: true);
     }
 
@@ -84,6 +120,7 @@ public sealed class ConnectionStateTracker
             _visualState,
             _statusText,
             _consecutiveFailures,
-            _lastAppliedProbeId);
+            _lastAppliedProbeId,
+            _lastUpdatedText);
     }
 }

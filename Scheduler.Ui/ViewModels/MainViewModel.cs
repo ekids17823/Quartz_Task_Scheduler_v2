@@ -42,6 +42,9 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty]
     private string _connectionVisualState = "Checking";
 
+    [ObservableProperty]
+    private string _lastUpdatedText = string.Empty;
+
     private readonly DispatcherTimer _refreshTimer;
     private int _healthProbeInProgress;
     private int _jobsRefreshInProgress;
@@ -179,6 +182,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         IsConnected = update.IsConnected;
         ConnectionVisualState = update.VisualState;
         ApiStatusText = update.StatusText;
+        LastUpdatedText = update.LastUpdatedText;
     }
 
     private async Task RefreshJobsAsync(long probeId, string source)
@@ -222,10 +226,12 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
             NotifySelectionCommands();
             _connectionLog.RecordJobsRefresh(true);
+            ApplyConnectionState(_connectionState.ApplyJobsRefreshSuccess(DateTimeOffset.Now));
         }
         catch (Exception ex)
         {
             _connectionLog.RecordJobsRefresh(false);
+            ApplyConnectionState(_connectionState.ApplyJobsRefreshFailure());
             _connectionLog.Write(new
             {
                 Event = "JobsRefreshFailed",
