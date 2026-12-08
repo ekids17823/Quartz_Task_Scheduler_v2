@@ -134,7 +134,9 @@ public partial class JobItemViewModel : ObservableObject
         }
 
         var firstTrigger = System.Linq.Enumerable.FirstOrDefault(Triggers);
-        NextFireTime = firstTrigger?.NextFireTime;
+        NextFireTime = System.Linq.Enumerable.Min(System.Linq.Enumerable.Select(
+            System.Linq.Enumerable.Where(Triggers, t => t.NextFireTime.HasValue),
+            t => t.NextFireTime));
         PreviousFireTime = firstTrigger?.PreviousFireTime;
         CronExpression = firstTrigger?.CronExpression;
 

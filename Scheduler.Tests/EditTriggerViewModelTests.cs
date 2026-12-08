@@ -45,4 +45,26 @@ public class EditTriggerViewModelTests
         };
         Assert.NotNull(invalidNumbersVm.ValidateInput());
     }
+
+    [Fact]
+    public void R13_JobItemViewModel_NextFireTimePicksEarliestAcrossMultipleTriggers()
+    {
+        var t1 = new DateTime(2026, 12, 10, 12, 0, 0);
+        var t2 = new DateTime(2026, 12, 9, 8, 0, 0);
+        var vm = new JobItemViewModel();
+        vm.UpdateFromInfo(new JobInfo
+        {
+            JobName = "MultiTriggerJob",
+            JobGroup = "G1",
+            State = "就緒",
+            Triggers = new List<TriggerDto>
+            {
+                new() { TriggerName = "T1", TriggerGroup = "G1", NextFireTime = null },
+                new() { TriggerName = "T2", TriggerGroup = "G1", NextFireTime = t1 },
+                new() { TriggerName = "T3", TriggerGroup = "G1", NextFireTime = t2 }
+            }
+        });
+
+        Assert.Equal(t2, vm.NextFireTime);
+    }
 }
