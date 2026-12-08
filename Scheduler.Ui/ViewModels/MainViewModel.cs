@@ -313,25 +313,46 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (SelectedJob == null) return;
         var r = System.Windows.MessageBox.Show($"您確定要強制結束正在執行的排程「{SelectedJob.JobName}」嗎？這會傳送中斷訊號給程序。", "確認結束", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning);
         if (r != System.Windows.MessageBoxResult.Yes) return;
-        
-        await _apiService.InterruptJobAsync(SelectedJob.JobGroup, SelectedJob.JobName);
-        await LoadJobsAsync();
+
+        try
+        {
+            await _apiService.InterruptJobAsync(SelectedJob.JobGroup, SelectedJob.JobName);
+            await LoadJobsAsync();
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show($"結束失敗: {ex.Message}");
+        }
     }
 
     [RelayCommand(CanExecute = nameof(CanUseActiveJob))]
     private async Task DisableJobAsync()
     {
         if (SelectedJob == null) return;
-        await _apiService.PauseJobAsync(SelectedJob.JobGroup, SelectedJob.JobName);
-        await LoadJobsAsync();
+        try
+        {
+            await _apiService.PauseJobAsync(SelectedJob.JobGroup, SelectedJob.JobName);
+            await LoadJobsAsync();
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show($"停用失敗: {ex.Message}");
+        }
     }
 
     [RelayCommand(CanExecute = nameof(CanEnableSelectedJob))]
     private async Task EnableJobAsync()
     {
         if (SelectedJob == null) return;
-        await _apiService.ResumeJobAsync(SelectedJob.JobGroup, SelectedJob.JobName);
-        await LoadJobsAsync();
+        try
+        {
+            await _apiService.ResumeJobAsync(SelectedJob.JobGroup, SelectedJob.JobName);
+            await LoadJobsAsync();
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show($"啟用失敗: {ex.Message}");
+        }
     }
 
     [RelayCommand(CanExecute = nameof(HasSelectedJob))]
@@ -340,9 +361,16 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (SelectedJob == null) return;
         var r = System.Windows.MessageBox.Show($"您確定要徹底刪除排程「{SelectedJob.JobName}」嗎？這個動作無法復原。", "確認刪除", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning);
         if (r != System.Windows.MessageBoxResult.Yes) return;
-        
-        await _apiService.DeleteJobAsync(SelectedJob.JobGroup, SelectedJob.JobName);
-        await LoadJobsAsync();
+
+        try
+        {
+            await _apiService.DeleteJobAsync(SelectedJob.JobGroup, SelectedJob.JobName);
+            await LoadJobsAsync();
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show($"刪除失敗: {ex.Message}");
+        }
     }
 
     [RelayCommand]

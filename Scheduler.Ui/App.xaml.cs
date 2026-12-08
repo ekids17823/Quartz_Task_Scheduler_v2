@@ -1,13 +1,56 @@
-﻿using System.Configuration;
-using System.Data;
+﻿using System.IO;
+using System.Text.Json;
 using System.Windows;
+using System.Windows.Threading;
 
 namespace Scheduler.Ui;
 
-/// <summary>
-/// Interaction logic for App.xaml
-/// </summary>
 public partial class App : Application
 {
-}
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+    }
 
+    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        RecordUnhandledException("DispatcherUnhandledException", e.Exception);
+        MessageBox.Show($"操作失敗: {e.Exception.Message}", "錯誤", MessageBoxButton.OK, MessageBoxImage.Error);
+        e.Handled = true;
+    }
+
+    private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
+    {
+        RecordUnhandledException("UnobservedTaskException", e.Exception);
+        e.SetObserved();
+    }
+
+    public static void RecordUnhandledException(string source, Exception exception, string? directoryOverride = null)
+    {
+        try
+        {
+            var dir = string.IsNullOrWhiteSpace(directoryOverride)
+                ? Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "QuartzTaskScheduler",
+                    "logs",
+                    "connections")
+                : directoryOverride;
+            Directory.CreateDirectory(dir);
+            var path = Path.Combine(dir, $"ui-unhandled-{DateTime.Now:yyyyMMdd}.jsonl");
+            var payload = JsonSerializer.Serialize(new
+            {
+                Event = source,
+                LoggedAtUtc = DateTime.UtcNow,
+                Message = exception.Message,
+                Detail = exception.ToString()
+            });
+            File.AppendAllText(path, payload + Environment.NewLine);
+        }
+        catch
+        {
+        }
+    }
+}

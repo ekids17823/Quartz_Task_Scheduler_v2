@@ -63,4 +63,22 @@ public sealed class ConnectionDiagnosticsLogTests
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    [Fact]
+    public void R15_RecordUnhandledException_WritesDiagnosticsWithoutThrowing()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
+        try
+        {
+            Scheduler.Ui.App.RecordUnhandledException("DispatcherUnhandledException", new InvalidOperationException("UI Test Error"), dir);
+            var file = Assert.Single(Directory.GetFiles(dir, "ui-unhandled-*.jsonl"));
+            var content = File.ReadAllText(file);
+            Assert.Contains("DispatcherUnhandledException", content);
+            Assert.Contains("UI Test Error", content);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
 }
