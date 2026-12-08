@@ -112,9 +112,17 @@
                         <TextBlock Text="KB" VerticalAlignment="Center" FontSize="14"/>
                     </StackPanel>
 
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,0">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                         <TextBlock Text="視為成功的結束代碼：" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="14"/>
                         <TextBox Text="{Binding SuccessExitCodes, UpdateSourceTrigger=PropertyChanged}" Width="140"/>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,0">
+                        <TextBlock Text="失敗重試次數：" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="14"/>
+                        <TextBox Text="{Binding RetryCount, UpdateSourceTrigger=PropertyChanged}" Width="55" Margin="0,0,15,0"/>
+                        <TextBlock Text="重試間隔：" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="14"/>
+                        <TextBox Text="{Binding RetryDelaySeconds, UpdateSourceTrigger=PropertyChanged}" Width="65" Margin="0,0,6,0"/>
+                        <TextBlock Text="秒" VerticalAlignment="Center" FontSize="14"/>
                     </StackPanel>
                     </StackPanel>
                 </Border>

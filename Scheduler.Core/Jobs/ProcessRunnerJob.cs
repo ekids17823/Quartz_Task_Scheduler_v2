@@ -36,8 +36,23 @@ public class ProcessRunnerJob : IJob
 
     public async Task Execute(IJobExecutionContext context)
     {
-        var correlationId = Guid.NewGuid().ToString("N");
         var dataMap = context.MergedJobDataMap;
+        var correlationId = dataMap.ContainsKey("OriginalCorrelationId")
+            && !string.IsNullOrWhiteSpace(dataMap.GetString("OriginalCorrelationId"))
+            ? dataMap.GetString("OriginalCorrelationId")!
+            : Guid.NewGuid().ToString("N");
+        int retryAttempt = dataMap.ContainsKey("RetryAttempt")
+            && int.TryParse(dataMap.GetString("RetryAttempt"), out var parsedAttempt)
+            ? parsedAttempt
+            : 0;
+        int retryCount = dataMap.ContainsKey("RetryCount")
+            && int.TryParse(dataMap.GetString("RetryCount"), out var parsedRetryCount)
+            ? Math.Max(0, parsedRetryCount)
+            : 0;
+        int retryDelaySeconds = dataMap.ContainsKey("RetryDelaySeconds")
+            && int.TryParse(dataMap.GetString("RetryDelaySeconds"), out var parsedRetryDelay)
+            ? Math.Max(1, parsedRetryDelay)
+            : 60;
         var fileName = dataMap.ContainsKey("FileName") ? dataMap.GetString("FileName") : null;
         var arguments = dataMap.ContainsKey("Arguments") ? dataMap.GetString("Arguments") : string.Empty;
         var workingDirectory = dataMap.ContainsKey("WorkingDirectory") ? dataMap.GetString("WorkingDirectory") : string.Empty;
@@ -118,8 +133,11 @@ public class ProcessRunnerJob : IJob
         }
 
         int triggerEventId = isManual ? SchedulerEventIds.UserTriggered : SchedulerEventIds.SchedulerTriggered;
-        
-        await SaveLog(triggerEventId, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, 0, true, null, null, null, null);
+        string? triggerNote = isRetry
+            ? $"第 {retryAttempt}/{retryCount} 次重試，原 CorrelationId={correlationId}"
+            : null;
+
+        await SaveLog(triggerEventId, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, 0, true, null, null, null, triggerNote);
 
         var fireInstanceId = string.IsNullOrEmpty(context.FireInstanceId) ? correlationId : context.FireInstanceId;
         var concurrencyRule = dataMap.ContainsKey("ConcurrencyRule") ? (dataMap.GetString("ConcurrencyRule") ?? "Parallel") : "Parallel";
@@ -349,12 +367,62 @@ public class ProcessRunnerJob : IJob
                 }
 
                 int finalEventId = finalEventIdOverride ?? (isSuccess ? SchedulerEventIds.ActionCompleted : (errorMessage != null && errorMessage.Contains("強制中斷") ? SchedulerEventIds.ActionStopped : SchedulerEventIds.ActionFailed));
+                if (isRetry && string.IsNullOrWhiteSpace(errorMessage) && isSuccess)
+                {
+                    errorMessage = $"第 {retryAttempt}/{retryCount} 次重試完成，原 CorrelationId={correlationId}";
+                }
+                else if (finalEventId == SchedulerEventIds.ActionFailed && retryCount > 0)
+                {
+                    if (retryAttempt < retryCount)
+                    {
+                        int nextAttempt = retryAttempt + 1;
+                        errorMessage = string.IsNullOrWhiteSpace(errorMessage)
+                            ? $"第 {nextAttempt}/{retryCount} 次重試排程中（{retryDelaySeconds} 秒後），原 CorrelationId={correlationId}"
+                            : $"{errorMessage}；將於 {retryDelaySeconds} 秒後進行第 {nextAttempt}/{retryCount} 次重試（原 CorrelationId={correlationId}）";
+                        await ScheduleRetryTriggerAsync(context, jobKey, nextAttempt, correlationId, retryDelaySeconds);
+                    }
+                    else if (retryAttempt >= retryCount)
+                    {
+                        var exhaustedNote = $"已重試 {retryCount} 次仍失敗（原 CorrelationId={correlationId}）";
+                        errorMessage = string.IsNullOrWhiteSpace(errorMessage)
+                            ? exhaustedNote
+                            : $"{errorMessage}；{exhaustedNote}";
+                    }
+                }
+
                 await SaveLog(finalEventId, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, stopwatch.ElapsedMilliseconds, isSuccess, exitCode, stdOutBuffer.BuildString(), stdErrBuffer.BuildString(), errorMessage);
             }
         }
         finally
         {
             _concurrencyGate.Exit(jobKey, fireInstanceId);
+        }
+    }
+
+    private async Task ScheduleRetryTriggerAsync(
+        IJobExecutionContext context,
+        JobKey jobKey,
+        int nextAttempt,
+        string correlationId,
+        int retryDelaySeconds)
+    {
+        try
+        {
+            var retryTrigger = TriggerBuilder.Create()
+                .WithIdentity($"Retry_{jobKey.Group}_{jobKey.Name}_{Guid.NewGuid():N}", "SystemRetry")
+                .ForJob(jobKey)
+                .StartAt(_timeProvider.GetUtcNow().AddSeconds(retryDelaySeconds))
+                .UsingJobData("TriggerReason", "Retry")
+                .UsingJobData("RetryAttempt", nextAttempt.ToString())
+                .UsingJobData("OriginalCorrelationId", correlationId)
+                .WithSimpleSchedule(x => x.WithRepeatCount(0).WithMisfireHandlingInstructionFireNow())
+                .Build();
+
+            await context.Scheduler.ScheduleJob(retryTrigger);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "排程失敗重試觸發器時發生錯誤：{JobKey}, Attempt={Attempt}", jobKey, nextAttempt);
         }
     }
 

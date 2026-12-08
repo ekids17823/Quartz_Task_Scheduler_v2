@@ -161,6 +161,8 @@ public class JobsController : ControllerBase
             .UsingJobData("WorkingDirectory", request.WorkingDirectory)
             .UsingJobData("MisfireActionFireAndProceed", request.MisfireActionFireAndProceed.ToString())
             .UsingJobData("MisfireGraceMinutes", (request.MisfireGraceMinutes ?? 10).ToString())
+            .UsingJobData("RetryCount", (request.RetryCount ?? 0).ToString())
+            .UsingJobData("RetryDelaySeconds", (request.RetryDelaySeconds ?? 60).ToString())
             .UsingJobData("ConcurrencyRule", request.ConcurrencyRule)
             .UsingJobData("IsDisabled", disabled.ToString())
             .UsingJobData("IsHidden", request.IsHidden.ToString())
@@ -258,6 +260,16 @@ public class JobsController : ControllerBase
         if (request.MisfireGraceMinutes.HasValue && (request.MisfireGraceMinutes.Value < 0 || request.MisfireGraceMinutes.Value > 1440))
         {
             throw new ArgumentException("補跑時間窗必須介於 0 至 1440 分鐘之間。");
+        }
+
+        if (request.RetryCount.HasValue && (request.RetryCount.Value < 0 || request.RetryCount.Value > 100))
+        {
+            throw new ArgumentException("失敗重試次數必須介於 0 至 100 次之間。");
+        }
+
+        if (request.RetryDelaySeconds.HasValue && (request.RetryDelaySeconds.Value < 1 || request.RetryDelaySeconds.Value > 86400))
+        {
+            throw new ArgumentException("重試間隔秒數必須介於 1 至 86400 秒之間。");
         }
 
         if (!ExitCodeMatcher.TryParse(request.SuccessExitCodes, out _, out var exitCodeError))
@@ -581,6 +593,8 @@ public class JobsController : ControllerBase
             MaxRunTimeSeconds = job.MaxRunTimeSeconds,
             MisfireActionFireAndProceed = job.MisfireActionFireAndProceed,
             MisfireGraceMinutes = job.MisfireGraceMinutes ?? 10,
+            RetryCount = job.RetryCount ?? 0,
+            RetryDelaySeconds = job.RetryDelaySeconds ?? 60,
             ConcurrencyRule = job.ConcurrencyRule,
             IsHidden = job.IsHidden,
             MaxOutputKB = job.MaxOutputKB,

@@ -94,6 +94,16 @@ public class JobQueryService : IJobQueryService
             ? graceMinutes
             : 10;
 
+        jobInfo.RetryCount = detail.JobDataMap.ContainsKey("RetryCount")
+            && int.TryParse(detail.JobDataMap.GetString("RetryCount"), out var retryCount)
+            ? retryCount
+            : 0;
+
+        jobInfo.RetryDelaySeconds = detail.JobDataMap.ContainsKey("RetryDelaySeconds")
+            && int.TryParse(detail.JobDataMap.GetString("RetryDelaySeconds"), out var retryDelaySeconds)
+            ? retryDelaySeconds
+            : 60;
+
         if (detail.JobDataMap.ContainsKey("ConcurrencyRule"))
         {
             jobInfo.ConcurrencyRule = detail.JobDataMap.GetString("ConcurrencyRule") ?? "Parallel";

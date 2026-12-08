@@ -98,6 +98,12 @@ public partial class AddJobViewModel : ObservableObject
     [ObservableProperty]
     private int _misfireGraceMinutes = 10;
 
+    [ObservableProperty]
+    private int _retryCount = 0;
+
+    [ObservableProperty]
+    private int _retryDelaySeconds = 60;
+
     public ObservableCollection<string> ConcurrencyOptions { get; } = new()
     {
         "不要啟動新執行個體",
@@ -149,6 +155,8 @@ public partial class AddJobViewModel : ObservableObject
             }
             MisfireActionFireAndProceed = existingJob.MisfireActionFireAndProceed;
             MisfireGraceMinutes = existingJob.MisfireGraceMinutes;
+            RetryCount = existingJob.RetryCount;
+            RetryDelaySeconds = existingJob.RetryDelaySeconds;
             IsHidden = existingJob.IsHidden;
             MaxOutputKB = existingJob.MaxOutputKB ?? 16;
             SuccessExitCodes = string.IsNullOrWhiteSpace(existingJob.SuccessExitCodes) ? "0" : existingJob.SuccessExitCodes;
@@ -261,6 +269,8 @@ public partial class AddJobViewModel : ObservableObject
             MaxRunTimeSeconds = HasMaxRunTime ? System.Math.Max(1, MaxRunTimeValue) * (MaxRunTimeUnitIndex == 0 ? 60 : (MaxRunTimeUnitIndex == 1 ? 3600 : 86400)) : null,
             MisfireActionFireAndProceed = MisfireActionFireAndProceed,
             MisfireGraceMinutes = MisfireGraceMinutes,
+            RetryCount = RetryCount,
+            RetryDelaySeconds = RetryDelaySeconds,
             IsHidden = IsHidden,
             MaxOutputKB = MaxOutputKB,
             SuccessExitCodes = string.IsNullOrWhiteSpace(SuccessExitCodes) ? "0" : SuccessExitCodes.Trim(),

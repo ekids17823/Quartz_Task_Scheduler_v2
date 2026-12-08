@@ -24,6 +24,8 @@ public class ScheduleRequest
 
     public bool MisfireActionFireAndProceed { get; set; } = true;
     public int? MisfireGraceMinutes { get; set; }
+    public int? RetryCount { get; set; }
+    public int? RetryDelaySeconds { get; set; }
     public string ConcurrencyRule { get; set; } = "Parallel";
     public bool IsHidden { get; set; } = false;
     public int? MaxOutputKB { get; set; }

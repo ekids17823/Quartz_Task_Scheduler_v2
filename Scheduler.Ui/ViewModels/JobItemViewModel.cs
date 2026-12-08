@@ -57,6 +57,12 @@ public partial class JobItemViewModel : ObservableObject
     private int _misfireGraceMinutes = 10;
 
     [ObservableProperty]
+    private int _retryCount = 0;
+
+    [ObservableProperty]
+    private int _retryDelaySeconds = 60;
+
+    [ObservableProperty]
     private string _concurrencyRule = "Parallel";
 
     [ObservableProperty]
@@ -92,6 +98,8 @@ public partial class JobItemViewModel : ObservableObject
         MaxRunTimeSeconds = info.MaxRunTimeSeconds;
         MisfireActionFireAndProceed = info.MisfireActionFireAndProceed;
         MisfireGraceMinutes = info.MisfireGraceMinutes ?? 10;
+        RetryCount = info.RetryCount ?? 0;
+        RetryDelaySeconds = info.RetryDelaySeconds ?? 60;
         ConcurrencyRule = info.ConcurrencyRule;
         IsHidden = info.IsHidden;
         MaxOutputKB = info.MaxOutputKB;
