@@ -4,11 +4,20 @@ using Scheduler.Api.Services;
 using Scheduler.Core.Jobs;
 using Scheduler.Core.Services;
 
-var builder = WebApplication.CreateBuilder(new WebApplicationOptions
-{
-    Args = args,
-    ContentRootPath = AppContext.BaseDirectory
-});
+var isTestHost = string.Equals(
+    Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT"),
+    "Testing",
+    StringComparison.OrdinalIgnoreCase)
+    || AppDomain.CurrentDomain.GetAssemblies().Any(a =>
+        string.Equals(a.GetName().Name, "Microsoft.AspNetCore.Mvc.Testing", StringComparison.OrdinalIgnoreCase));
+
+var builder = isTestHost
+    ? WebApplication.CreateBuilder(args)
+    : WebApplication.CreateBuilder(new WebApplicationOptions
+    {
+        Args = args,
+        ContentRootPath = AppContext.BaseDirectory
+    });
 
 var earlyDb = new SchedulerDatabase(builder.Environment.ContentRootPath);
 var configuredLogDir = builder.Configuration["ScheduleExecutionFileLog:Directory"];
@@ -17,7 +26,7 @@ var earlyLogDir = Path.GetFullPath(Path.Combine(
     string.IsNullOrWhiteSpace(configuredLogDir) ? "logs/schedules" : configuredLogDir));
 
 SingleInstanceGuard? instanceGuard = null;
-if (!builder.Environment.IsEnvironment("Testing"))
+if (!isTestHost && !builder.Environment.IsEnvironment("Testing"))
 {
     instanceGuard = SingleInstanceGuard.TryAcquire(earlyDb.DbPath, earlyLogDir);
     if (instanceGuard == null)
@@ -51,7 +60,7 @@ builder.Services.AddSingleton<IAuditLogService, AuditLogService>();
 builder.Services.AddScoped<IJobQueryService, JobQueryService>();
 builder.Services.AddScoped<IJobLogQueryService, JobLogQueryService>();
 builder.Services.AddScoped<IAuditLogQueryService, AuditLogQueryService>();
-if (OperatingSystem.IsWindows() && !builder.Environment.IsEnvironment("Testing"))
+if (OperatingSystem.IsWindows() && !isTestHost && !builder.Environment.IsEnvironment("Testing"))
 {
     // 實測確認 WebApplication.CreateBuilder 預設包含 ConsoleLoggerProvider，
     // 在 AllocConsole() 後會與 TrayConsoleLoggerProvider 寫入同一個主控台造成重複輸出與佇列阻塞。
@@ -63,7 +72,7 @@ if (builder.Configuration.GetValue("ScheduleExecutionFileLog:Enabled", true))
 {
     builder.Logging.AddProvider(new ScheduleExecutionFileLoggerProvider(builder.Configuration, builder.Environment.ContentRootPath));
 }
-if (OperatingSystem.IsWindows() && !builder.Environment.IsEnvironment("Testing"))
+if (OperatingSystem.IsWindows() && !isTestHost && !builder.Environment.IsEnvironment("Testing"))
 {
     builder.Services.AddHostedService<TrayApplicationService>();
 }
