@@ -8,6 +8,8 @@ public sealed class ScheduleExecutionFileLoggerProvider : ILoggerProvider
 {
     private readonly string _logDirectory;
     private readonly int _retentionDays;
+    private readonly long _maxFileBytes;
+    private readonly long _maxTotalBytes;
     private readonly LogLevel _minimumLevel;
     private readonly Func<string, StreamWriter> _writerFactory;
     private readonly Channel<string> _entries;
@@ -15,6 +17,9 @@ public sealed class ScheduleExecutionFileLoggerProvider : ILoggerProvider
     private readonly Task _writerTask;
 
     private DateTime _currentDate = DateTime.MinValue;
+    private string? _currentFilePath;
+    private long _currentFileBytes;
+    private int _currentRollIndex;
     private StreamWriter? _currentWriter;
     private DateTime _lastCleanupDate = DateTime.MinValue;
     private int _disposed;
@@ -22,7 +27,9 @@ public sealed class ScheduleExecutionFileLoggerProvider : ILoggerProvider
     public ScheduleExecutionFileLoggerProvider(
         IConfiguration configuration,
         string contentRootPath,
-        Func<string, StreamWriter>? writerFactory = null)
+        Func<string, StreamWriter>? writerFactory = null,
+        long? maxFileBytesOverride = null,
+        long? maxTotalBytesOverride = null)
     {
         var section = configuration.GetSection("ScheduleExecutionFileLog");
         var configuredDirectory = section["Directory"];
@@ -30,6 +37,10 @@ public sealed class ScheduleExecutionFileLoggerProvider : ILoggerProvider
             contentRootPath,
             string.IsNullOrWhiteSpace(configuredDirectory) ? "logs/schedules" : configuredDirectory));
         _retentionDays = Math.Max(1, section.GetValue("RetentionDays", 30));
+        var maxFileMb = Math.Max(1, section.GetValue("MaxFileSizeMB", 100));
+        var maxTotalMb = Math.Max(1, section.GetValue("MaxTotalSizeMB", 2048));
+        _maxFileBytes = maxFileBytesOverride ?? maxFileMb * 1024L * 1024L;
+        _maxTotalBytes = maxTotalBytesOverride ?? maxTotalMb * 1024L * 1024L;
         _minimumLevel = Enum.TryParse<LogLevel>(section["MinimumLevel"], ignoreCase: true, out var level)
             ? level
             : LogLevel.Information;
@@ -135,7 +146,6 @@ public sealed class ScheduleExecutionFileLoggerProvider : ILoggerProvider
         }
         catch
         {
-            // Logger 永不可拋出例外。
         }
     }
 
@@ -176,22 +186,62 @@ public sealed class ScheduleExecutionFileLoggerProvider : ILoggerProvider
         try
         {
             var today = DateTime.Today;
+            int entryBytes = Encoding.UTF8.GetByteCount(entry);
+
             if (_currentWriter == null || _currentDate != today)
             {
-                CloseCurrentWriter();
-                Directory.CreateDirectory(_logDirectory);
-                CleanupExpiredLogs(today);
-                var path = Path.Combine(_logDirectory, $"schedule-execution-{today:yyyyMMdd}.log");
-                _currentWriter = _writerFactory(path);
-                _currentDate = today;
+                OpenLogFileForDate(today, advanceRoll: false);
+            }
+            else if (_currentFileBytes > 0 && _currentFileBytes + entryBytes > _maxFileBytes)
+            {
+                OpenLogFileForDate(today, advanceRoll: true);
             }
 
-            _currentWriter.Write(entry);
+            _currentWriter!.Write(entry);
+            _currentFileBytes += entryBytes;
         }
         catch
         {
             CloseCurrentWriter();
         }
+    }
+
+    private void OpenLogFileForDate(DateTime today, bool advanceRoll)
+    {
+        CloseCurrentWriter();
+        Directory.CreateDirectory(_logDirectory);
+
+        if (_currentDate != today)
+        {
+            _currentDate = today;
+            _currentRollIndex = 0;
+        }
+        else if (advanceRoll)
+        {
+            _currentRollIndex++;
+        }
+
+        string path = BuildFilePath(today, _currentRollIndex);
+        while (File.Exists(path) && new FileInfo(path).Length >= _maxFileBytes)
+        {
+            _currentRollIndex++;
+            path = BuildFilePath(today, _currentRollIndex);
+        }
+
+        _currentFilePath = Path.GetFullPath(path);
+        _currentFileBytes = File.Exists(_currentFilePath) ? new FileInfo(_currentFilePath).Length : 0;
+        _currentWriter = _writerFactory(_currentFilePath);
+
+        CleanupExpiredLogs(today);
+        EnforceTotalSizeLimit();
+    }
+
+    private string BuildFilePath(DateTime date, int rollIndex)
+    {
+        var name = rollIndex == 0
+            ? $"schedule-execution-{date:yyyyMMdd}.log"
+            : $"schedule-execution-{date:yyyyMMdd}_{rollIndex:D3}.log";
+        return Path.Combine(_logDirectory, name);
     }
 
     private void FlushCurrentWriterSafe()
@@ -241,6 +291,11 @@ public sealed class ScheduleExecutionFileLoggerProvider : ILoggerProvider
         {
             foreach (var path in Directory.EnumerateFiles(_logDirectory, "schedule-execution-*.log"))
             {
+                if (IsActiveFile(path))
+                {
+                    continue;
+                }
+
                 try
                 {
                     var info = new FileInfo(path);
@@ -257,6 +312,51 @@ public sealed class ScheduleExecutionFileLoggerProvider : ILoggerProvider
         catch
         {
         }
+    }
+
+    private void EnforceTotalSizeLimit()
+    {
+        try
+        {
+            var files = Directory.EnumerateFiles(_logDirectory, "schedule-execution-*.log")
+                .Select(p => new FileInfo(p))
+                .OrderBy(f => f.LastWriteTimeUtc)
+                .ThenBy(f => f.Name, StringComparer.Ordinal)
+                .ToList();
+
+            long totalBytes = files.Sum(f => f.Length);
+            foreach (var file in files)
+            {
+                if (totalBytes <= _maxTotalBytes)
+                {
+                    break;
+                }
+
+                if (IsActiveFile(file.FullName))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    long len = file.Length;
+                    file.Delete();
+                    totalBytes -= len;
+                }
+                catch
+                {
+                }
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private bool IsActiveFile(string path)
+    {
+        return _currentFilePath != null
+            && string.Equals(Path.GetFullPath(path), _currentFilePath, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string ToLevelText(LogLevel logLevel)

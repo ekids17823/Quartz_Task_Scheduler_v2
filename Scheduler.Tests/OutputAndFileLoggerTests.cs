@@ -80,4 +80,94 @@ public sealed class OutputAndFileLoggerTests
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    [Fact]
+    public void N15_FileLogger_RollsOverWhenExceedingMaxFileSize()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var config = new ConfigurationBuilder().Build();
+            using (var provider = new ScheduleExecutionFileLoggerProvider(
+                config, dir, maxFileBytesOverride: 512, maxTotalBytesOverride: 1024 * 1024))
+            {
+                var logger = provider.CreateLogger("Scheduler.Api.RollTest");
+                for (int i = 0; i < 15; i++)
+                {
+                    logger.LogInformation("RollPayload-{Index}-{Data}", i, new string('X', 120));
+                }
+            }
+
+            var logDir = Path.Combine(dir, "logs", "schedules");
+            var files = Directory.GetFiles(logDir, "schedule-execution-*.log").Select(Path.GetFileName).OrderBy(x => x).ToList();
+            Assert.True(files.Count >= 2);
+            Assert.Contains(files, name => name!.Contains("_001.log", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void N15_FileLogger_DeletesOldestWhenExceedingMaxTotalSize_AndPreservesActiveFile()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
+        var logDir = Path.Combine(dir, "logs", "schedules");
+        Directory.CreateDirectory(logDir);
+        try
+        {
+            var old1 = Path.Combine(logDir, "schedule-execution-20260101.log");
+            var old2 = Path.Combine(logDir, "schedule-execution-20260102_001.log");
+            File.WriteAllText(old1, new string('1', 600));
+            File.SetLastWriteTimeUtc(old1, DateTime.UtcNow.AddDays(-5));
+            File.WriteAllText(old2, new string('2', 600));
+            File.SetLastWriteTimeUtc(old2, DateTime.UtcNow.AddDays(-2));
+
+            var config = new ConfigurationBuilder().Build();
+            using (var provider = new ScheduleExecutionFileLoggerProvider(
+                config, dir, maxFileBytesOverride: 2048, maxTotalBytesOverride: 1000))
+            {
+                var logger = provider.CreateLogger("Scheduler.Api.LimitTest");
+                logger.LogInformation("ActiveLogEntry-{Data}", new string('A', 200));
+            }
+
+            Assert.False(File.Exists(old1));
+            Assert.True(File.Exists(Path.Combine(logDir, $"schedule-execution-{DateTime.Today:yyyyMMdd}.log")));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void N15_FileLogger_RetentionCleanupCoversRolledFiles()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
+        var logDir = Path.Combine(dir, "logs", "schedules");
+        Directory.CreateDirectory(logDir);
+        try
+        {
+            var expiredRolled = Path.Combine(logDir, "schedule-execution-20250101_003.log");
+            File.WriteAllText(expiredRolled, "expired");
+            File.SetLastWriteTimeUtc(expiredRolled, DateTime.UtcNow.AddDays(-45));
+
+            var config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["ScheduleExecutionFileLog:RetentionDays"] = "30" })
+                .Build();
+
+            using (var provider = new ScheduleExecutionFileLoggerProvider(config, dir))
+            {
+                provider.CreateLogger("Scheduler.Api.RetentionTest").LogInformation("TriggerCleanup");
+            }
+
+            Assert.False(File.Exists(expiredRolled));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
 }
