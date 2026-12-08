@@ -214,8 +214,14 @@ public class ProcessRunnerJob : IJob
             {
                 await process.WaitForExitAsync(linkedCts.Token);
                 exitCode = process.ExitCode;
-                isSuccess = true;
-                if (exitCode != 0) errorMessage = $"執行程序結束，傳回結束代碼：{process.ExitCode}。";
+                var rawRule = dataMap.ContainsKey("SuccessExitCodes") ? dataMap.GetString("SuccessExitCodes") : null;
+                var effectiveRule = string.IsNullOrWhiteSpace(rawRule) ? "0" : rawRule.Trim();
+                isSuccess = ExitCodeMatcher.IsSuccess(exitCode.Value, effectiveRule);
+                if (!isSuccess)
+                {
+                    finalEventIdOverride = SchedulerEventIds.ActionFailed;
+                    errorMessage = $"執行程序結束，傳回結束代碼：{exitCode}（不在允許的成功代碼 {effectiveRule} 內）";
+                }
             }
             catch (OperationCanceledException)
             {
@@ -252,8 +258,9 @@ public class ProcessRunnerJob : IJob
         }
         catch (Exception ex)
         {
-            errorMessage = ex.ToString();
-            _logger.LogError(ex, "執行緒 [{JobKey}] 發生未預期的錯誤。", jobKey);
+            var displayWorkDir = string.IsNullOrWhiteSpace(workingDirectory) ? "(未指定)" : workingDirectory;
+            errorMessage = $"無法啟動程序：FileName={fileName}，WorkingDirectory={displayWorkDir}，錯誤：{ex.Message}{Environment.NewLine}{ex}";
+            _logger.LogError(ex, "執行緒 [{JobKey}] 發生未預期的錯誤。FileName={FileName}, WorkingDirectory={WorkingDirectory}", jobKey, fileName, displayWorkDir);
             isSuccess = false;
         }
         finally

@@ -4,6 +4,7 @@ using Scheduler.Api.Services;
 using Scheduler.Core.Jobs;
 using Scheduler.Core.Models;
 using Scheduler.Core.Constants;
+using Scheduler.Core.Helpers;
 using Scheduler.Core.Services;
 using System.Collections.Generic;
 using System.Linq;
@@ -161,6 +162,9 @@ public class JobsController : ControllerBase
             jobBuilder.UsingJobData("MaxOutputKB", request.MaxOutputKB.Value.ToString());
         }
 
+        var successExitCodes = string.IsNullOrWhiteSpace(request.SuccessExitCodes) ? "0" : request.SuccessExitCodes.Trim();
+        jobBuilder.UsingJobData("SuccessExitCodes", successExitCodes);
+
         var job = jobBuilder.Build();
         var triggersToSchedule = new HashSet<ITrigger>();
 
@@ -232,6 +236,11 @@ public class JobsController : ControllerBase
         if (request.MaxOutputKB.HasValue && (request.MaxOutputKB.Value < 1 || request.MaxOutputKB.Value > 1024))
         {
             throw new ArgumentException("保存輸出上限必須介於 1 至 1024 KB 之間。");
+        }
+
+        if (!ExitCodeMatcher.TryParse(request.SuccessExitCodes, out _, out var exitCodeError))
+        {
+            throw new ArgumentException(exitCodeError);
         }
 
         foreach (var trigger in request.Triggers)
@@ -538,6 +547,7 @@ public class JobsController : ControllerBase
             ConcurrencyRule = job.ConcurrencyRule,
             IsHidden = job.IsHidden,
             MaxOutputKB = job.MaxOutputKB,
+            SuccessExitCodes = job.SuccessExitCodes,
             Author = job.Author,
             Triggers = job.Triggers,
             IsDisabled = job.State == "已停用"

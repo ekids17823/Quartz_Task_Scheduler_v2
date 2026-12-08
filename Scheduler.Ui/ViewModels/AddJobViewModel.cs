@@ -112,6 +112,9 @@ public partial class AddJobViewModel : ObservableObject
     private int _maxOutputKB = 16;
 
     [ObservableProperty]
+    private string _successExitCodes = "0";
+
+    [ObservableProperty]
     private string _author = string.Empty;
 
     [ObservableProperty]
@@ -144,6 +147,7 @@ public partial class AddJobViewModel : ObservableObject
             MisfireActionFireAndProceed = existingJob.MisfireActionFireAndProceed;
             IsHidden = existingJob.IsHidden;
             MaxOutputKB = existingJob.MaxOutputKB ?? 16;
+            SuccessExitCodes = string.IsNullOrWhiteSpace(existingJob.SuccessExitCodes) ? "0" : existingJob.SuccessExitCodes;
             Author = existingJob.Author;
             
             SelectedConcurrency = existingJob.ConcurrencyRule switch
@@ -268,6 +272,7 @@ public partial class AddJobViewModel : ObservableObject
             MisfireActionFireAndProceed = MisfireActionFireAndProceed,
             IsHidden = IsHidden,
             MaxOutputKB = MaxOutputKB,
+            SuccessExitCodes = string.IsNullOrWhiteSpace(SuccessExitCodes) ? "0" : SuccessExitCodes.Trim(),
             Author = Author,
             ConcurrencyRule = SelectedConcurrency switch
             {

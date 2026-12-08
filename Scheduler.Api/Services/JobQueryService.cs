@@ -110,6 +110,11 @@ public class JobQueryService : IJobQueryService
             jobInfo.MaxOutputKB = maxOutputKb;
         }
 
+        jobInfo.SuccessExitCodes = detail.JobDataMap.ContainsKey("SuccessExitCodes")
+            && !string.IsNullOrWhiteSpace(detail.JobDataMap.GetString("SuccessExitCodes"))
+            ? detail.JobDataMap.GetString("SuccessExitCodes")
+            : "0";
+
         return jobInfo;
     }
 

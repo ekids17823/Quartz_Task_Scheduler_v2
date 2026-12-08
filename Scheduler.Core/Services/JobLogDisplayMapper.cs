@@ -9,11 +9,11 @@ public static class JobLogDisplayMapper
         return eventId switch
         {
             SchedulerEventIds.ActionCompleted => $"成功執行 ({exitCode ?? 0})",
-            SchedulerEventIds.ActionFailed => "執行失敗",
+            SchedulerEventIds.ActionFailed => exitCode.HasValue ? $"執行失敗 ({exitCode.Value})" : "執行失敗",
             SchedulerEventIds.SkippedByConcurrency => "依並發規則略過",
             SchedulerEventIds.SkippedByWeeklyInterval => "依每週間隔規則略過",
             SchedulerEventIds.ActionStopped => "已終止",
-            _ when !isSuccess && !ContainsAny(errorMessage, "並發", "中斷", "週規則") => "執行失敗",
+            _ when !isSuccess && !ContainsAny(errorMessage, "並發", "中斷", "週規則") => exitCode.HasValue ? $"執行失敗 ({exitCode.Value})" : "執行失敗",
             _ when ContainsAny(errorMessage, "並發") => "依並發規則略過",
             _ when ContainsAny(errorMessage, "週規則") => "依每週間隔規則略過",
             _ when ContainsAny(errorMessage, "中斷") => "已終止",

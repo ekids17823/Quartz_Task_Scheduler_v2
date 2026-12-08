@@ -450,6 +450,111 @@ public class JobsApiIntegrationTests : IClassFixture<JobsApiIntegrationFixture>
         Assert.Equal(64, exportPkg!.Jobs.Single().MaxOutputKB);
     }
 
+    [Fact]
+    public async Task R12_ExitCodeNonZero_DefaultIsFailed203AndDisplaysExitCode()
+    {
+        var request = CreateIntervalRequest("R12DefaultFail");
+        request.Arguments = "/c exit 1";
+        (await _client.PostAsJsonAsync("/api/jobs", request)).EnsureSuccessStatusCode();
+        (await _client.PostAsync($"/api/jobs/{request.JobGroup}/{request.JobName}/trigger", null)).EnsureSuccessStatusCode();
+
+        var finalLog = await WaitForFinalEventAsync(request.JobGroup, request.JobName);
+        Assert.NotNull(finalLog);
+        Assert.Equal(203, finalLog!.EventId);
+        Assert.False(finalLog.IsSuccess);
+        Assert.Equal(1, finalLog.ExitCode);
+
+        var jobs = await _client.GetFromJsonAsync<List<JobInfo>>("/api/jobs");
+        var job = Assert.Single(jobs!, j => j.JobName == request.JobName);
+        Assert.Equal("執行失敗 (1)", job.LastRunResult);
+    }
+
+    [Fact]
+    public async Task R12_CustomSuccessExitCodesRange_MatchesAs201()
+    {
+        var request = CreateIntervalRequest("R12RangeSuccess");
+        request.Arguments = "/c exit 3";
+        request.SuccessExitCodes = "0-7";
+        (await _client.PostAsJsonAsync("/api/jobs", request)).EnsureSuccessStatusCode();
+        (await _client.PostAsync($"/api/jobs/{request.JobGroup}/{request.JobName}/trigger", null)).EnsureSuccessStatusCode();
+
+        var finalLog = await WaitForFinalEventAsync(request.JobGroup, request.JobName);
+        Assert.NotNull(finalLog);
+        Assert.Equal(201, finalLog!.EventId);
+        Assert.True(finalLog.IsSuccess);
+        Assert.Equal(3, finalLog.ExitCode);
+    }
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("7-0")]
+    [InlineData("0,,1")]
+    public async Task R12_InvalidSuccessExitCodes_Returns400(string invalidCodes)
+    {
+        var request = CreateIntervalRequest("R12Invalid");
+        request.SuccessExitCodes = invalidCodes;
+
+        var response = await _client.PostAsJsonAsync("/api/jobs", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task R12_LegacyJobWithoutSuccessExitCodes_DefaultsToZero()
+    {
+        var request = CreateIntervalRequest("R12Legacy");
+        request.Arguments = "/c exit 2";
+        (await _client.PostAsJsonAsync("/api/jobs", request)).EnsureSuccessStatusCode();
+
+        // 模擬舊資料：移除 JobDataMap 中的 SuccessExitCodes
+        var scheduler = await _services.GetRequiredService<ISchedulerFactory>().GetScheduler();
+        var jobKey = new JobKey(request.JobName, request.JobGroup);
+        var detail = await scheduler.GetJobDetail(jobKey);
+        detail!.JobDataMap.Remove("SuccessExitCodes");
+        await scheduler.AddJob(detail, replace: true, storeNonDurableWhileAwaitingScheduling: true);
+
+        (await _client.PostAsync($"/api/jobs/{request.JobGroup}/{request.JobName}/trigger", null)).EnsureSuccessStatusCode();
+        var finalLog = await WaitForFinalEventAsync(request.JobGroup, request.JobName);
+        Assert.NotNull(finalLog);
+        Assert.Equal(203, finalLog!.EventId);
+        Assert.False(finalLog.IsSuccess);
+    }
+
+    [Fact]
+    public async Task R12_MissingExecutable_ErrorMessageContainsFileNameAndWorkingDirectory()
+    {
+        var request = CreateIntervalRequest("R12MissingExe");
+        request.FileName = "non_existent_tool_99999.exe";
+        request.WorkingDirectory = Path.GetTempPath();
+        (await _client.PostAsJsonAsync("/api/jobs", request)).EnsureSuccessStatusCode();
+        (await _client.PostAsync($"/api/jobs/{request.JobGroup}/{request.JobName}/trigger", null)).EnsureSuccessStatusCode();
+
+        var finalLog = await WaitForFinalEventAsync(request.JobGroup, request.JobName);
+        Assert.NotNull(finalLog);
+        Assert.Equal(203, finalLog!.EventId);
+        Assert.False(finalLog.IsSuccess);
+        Assert.Contains("non_existent_tool_99999.exe", finalLog.ErrorMessage);
+        Assert.Contains(Path.GetTempPath(), finalLog.ErrorMessage);
+    }
+
+    private async Task<JobLogEntry?> WaitForFinalEventAsync(string group, string name, int timeoutSeconds = 8)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        while (sw.Elapsed < TimeSpan.FromSeconds(timeoutSeconds))
+        {
+            var logs = await _client.GetFromJsonAsync<List<JobLogEntry>>($"/api/jobs/{group}/{name}/logs");
+            var finalEvent = logs?.FirstOrDefault(x => x.EventId is 201 or 203 or 322 or 323 or 328 or 330 or 331);
+            if (finalEvent != null)
+            {
+                return finalEvent;
+            }
+
+            await Task.Delay(100);
+        }
+
+        return null;
+    }
+
     private static ScheduleRequest CreateIntervalRequest(string jobName)
     {
         return new ScheduleRequest
