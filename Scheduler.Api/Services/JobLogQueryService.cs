@@ -59,7 +59,7 @@ public class JobLogQueryService : IJobLogQueryService
                            ORDER BY FireTimeUtc DESC, Id DESC
                        ) AS RowNumber
                 FROM JobExecutionLogs
-                WHERE EventId IN (201, 203, 322, 323, 328)
+                WHERE EventId IN (201, 203, 322, 323, 328, 330, 331)
                    OR EventId IS NULL
                    OR EventId = 0
             )

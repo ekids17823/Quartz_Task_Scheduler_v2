@@ -537,6 +537,57 @@ public class JobsApiIntegrationTests : IClassFixture<JobsApiIntegrationFixture>
         Assert.Contains(Path.GetTempPath(), finalLog.ErrorMessage);
     }
 
+    [Fact]
+    public async Task N02_MisfiredTrigger_WritesEvent330AndIgnoresSystemCleanup()
+    {
+        var request = CreateIntervalRequest("N02MisfireJob");
+        request.MisfireActionFireAndProceed = false;
+        (await _client.PostAsJsonAsync("/api/jobs", request)).EnsureSuccessStatusCode();
+
+        var listener = new Scheduler.Core.Services.MisfireRecorderListener(
+            _services.GetRequiredService<ISchedulerFactory>(),
+            _services.GetRequiredService<Scheduler.Core.Services.IJobExecutionLogService>(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Scheduler.Core.Services.MisfireRecorderListener>.Instance);
+
+        var missedUtc = DateTimeOffset.UtcNow.AddMinutes(-5);
+        var fakeTrigger = (Quartz.Spi.IOperableTrigger)TriggerBuilder.Create()
+            .WithIdentity("N02FakeTrigger", request.JobGroup)
+            .ForJob(request.JobName, request.JobGroup)
+            .StartAt(missedUtc)
+            .Build();
+        fakeTrigger.SetNextFireTimeUtc(missedUtc);
+
+        await listener.TriggerMisfired(fakeTrigger);
+
+        var cleanupTrigger = (Quartz.Spi.IOperableTrigger)TriggerBuilder.Create()
+            .WithIdentity("System_LogCleanup_Trigger", "System")
+            .ForJob("System_LogCleanup", "System")
+            .StartAt(missedUtc)
+            .Build();
+        cleanupTrigger.SetNextFireTimeUtc(missedUtc);
+        await listener.TriggerMisfired(cleanupTrigger);
+
+        var logs = await _client.GetFromJsonAsync<List<JobLogEntry>>($"/api/jobs/{request.JobGroup}/{request.JobName}/logs");
+        var missedLog = Assert.Single(logs!, l => l.EventId == 330);
+        Assert.False(missedLog.IsSuccess);
+        Assert.Contains("依設定不補跑", missedLog.ErrorMessage);
+        Assert.Contains(missedUtc.ToLocalTime().ToString("yyyy/MM/dd HH:mm:ss"), missedLog.ErrorMessage);
+
+        var cleanupLogs = await _client.GetFromJsonAsync<List<JobLogEntry>>("/api/jobs/System/System_LogCleanup/logs");
+        Assert.DoesNotContain(cleanupLogs!, l => l.EventId == 330);
+
+        var jobs = await _client.GetFromJsonAsync<List<JobInfo>>("/api/jobs");
+        var job = Assert.Single(jobs!, j => j.JobName == request.JobName);
+        Assert.Equal("錯過排程", job.LastRunResult);
+    }
+
+    [Fact]
+    public void N02_AddJobViewModel_DefaultMisfireActionIsTrue()
+    {
+        var vm = new Scheduler.Ui.ViewModels.AddJobViewModel();
+        Assert.True(vm.MisfireActionFireAndProceed);
+    }
+
     private async Task<JobLogEntry?> WaitForFinalEventAsync(string group, string name, int timeoutSeconds = 8)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();

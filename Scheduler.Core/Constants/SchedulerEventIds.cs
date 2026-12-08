@@ -12,6 +12,8 @@ public static class SchedulerEventIds
     public const int SkippedByConcurrency = 322;
     public const int SkippedByWeeklyInterval = 323;
     public const int ActionStopped = 328;
+    public const int ScheduleMissed = 330;
+    public const int SkippedByMisfireGrace = 331;
 
     public const int JobCreated = 106;
     public const int JobUpdated = 140;

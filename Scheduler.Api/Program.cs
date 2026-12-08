@@ -163,11 +163,12 @@ using (var connection = new SqliteConnection(connString))
     lateIndexCmd.ExecuteNonQuery();
 }
 
-// 2. 註冊 Quartz
-var configuredMaxConcurrency = builder.Configuration.GetValue<int?>("Quartz:ThreadPool:MaxConcurrency") ?? 50;
-var configuredMisfireThresholdSeconds = Math.Max(1, builder.Configuration.GetValue<int?>("Quartz:MisfireThresholdSeconds") ?? 60);
-builder.Services.AddQuartz(q =>
-{
+    // 2. 註冊 Quartz
+    var configuredMaxConcurrency = builder.Configuration.GetValue<int?>("Quartz:ThreadPool:MaxConcurrency") ?? 50;
+    var configuredMisfireThresholdSeconds = Math.Max(1, builder.Configuration.GetValue<int?>("Quartz:MisfireThresholdSeconds") ?? 60);
+    builder.Services.AddQuartz(q =>
+    {
+        q.AddTriggerListener<MisfireRecorderListener>();
     q.UseDefaultThreadPool(threadPool =>
     {
         threadPool.MaxConcurrency = configuredMaxConcurrency;

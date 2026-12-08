@@ -13,6 +13,8 @@ public static class JobLogDisplayMapper
             SchedulerEventIds.SkippedByConcurrency => "依並發規則略過",
             SchedulerEventIds.SkippedByWeeklyInterval => "依每週間隔規則略過",
             SchedulerEventIds.ActionStopped => "已終止",
+            SchedulerEventIds.ScheduleMissed => "錯過排程",
+            SchedulerEventIds.SkippedByMisfireGrace => "超過補跑時間窗略過",
             _ when !isSuccess && !ContainsAny(errorMessage, "並發", "中斷", "週規則") => exitCode.HasValue ? $"執行失敗 ({exitCode.Value})" : "執行失敗",
             _ when ContainsAny(errorMessage, "並發") => "依並發規則略過",
             _ when ContainsAny(errorMessage, "週規則") => "依每週間隔規則略過",
@@ -55,7 +57,8 @@ public static class JobLogDisplayMapper
     {
         return eventId switch
         {
-            SchedulerEventIds.SkippedByConcurrency or SchedulerEventIds.SkippedByWeeklyInterval or SchedulerEventIds.ActionStopped => "警告",
+            SchedulerEventIds.SkippedByConcurrency or SchedulerEventIds.SkippedByWeeklyInterval or SchedulerEventIds.ActionStopped
+                or SchedulerEventIds.ScheduleMissed or SchedulerEventIds.SkippedByMisfireGrace => "警告",
             SchedulerEventIds.ActionFailed => "錯誤",
             _ => "資訊"
         };
@@ -74,6 +77,8 @@ public static class JobLogDisplayMapper
             SchedulerEventIds.SkippedByConcurrency => "啟動要求已遭忽略，因為執行個體已在執行中",
             SchedulerEventIds.SkippedByWeeklyInterval => "啟動要求已遭忽略，因為不符合每週間隔規則",
             SchedulerEventIds.ActionStopped => "動作已停止",
+            SchedulerEventIds.ScheduleMissed => "排程器已偵測到錯過執行時間",
+            SchedulerEventIds.SkippedByMisfireGrace => "啟動要求已遭忽略，因為已超過補跑時間窗",
             _ => "動作失敗"
         };
     }
@@ -86,7 +91,8 @@ public static class JobLogDisplayMapper
             SchedulerEventIds.ActionCompleted => "(2)",
             SchedulerEventIds.SchedulerTriggered or SchedulerEventIds.UserTriggered or SchedulerEventIds.ProcessCreated
                 or SchedulerEventIds.ActionStarted or SchedulerEventIds.SkippedByConcurrency
-                or SchedulerEventIds.SkippedByWeeklyInterval or SchedulerEventIds.ActionStopped => "資訊",
+                or SchedulerEventIds.SkippedByWeeklyInterval or SchedulerEventIds.ActionStopped
+                or SchedulerEventIds.ScheduleMissed or SchedulerEventIds.SkippedByMisfireGrace => "資訊",
             _ => "(1)"
         };
     }
@@ -98,6 +104,8 @@ public static class JobLogDisplayMapper
             SchedulerEventIds.SkippedByConcurrency => $"工作排程器並未啟動工作 \"{jobName}\"，因為相同工作的執行個體已在執行中。",
             SchedulerEventIds.SkippedByWeeklyInterval => $"工作排程器並未啟動工作 \"{jobName}\"，因為本次觸發不符合每隔 N 週的執行規則。",
             SchedulerEventIds.ActionStopped => $"工作排程器已強迫停止工作 \"{jobName}\"，因為收到外部中止要求。",
+            SchedulerEventIds.ScheduleMissed => $"工作排程器偵測到工作 \"{jobName}\" 已錯過預定執行時間。{errorMessage}",
+            SchedulerEventIds.SkippedByMisfireGrace => $"工作排程器並未啟動工作 \"{jobName}\"，因為錯過時間已超過補跑時間窗。{errorMessage}",
             SchedulerEventIds.UserTriggered => $"使用者已經手動要求啟動工作 \"{jobName}\"。",
             SchedulerEventIds.SchedulerTriggered => $"工作排程器已針對工作 \"{jobName}\" 收到要求啟動的訊號。",
             SchedulerEventIds.ProcessCreated => $"工作排程器已為工作 \"{jobName}\" 建立執行個體處理程序。",

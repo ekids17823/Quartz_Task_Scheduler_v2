@@ -93,7 +93,7 @@ public partial class AddJobViewModel : ObservableObject
     private int _maxRunTimeUnitIndex = 1; // 0=分鐘, 1=小時, 2=天
 
     [ObservableProperty]
-    private bool _misfireActionFireAndProceed = false;
+    private bool _misfireActionFireAndProceed = true;
 
     public ObservableCollection<string> ConcurrencyOptions { get; } = new()
     {
