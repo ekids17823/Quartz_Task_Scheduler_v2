@@ -39,33 +39,40 @@ public sealed class TrayConsoleLoggerProvider : ILoggerProvider
             Exception? exception,
             Func<TState, Exception?, string> formatter)
         {
-            if (!IsEnabled(logLevel))
+            try
             {
-                return;
+                if (!IsEnabled(logLevel))
+                {
+                    return;
+                }
+
+                var message = formatter(state, exception);
+                if (string.IsNullOrWhiteSpace(message) && exception == null)
+                {
+                    return;
+                }
+
+                var level = logLevel switch
+                {
+                    LogLevel.Trace => "TRC",
+                    LogLevel.Debug => "DBG",
+                    LogLevel.Information => "INF",
+                    LogLevel.Warning => "WRN",
+                    LogLevel.Error => "ERR",
+                    LogLevel.Critical => "CRT",
+                    _ => logLevel.ToString()
+                };
+
+                TrayConsoleOutput.WriteLine($"[{DateTime.Now:yyyy/MM/dd HH:mm:ss}] {level} {_categoryName}: {message}");
+
+                if (exception != null)
+                {
+                    TrayConsoleOutput.WriteLine(exception.ToString());
+                }
             }
-
-            var message = formatter(state, exception);
-            if (string.IsNullOrWhiteSpace(message) && exception == null)
+            catch
             {
-                return;
-            }
-
-            var level = logLevel switch
-            {
-                LogLevel.Trace => "TRC",
-                LogLevel.Debug => "DBG",
-                LogLevel.Information => "INF",
-                LogLevel.Warning => "WRN",
-                LogLevel.Error => "ERR",
-                LogLevel.Critical => "CRT",
-                _ => logLevel.ToString()
-            };
-
-            TrayConsoleOutput.WriteLine($"[{DateTime.Now:yyyy/MM/dd HH:mm:ss}] {level} {_categoryName}: {message}");
-
-            if (exception != null)
-            {
-                TrayConsoleOutput.WriteLine(exception.ToString());
+                // Logger 永不可拋出例外影響排程或主程序。
             }
         }
     }

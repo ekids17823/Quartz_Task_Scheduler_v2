@@ -1,7 +1,9 @@
 using Quartz;
 using System.Diagnostics;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Scheduler.Core.Constants;
+using Scheduler.Core.Helpers;
 using Scheduler.Core.Services;
 using System.Text;
 using System;
@@ -14,11 +16,13 @@ public class ProcessRunnerJob : IJob
 {
     private readonly ILogger<ProcessRunnerJob> _logger;
     private readonly IJobExecutionLogService _jobLogService;
+    private readonly IConfiguration? _configuration;
 
-    public ProcessRunnerJob(ILogger<ProcessRunnerJob> logger, IJobExecutionLogService jobLogService)
+    public ProcessRunnerJob(ILogger<ProcessRunnerJob> logger, IJobExecutionLogService jobLogService, IConfiguration? configuration = null)
     {
         _logger = logger;
         _jobLogService = jobLogService;
+        _configuration = configuration;
     }
 
     public async Task Execute(IJobExecutionContext context)
@@ -86,8 +90,14 @@ public class ProcessRunnerJob : IJob
         bool isSuccess = false;
         int? exitCode = null;
         int? finalEventIdOverride = null;
-        var stdOutBuilder = new StringBuilder();
-        var stdErrBuilder = new StringBuilder();
+        int defaultMaxKb = int.TryParse(_configuration?["ProcessOutput:DefaultMaxCapturedKB"], out var parsedKb) ? parsedKb : 16;
+        int maxOutputKb = dataMap.ContainsKey("MaxOutputKB")
+            && int.TryParse(dataMap.GetString("MaxOutputKB"), out var configuredKb)
+            ? configuredKb
+            : defaultMaxKb;
+        maxOutputKb = Math.Clamp(maxOutputKb, 1, 1024);
+        var stdOutBuffer = new TailOutputBuffer(maxOutputKb);
+        var stdErrBuffer = new TailOutputBuffer(maxOutputKb);
         string? errorMessage = null;
 
         if (string.IsNullOrWhiteSpace(fileName))
@@ -164,8 +174,8 @@ public class ProcessRunnerJob : IJob
                 {
                     if (!string.IsNullOrEmpty(e.Data))
                     {
-                        stdOutBuilder.AppendLine(e.Data);
-                        _logger.LogInformation("[{JobKey}] STDOUT: {Data}", jobKey, e.Data);
+                        stdOutBuffer.AppendLine(e.Data);
+                        _logger.LogDebug("[{JobKey}] STDOUT: {Data}", jobKey, e.Data);
                     }
                 };
 
@@ -173,8 +183,8 @@ public class ProcessRunnerJob : IJob
                 {
                     if (!string.IsNullOrEmpty(e.Data))
                     {
-                        stdErrBuilder.AppendLine(e.Data);
-                        _logger.LogWarning("[{JobKey}] STDERR: {Data}", jobKey, e.Data);
+                        stdErrBuffer.AppendLine(e.Data);
+                        _logger.LogDebug("[{JobKey}] STDERR: {Data}", jobKey, e.Data);
                     }
                 };
             }
@@ -250,7 +260,7 @@ public class ProcessRunnerJob : IJob
         {
             stopwatch.Stop();
             int finalEventId = finalEventIdOverride ?? (isSuccess ? SchedulerEventIds.ActionCompleted : (errorMessage != null && errorMessage.Contains("強制中斷") ? SchedulerEventIds.ActionStopped : SchedulerEventIds.ActionFailed));
-            await SaveLog(finalEventId, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, stopwatch.ElapsedMilliseconds, isSuccess, exitCode, stdOutBuilder.ToString(), stdErrBuilder.ToString(), errorMessage);
+            await SaveLog(finalEventId, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, stopwatch.ElapsedMilliseconds, isSuccess, exitCode, stdOutBuffer.BuildString(), stdErrBuffer.BuildString(), errorMessage);
         }
     }
 

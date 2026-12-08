@@ -1,17 +1,28 @@
 using System.Text;
+using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 
 namespace Scheduler.Api.Services;
 
 public sealed class ScheduleExecutionFileLoggerProvider : ILoggerProvider
 {
-    private readonly object _sync = new();
     private readonly string _logDirectory;
     private readonly int _retentionDays;
     private readonly LogLevel _minimumLevel;
-    private DateTime _lastCleanupDate = DateTime.MinValue;
+    private readonly Func<string, StreamWriter> _writerFactory;
+    private readonly Channel<string> _entries;
+    private readonly CancellationTokenSource _stop = new();
+    private readonly Task _writerTask;
 
-    public ScheduleExecutionFileLoggerProvider(IConfiguration configuration, string contentRootPath)
+    private DateTime _currentDate = DateTime.MinValue;
+    private StreamWriter? _currentWriter;
+    private DateTime _lastCleanupDate = DateTime.MinValue;
+    private int _disposed;
+
+    public ScheduleExecutionFileLoggerProvider(
+        IConfiguration configuration,
+        string contentRootPath,
+        Func<string, StreamWriter>? writerFactory = null)
     {
         var section = configuration.GetSection("ScheduleExecutionFileLog");
         var configuredDirectory = section["Directory"];
@@ -22,9 +33,24 @@ public sealed class ScheduleExecutionFileLoggerProvider : ILoggerProvider
         _minimumLevel = Enum.TryParse<LogLevel>(section["MinimumLevel"], ignoreCase: true, out var level)
             ? level
             : LogLevel.Information;
+        _writerFactory = writerFactory ?? CreateDefaultWriter;
 
-        Directory.CreateDirectory(_logDirectory);
-        CleanupExpiredLogs();
+        try
+        {
+            Directory.CreateDirectory(_logDirectory);
+        }
+        catch
+        {
+        }
+
+        _entries = Channel.CreateBounded<string>(new BoundedChannelOptions(10000)
+        {
+            SingleReader = true,
+            SingleWriter = false,
+            FullMode = BoundedChannelFullMode.DropOldest
+        });
+
+        _writerTask = Task.Run(WriteLoopAsync);
     }
 
     public ILogger CreateLogger(string categoryName)
@@ -34,6 +60,34 @@ public sealed class ScheduleExecutionFileLoggerProvider : ILoggerProvider
 
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            _entries.Writer.TryComplete();
+            if (!_writerTask.Wait(TimeSpan.FromSeconds(5)))
+            {
+                _stop.Cancel();
+                try
+                {
+                    _writerTask.Wait(TimeSpan.FromSeconds(1));
+                }
+                catch
+                {
+                }
+            }
+        }
+        catch
+        {
+        }
+        finally
+        {
+            CloseCurrentWriter();
+            _stop.Dispose();
+        }
     }
 
     private bool ShouldLog(string categoryName, LogLevel logLevel)
@@ -41,18 +95,15 @@ public sealed class ScheduleExecutionFileLoggerProvider : ILoggerProvider
         return logLevel >= _minimumLevel && categoryName.StartsWith("Scheduler.", StringComparison.Ordinal);
     }
 
-    private void Write(
+    private void Enqueue(
         string categoryName,
         LogLevel logLevel,
         EventId eventId,
         string message,
         Exception? exception)
     {
-        lock (_sync)
+        try
         {
-            CleanupExpiredLogs();
-
-            var path = Path.Combine(_logDirectory, $"schedule-execution-{DateTime.Now:yyyyMMdd}.log");
             var builder = new StringBuilder();
             builder
                 .Append('[').Append(DateTimeOffset.Now.ToString("yyyy/MM/dd HH:mm:ss.fff zzz")).Append("] ")
@@ -80,13 +131,104 @@ public sealed class ScheduleExecutionFileLoggerProvider : ILoggerProvider
             }
 
             builder.AppendLine();
-            File.AppendAllText(path, builder.ToString(), Encoding.UTF8);
+            _entries.Writer.TryWrite(builder.ToString());
+        }
+        catch
+        {
+            // Logger 永不可拋出例外。
         }
     }
 
-    private void CleanupExpiredLogs()
+    private async Task WriteLoopAsync()
     {
-        var today = DateTime.Today;
+        try
+        {
+            while (await _entries.Reader.WaitToReadAsync(_stop.Token))
+            {
+                while (_entries.Reader.TryRead(out var entry))
+                {
+                    WriteEntrySafe(entry);
+                }
+
+                FlushCurrentWriterSafe();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
+        }
+        finally
+        {
+            while (_entries.Reader.TryRead(out var entry))
+            {
+                WriteEntrySafe(entry);
+            }
+
+            FlushCurrentWriterSafe();
+            CloseCurrentWriter();
+        }
+    }
+
+    private void WriteEntrySafe(string entry)
+    {
+        try
+        {
+            var today = DateTime.Today;
+            if (_currentWriter == null || _currentDate != today)
+            {
+                CloseCurrentWriter();
+                Directory.CreateDirectory(_logDirectory);
+                CleanupExpiredLogs(today);
+                var path = Path.Combine(_logDirectory, $"schedule-execution-{today:yyyyMMdd}.log");
+                _currentWriter = _writerFactory(path);
+                _currentDate = today;
+            }
+
+            _currentWriter.Write(entry);
+        }
+        catch
+        {
+            CloseCurrentWriter();
+        }
+    }
+
+    private void FlushCurrentWriterSafe()
+    {
+        try
+        {
+            _currentWriter?.Flush();
+        }
+        catch
+        {
+            CloseCurrentWriter();
+        }
+    }
+
+    private void CloseCurrentWriter()
+    {
+        try
+        {
+            _currentWriter?.Dispose();
+        }
+        catch
+        {
+        }
+        finally
+        {
+            _currentWriter = null;
+        }
+    }
+
+    private static StreamWriter CreateDefaultWriter(string path)
+    {
+        var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+        return new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+    }
+
+    private void CleanupExpiredLogs(DateTime today)
+    {
         if (_lastCleanupDate == today)
         {
             return;
@@ -95,20 +237,25 @@ public sealed class ScheduleExecutionFileLoggerProvider : ILoggerProvider
         _lastCleanupDate = today;
         var cutoffUtc = DateTime.UtcNow.AddDays(-_retentionDays);
 
-        foreach (var path in Directory.EnumerateFiles(_logDirectory, "schedule-execution-*.log"))
+        try
         {
-            try
+            foreach (var path in Directory.EnumerateFiles(_logDirectory, "schedule-execution-*.log"))
             {
-                var info = new FileInfo(path);
-                if (info.LastWriteTimeUtc < cutoffUtc)
+                try
                 {
-                    info.Delete();
+                    var info = new FileInfo(path);
+                    if (info.LastWriteTimeUtc < cutoffUtc)
+                    {
+                        info.Delete();
+                    }
+                }
+                catch
+                {
                 }
             }
-            catch
-            {
-                // Log cleanup is best-effort; logging must keep working even if a file is locked.
-            }
+        }
+        catch
+        {
         }
     }
 
@@ -137,14 +284,18 @@ public sealed class ScheduleExecutionFileLoggerProvider : ILoggerProvider
             _categoryName = categoryName;
         }
 
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull
-        {
-            return null;
-        }
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
         public bool IsEnabled(LogLevel logLevel)
         {
-            return _provider.ShouldLog(_categoryName, logLevel);
+            try
+            {
+                return _provider.ShouldLog(_categoryName, logLevel);
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         public void Log<TState>(
@@ -154,18 +305,24 @@ public sealed class ScheduleExecutionFileLoggerProvider : ILoggerProvider
             Exception? exception,
             Func<TState, Exception?, string> formatter)
         {
-            if (!IsEnabled(logLevel))
+            try
             {
-                return;
-            }
+                if (!IsEnabled(logLevel))
+                {
+                    return;
+                }
 
-            var message = formatter(state, exception);
-            if (string.IsNullOrWhiteSpace(message) && exception == null)
+                var message = formatter(state, exception);
+                if (string.IsNullOrWhiteSpace(message) && exception == null)
+                {
+                    return;
+                }
+
+                _provider.Enqueue(_categoryName, logLevel, eventId, message, exception);
+            }
+            catch
             {
-                return;
             }
-
-            _provider.Write(_categoryName, logLevel, eventId, message, exception);
         }
     }
 }
