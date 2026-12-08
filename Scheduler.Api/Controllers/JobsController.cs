@@ -22,6 +22,7 @@ public class JobsController : ControllerBase
     private readonly IJobQueryService _jobQueryService;
     private readonly IJobLogQueryService _jobLogQueryService;
     private readonly IAuditLogQueryService _auditLogQueryService;
+    private readonly JobConcurrencyGate _concurrencyGate;
 
     public JobsController(
         ISchedulerFactory schedulerFactory,
@@ -29,7 +30,8 @@ public class JobsController : ControllerBase
         IAuditLogService auditLogService,
         IJobQueryService jobQueryService,
         IJobLogQueryService jobLogQueryService,
-        IAuditLogQueryService auditLogQueryService)
+        IAuditLogQueryService auditLogQueryService,
+        JobConcurrencyGate concurrencyGate)
     {
         _schedulerFactory = schedulerFactory;
         _triggerFactory = triggerFactory;
@@ -37,6 +39,7 @@ public class JobsController : ControllerBase
         _jobQueryService = jobQueryService;
         _jobLogQueryService = jobLogQueryService;
         _auditLogQueryService = auditLogQueryService;
+        _concurrencyGate = concurrencyGate;
     }
 
     [HttpGet]
@@ -395,6 +398,7 @@ public class JobsController : ControllerBase
         var scheduler = await _schedulerFactory.GetScheduler();
         var jobKey = new JobKey(name, group);
         if (!await scheduler.CheckExists(jobKey)) return NotFound();
+        _concurrencyGate.MarkManualInterrupt(jobKey);
         bool interrupted = await scheduler.Interrupt(jobKey);
         return Ok(new { Message = interrupted ? "已傳送結束訊號。" : "無法結束，工作可能並未執行。" });
     }

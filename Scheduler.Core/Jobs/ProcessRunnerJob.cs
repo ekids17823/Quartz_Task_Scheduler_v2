@@ -17,12 +17,18 @@ public class ProcessRunnerJob : IJob
     private readonly ILogger<ProcessRunnerJob> _logger;
     private readonly IJobExecutionLogService _jobLogService;
     private readonly IConfiguration? _configuration;
+    private readonly JobConcurrencyGate _concurrencyGate;
 
-    public ProcessRunnerJob(ILogger<ProcessRunnerJob> logger, IJobExecutionLogService jobLogService, IConfiguration? configuration = null)
+    public ProcessRunnerJob(
+        ILogger<ProcessRunnerJob> logger,
+        IJobExecutionLogService jobLogService,
+        IConfiguration? configuration = null,
+        JobConcurrencyGate? concurrencyGate = null)
     {
         _logger = logger;
         _jobLogService = jobLogService;
         _configuration = configuration;
+        _concurrencyGate = concurrencyGate ?? new JobConcurrencyGate();
     }
 
     public async Task Execute(IJobExecutionContext context)
@@ -71,211 +77,239 @@ public class ProcessRunnerJob : IJob
         
         await SaveLog(triggerEventId, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, 0, true, null, null, null, null);
 
-        var concurrencyRule = dataMap.ContainsKey("ConcurrencyRule") ? dataMap.GetString("ConcurrencyRule") : "Parallel";
-        
-        var executingJobs = await context.Scheduler.GetCurrentlyExecutingJobs();
-        var otherInstances = System.Linq.Enumerable.Where(executingJobs, x => x.JobDetail.Key.Equals(jobKey) && x.FireInstanceId != context.FireInstanceId).ToList();
+        var concurrencyRule = dataMap.ContainsKey("ConcurrencyRule") ? (dataMap.GetString("ConcurrencyRule") ?? "Parallel") : "Parallel";
+        var enterResult = await _concurrencyGate.EnterAsync(
+            jobKey,
+            context.FireInstanceId,
+            correlationId,
+            concurrencyRule,
+            fireInstanceId => context.Scheduler.Interrupt(fireInstanceId));
 
-        if (otherInstances.Any())
+        if (!enterResult.Allowed)
         {
-            if (concurrencyRule == "DoNotStart")
-            {
-                _logger.LogInformation("Job {JobKey} aborted because another instance is running (Rule: DoNotStart).", jobKey);
-                await SaveLog(SchedulerEventIds.SkippedByConcurrency, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, 0, false, null, null, null, "因並發規則 (不要啟動新執行個體) 而跳過該次執行。");
-                return;
-            }
-            else if (concurrencyRule == "StopExisting")
-            {
-                _logger.LogInformation("Job {JobKey} stopping existing instances (Rule: StopExisting).", jobKey);
-                foreach(var inst in otherInstances)
-                {
-                    await context.Scheduler.Interrupt(inst.FireInstanceId);
-                }
-            }
-        }
-
-        var stopwatch = Stopwatch.StartNew();
-        bool isSuccess = false;
-        int? exitCode = null;
-        int? finalEventIdOverride = null;
-        int defaultMaxKb = int.TryParse(_configuration?["ProcessOutput:DefaultMaxCapturedKB"], out var parsedKb) ? parsedKb : 16;
-        int maxOutputKb = dataMap.ContainsKey("MaxOutputKB")
-            && int.TryParse(dataMap.GetString("MaxOutputKB"), out var configuredKb)
-            ? configuredKb
-            : defaultMaxKb;
-        maxOutputKb = Math.Clamp(maxOutputKb, 1, 1024);
-        var stdOutBuffer = new TailOutputBuffer(maxOutputKb);
-        var stdErrBuffer = new TailOutputBuffer(maxOutputKb);
-        string? errorMessage = null;
-
-        if (string.IsNullOrWhiteSpace(fileName))
-        {
-            errorMessage = "執行緒失敗: 未提供 FileName";
-            _logger.LogError(errorMessage);
-            await SaveLog(SchedulerEventIds.ActionFailed, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, stopwatch.ElapsedMilliseconds, false, null, null, null, errorMessage);
+            _logger.LogInformation("Job {JobKey} aborted because another instance is running (Rule: DoNotStart, RunningCorrelationId: {BlockingCorrelationId}).", jobKey, enterResult.BlockingCorrelationId);
+            await SaveLog(
+                SchedulerEventIds.SkippedByConcurrency,
+                correlationId,
+                jobKey.Name,
+                jobKey.Group,
+                DateTime.UtcNow,
+                0,
+                false,
+                null,
+                null,
+                null,
+                $"因並發規則 (DoNotStart) 略過：正在執行中的實例 CorrelationId={enterResult.BlockingCorrelationId}");
             return;
         }
 
-        // [129] 已建立工作處理程序
-        await SaveLog(SchedulerEventIds.ProcessCreated, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, stopwatch.ElapsedMilliseconds, true, null, null, null, null);
-
-        _logger.LogInformation("執行緒 [{JobKey}] 開始啟動程序: {FileName} {Arguments}", jobKey, fileName, arguments);
+        if (enterResult.StopExistingTimedOut)
+        {
+            _logger.LogWarning("Job {JobKey} StopExisting 等待舊實例結束逾時 15 秒，仍繼續啟動新實例。", jobKey);
+        }
 
         try
         {
-            bool isHidden = dataMap.ContainsKey("IsHidden") ? dataMap.GetBooleanValueFromString("IsHidden") : false;
+            var stopwatch = Stopwatch.StartNew();
+            bool isSuccess = false;
+            int? exitCode = null;
+            int? finalEventIdOverride = null;
+            int defaultMaxKb = int.TryParse(_configuration?["ProcessOutput:DefaultMaxCapturedKB"], out var parsedKb) ? parsedKb : 16;
+            int maxOutputKb = dataMap.ContainsKey("MaxOutputKB")
+                && int.TryParse(dataMap.GetString("MaxOutputKB"), out var configuredKb)
+                ? configuredKb
+                : defaultMaxKb;
+            maxOutputKb = Math.Clamp(maxOutputKb, 1, 1024);
+            var stdOutBuffer = new TailOutputBuffer(maxOutputKb);
+            var stdErrBuffer = new TailOutputBuffer(maxOutputKb);
+            string? errorMessage = null;
 
-            if (!string.IsNullOrWhiteSpace(workingDirectory) && !fileName.Contains('\\') && !fileName.Contains('/'))
+            if (string.IsNullOrWhiteSpace(fileName))
             {
-                string combinedPath = System.IO.Path.Combine(workingDirectory, fileName);
-                if (System.IO.File.Exists(combinedPath))
-                {
-                    fileName = combinedPath; // 修正為絕對路徑
-                }
+                errorMessage = "執行緒失敗: 未提供 FileName";
+                _logger.LogError(errorMessage);
+                await SaveLog(SchedulerEventIds.ActionFailed, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, stopwatch.ElapsedMilliseconds, false, null, null, null, errorMessage);
+                return;
             }
 
-            var processStartInfo = new ProcessStartInfo
-            {
-                FileName = fileName,
-                Arguments = arguments,
-                WorkingDirectory = workingDirectory
-            };
+            // [129] 已建立工作處理程序
+            await SaveLog(SchedulerEventIds.ProcessCreated, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, stopwatch.ElapsedMilliseconds, true, null, null, null, null);
 
-            if (isHidden)
-            {
-                processStartInfo.UseShellExecute = false;
-                processStartInfo.CreateNoWindow = true;
-                processStartInfo.RedirectStandardOutput = true;
-                processStartInfo.RedirectStandardError = true;
-                
-                // 解決中文 Windows 環境下呼叫 ping, ipconfig 等傳統 cmd 命令產生亂碼的問題
-                Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-                try 
-                {
-                    // 嘗試取得系統當前的 OEM CodePage (繁中通常為 950/Big5)
-                    int codePage = System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage;
-                    var encoding = Encoding.GetEncoding(codePage > 0 ? codePage : 950);
-                    processStartInfo.StandardOutputEncoding = encoding;
-                    processStartInfo.StandardErrorEncoding = encoding;
-                } 
-                catch 
-                {
-                    // 萬一找不到對應的編碼就退回 UTF-8
-                    processStartInfo.StandardOutputEncoding = Encoding.UTF8;
-                    processStartInfo.StandardErrorEncoding = Encoding.UTF8;
-                }
-            }
-            else
-            {
-                // 用原生的 Shell 彈出終端機畫面讓使用者肉眼可見並進行互動
-                processStartInfo.UseShellExecute = true;
-                processStartInfo.CreateNoWindow = false;
-                processStartInfo.RedirectStandardOutput = false;
-                processStartInfo.RedirectStandardError = false;
-            }
-
-            using var process = new Process { StartInfo = processStartInfo };
-
-            if (isHidden)
-            {
-                process.OutputDataReceived += (sender, e) =>
-                {
-                    if (!string.IsNullOrEmpty(e.Data))
-                    {
-                        stdOutBuffer.AppendLine(e.Data);
-                        _logger.LogDebug("[{JobKey}] STDOUT: {Data}", jobKey, e.Data);
-                    }
-                };
-
-                process.ErrorDataReceived += (sender, e) =>
-                {
-                    if (!string.IsNullOrEmpty(e.Data))
-                    {
-                        stdErrBuffer.AppendLine(e.Data);
-                        _logger.LogDebug("[{JobKey}] STDERR: {Data}", jobKey, e.Data);
-                    }
-                };
-            }
-
-            process.Start();
-            
-            // [100] 工作已開始
-            await SaveLog(SchedulerEventIds.WorkStarted, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, stopwatch.ElapsedMilliseconds, true, null, null, null, null);
-            // [200] 動作已經啟動
-            await SaveLog(SchedulerEventIds.ActionStarted, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, stopwatch.ElapsedMilliseconds, true, null, null, null, null);
-            if (isHidden)
-            {
-                process.BeginOutputReadLine();
-                process.BeginErrorReadLine();
-            }
-
-            // 超時 / 中斷 處理機制
-            using var cts = new CancellationTokenSource();
-            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken, cts.Token);
-            
-            if (maxRunTimeSeconds.HasValue && maxRunTimeSeconds.Value > 0)
-            {
-                cts.CancelAfter(TimeSpan.FromSeconds(maxRunTimeSeconds.Value));
-            }
+            _logger.LogInformation("執行緒 [{JobKey}] 開始啟動程序: {FileName} {Arguments}", jobKey, fileName, arguments);
 
             try
             {
-                await process.WaitForExitAsync(linkedCts.Token);
-                exitCode = process.ExitCode;
-                var rawRule = dataMap.ContainsKey("SuccessExitCodes") ? dataMap.GetString("SuccessExitCodes") : null;
-                var effectiveRule = string.IsNullOrWhiteSpace(rawRule) ? "0" : rawRule.Trim();
-                isSuccess = ExitCodeMatcher.IsSuccess(exitCode.Value, effectiveRule);
-                if (!isSuccess)
+                bool isHidden = dataMap.ContainsKey("IsHidden") ? dataMap.GetBooleanValueFromString("IsHidden") : false;
+
+                if (!string.IsNullOrWhiteSpace(workingDirectory) && !fileName.Contains('\\') && !fileName.Contains('/'))
                 {
-                    finalEventIdOverride = SchedulerEventIds.ActionFailed;
-                    errorMessage = $"執行程序結束，傳回結束代碼：{exitCode}（不在允許的成功代碼 {effectiveRule} 內）";
+                    string combinedPath = System.IO.Path.Combine(workingDirectory, fileName);
+                    if (System.IO.File.Exists(combinedPath))
+                    {
+                        fileName = combinedPath; // 修正為絕對路徑
+                    }
                 }
-            }
-            catch (OperationCanceledException)
-            {
-                if (cts.IsCancellationRequested)
+
+                var processStartInfo = new ProcessStartInfo
                 {
-                    errorMessage = $"執行時間超過上限 {maxRunTimeSeconds} 秒！觸發強制中斷。";
-                    _logger.LogWarning("[{JobKey}] {Msg}", jobKey, errorMessage);
+                    FileName = fileName,
+                    Arguments = arguments,
+                    WorkingDirectory = workingDirectory
+                };
+
+                if (isHidden)
+                {
+                    processStartInfo.UseShellExecute = false;
+                    processStartInfo.CreateNoWindow = true;
+                    processStartInfo.RedirectStandardOutput = true;
+                    processStartInfo.RedirectStandardError = true;
+                    
+                    // 解決中文 Windows 環境下呼叫 ping, ipconfig 等傳統 cmd 命令產生亂碼的問題
+                    Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+                    try 
+                    {
+                        // 嘗試取得系統當前的 OEM CodePage (繁中通常為 950/Big5)
+                        int codePage = System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage;
+                        var encoding = Encoding.GetEncoding(codePage > 0 ? codePage : 950);
+                        processStartInfo.StandardOutputEncoding = encoding;
+                        processStartInfo.StandardErrorEncoding = encoding;
+                    } 
+                    catch 
+                    {
+                        // 萬一找不到對應的編碼就退回 UTF-8
+                        processStartInfo.StandardOutputEncoding = Encoding.UTF8;
+                        processStartInfo.StandardErrorEncoding = Encoding.UTF8;
+                    }
                 }
                 else
                 {
-                    errorMessage = "已被外部強制中斷（可能是使用者手動結束或並發規則觸發）。";
-                    _logger.LogWarning("[{JobKey}] {Msg}", jobKey, errorMessage);
+                    // 用原生的 Shell 彈出終端機畫面讓使用者肉眼可見並進行互動
+                    processStartInfo.UseShellExecute = true;
+                    processStartInfo.CreateNoWindow = false;
+                    processStartInfo.RedirectStandardOutput = false;
+                    processStartInfo.RedirectStandardError = false;
                 }
+
+                using var process = new Process { StartInfo = processStartInfo };
+
+                if (isHidden)
+                {
+                    process.OutputDataReceived += (sender, e) =>
+                    {
+                        if (!string.IsNullOrEmpty(e.Data))
+                        {
+                            stdOutBuffer.AppendLine(e.Data);
+                            _logger.LogDebug("[{JobKey}] STDOUT: {Data}", jobKey, e.Data);
+                        }
+                    };
+
+                    process.ErrorDataReceived += (sender, e) =>
+                    {
+                        if (!string.IsNullOrEmpty(e.Data))
+                        {
+                            stdErrBuffer.AppendLine(e.Data);
+                            _logger.LogDebug("[{JobKey}] STDERR: {Data}", jobKey, e.Data);
+                        }
+                    };
+                }
+
+                process.Start();
                 
-                isSuccess = false;
-                finalEventIdOverride = SchedulerEventIds.ActionStopped;
-                var terminationError = await TerminateProcessTreeAsync(process);
-                if (terminationError != null)
+                // [100] 工作已開始
+                await SaveLog(SchedulerEventIds.WorkStarted, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, stopwatch.ElapsedMilliseconds, true, null, null, null, null);
+                // [200] 動作已經啟動
+                await SaveLog(SchedulerEventIds.ActionStarted, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, stopwatch.ElapsedMilliseconds, true, null, null, null, null);
+                if (isHidden)
                 {
-                    errorMessage += $" {terminationError}";
-                    _logger.LogError("[{JobKey}] {TerminationError}", jobKey, terminationError);
+                    process.BeginOutputReadLine();
+                    process.BeginErrorReadLine();
                 }
 
-                if (process.HasExited)
+                // 超時 / 中斷 處理機制
+                using var cts = new CancellationTokenSource();
+                using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken, cts.Token);
+                
+                if (maxRunTimeSeconds.HasValue && maxRunTimeSeconds.Value > 0)
                 {
+                    cts.CancelAfter(TimeSpan.FromSeconds(maxRunTimeSeconds.Value));
+                }
+
+                try
+                {
+                    await process.WaitForExitAsync(linkedCts.Token);
                     exitCode = process.ExitCode;
+                    var rawRule = dataMap.ContainsKey("SuccessExitCodes") ? dataMap.GetString("SuccessExitCodes") : null;
+                    var effectiveRule = string.IsNullOrWhiteSpace(rawRule) ? "0" : rawRule.Trim();
+                    isSuccess = ExitCodeMatcher.IsSuccess(exitCode.Value, effectiveRule);
+                    if (!isSuccess)
+                    {
+                        finalEventIdOverride = SchedulerEventIds.ActionFailed;
+                        errorMessage = $"執行程序結束，傳回結束代碼：{exitCode}（不在允許的成功代碼 {effectiveRule} 內）";
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    if (cts.IsCancellationRequested)
+                    {
+                        errorMessage = $"執行時間超過上限 {maxRunTimeSeconds} 秒！觸發強制中斷。";
+                        _logger.LogWarning("[{JobKey}] {Msg}", jobKey, errorMessage);
+                    }
+                    else
+                    {
+                        var interruptInfo = _concurrencyGate.GetInterruptInfo(jobKey, context.FireInstanceId);
+                        errorMessage = interruptInfo == null
+                            ? "已被外部強制中斷：來源=未知外部要求。"
+                            : string.IsNullOrWhiteSpace(interruptInfo.TriggeredByCorrelationId)
+                                ? $"已被強制中斷：中斷來源={interruptInfo.Source}"
+                                : $"已被強制中斷：中斷來源={interruptInfo.Source}，新實例 CorrelationId={interruptInfo.TriggeredByCorrelationId}";
+                        _logger.LogWarning("[{JobKey}] {Msg}", jobKey, errorMessage);
+                    }
+                    
+                    isSuccess = false;
+                    finalEventIdOverride = SchedulerEventIds.ActionStopped;
+                    var terminationError = await TerminateProcessTreeAsync(process);
+                    if (terminationError != null)
+                    {
+                        errorMessage += $" {terminationError}";
+                        _logger.LogError("[{JobKey}] {TerminationError}", jobKey, terminationError);
+                    }
+
+                    if (process.HasExited)
+                    {
+                        exitCode = process.ExitCode;
+                    }
+                }
+
+                if (exitCode.HasValue)
+                {
+                    _logger.LogInformation("執行緒 [{JobKey}] 結束，Exit Code: {ExitCode}", jobKey, exitCode);
                 }
             }
-
-            if (exitCode.HasValue)
+            catch (Exception ex)
             {
-                _logger.LogInformation("執行緒 [{JobKey}] 結束，Exit Code: {ExitCode}", jobKey, exitCode);
+                var displayWorkDir = string.IsNullOrWhiteSpace(workingDirectory) ? "(未指定)" : workingDirectory;
+                errorMessage = $"無法啟動程序：FileName={fileName}，WorkingDirectory={displayWorkDir}，錯誤：{ex.Message}{Environment.NewLine}{ex}";
+                _logger.LogError(ex, "執行緒 [{JobKey}] 發生未預期的錯誤。FileName={FileName}, WorkingDirectory={WorkingDirectory}", jobKey, fileName, displayWorkDir);
+                isSuccess = false;
             }
-        }
-        catch (Exception ex)
-        {
-            var displayWorkDir = string.IsNullOrWhiteSpace(workingDirectory) ? "(未指定)" : workingDirectory;
-            errorMessage = $"無法啟動程序：FileName={fileName}，WorkingDirectory={displayWorkDir}，錯誤：{ex.Message}{Environment.NewLine}{ex}";
-            _logger.LogError(ex, "執行緒 [{JobKey}] 發生未預期的錯誤。FileName={FileName}, WorkingDirectory={WorkingDirectory}", jobKey, fileName, displayWorkDir);
-            isSuccess = false;
+            finally
+            {
+                stopwatch.Stop();
+                if (enterResult.StopExistingTimedOut)
+                {
+                    const string timeoutNote = "等待舊實例結束逾時 15 秒";
+                    errorMessage = string.IsNullOrWhiteSpace(errorMessage)
+                        ? timeoutNote
+                        : $"{timeoutNote}；{errorMessage}";
+                }
+
+                int finalEventId = finalEventIdOverride ?? (isSuccess ? SchedulerEventIds.ActionCompleted : (errorMessage != null && errorMessage.Contains("強制中斷") ? SchedulerEventIds.ActionStopped : SchedulerEventIds.ActionFailed));
+                await SaveLog(finalEventId, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, stopwatch.ElapsedMilliseconds, isSuccess, exitCode, stdOutBuffer.BuildString(), stdErrBuffer.BuildString(), errorMessage);
+            }
         }
         finally
         {
-            stopwatch.Stop();
-            int finalEventId = finalEventIdOverride ?? (isSuccess ? SchedulerEventIds.ActionCompleted : (errorMessage != null && errorMessage.Contains("強制中斷") ? SchedulerEventIds.ActionStopped : SchedulerEventIds.ActionFailed));
-            await SaveLog(finalEventId, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, stopwatch.ElapsedMilliseconds, isSuccess, exitCode, stdOutBuffer.BuildString(), stdErrBuffer.BuildString(), errorMessage);
+            _concurrencyGate.Exit(jobKey, context.FireInstanceId);
         }
     }
 

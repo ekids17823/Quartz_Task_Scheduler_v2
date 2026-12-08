@@ -52,6 +52,7 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddSingleton<ShutdownReasonTracker>();
+builder.Services.AddSingleton<JobConcurrencyGate>();
 builder.Services.AddSingleton<ITriggerFactory, TriggerFactory>();
 var schedulerDatabase = earlyDb;
 builder.Services.AddSingleton<ISchedulerDatabase>(schedulerDatabase);

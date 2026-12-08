@@ -667,6 +667,40 @@ public class JobsApiIntegrationTests : IClassFixture<JobsApiIntegrationFixture>
         Assert.DoesNotContain(logs!, l => l.EventId == 107);
     }
 
+    [Fact]
+    public async Task R11_DoNotStart_ConcurrentTriggersInApi_WritesOneCompletionAndOne322WithCorrelationId()
+    {
+        var request = CreateIntervalRequest("R11ConcurrentApi");
+        request.FileName = "ping.exe";
+        request.Arguments = "-n 3 -w 500 127.0.0.1";
+        request.ConcurrencyRule = "DoNotStart";
+        request.IsHidden = true;
+        (await _client.PostAsJsonAsync("/api/jobs", request)).EnsureSuccessStatusCode();
+
+        // 同時發出兩次手動觸發
+        await Task.WhenAll(
+            _client.PostAsync($"/api/jobs/{request.JobGroup}/{request.JobName}/trigger", null),
+            _client.PostAsync($"/api/jobs/{request.JobGroup}/{request.JobName}/trigger", null));
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        List<JobLogEntry>? logs = null;
+        while (sw.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            logs = await _client.GetFromJsonAsync<List<JobLogEntry>>($"/api/jobs/{request.JobGroup}/{request.JobName}/logs");
+            if (logs != null && logs.Any(l => l.EventId == 201) && logs.Any(l => l.EventId == 322))
+            {
+                break;
+            }
+
+            await Task.Delay(150);
+        }
+
+        Assert.NotNull(logs);
+        var completed = Assert.Single(logs!, l => l.EventId == 201);
+        var skipped = Assert.Single(logs!, l => l.EventId == 322);
+        Assert.Contains(completed.CorrelationId, skipped.ErrorMessage);
+    }
+
     private async Task<JobLogEntry?> WaitForFinalEventAsync(string group, string name, int timeoutSeconds = 8)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
