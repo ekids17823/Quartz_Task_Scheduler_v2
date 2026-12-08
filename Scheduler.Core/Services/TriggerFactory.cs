@@ -121,7 +121,7 @@ public class TriggerFactory : ITriggerFactory
             {
                 x.WithInterval(interval).RepeatForever();
 
-                if (misfireActionFireAndProceed) x.WithMisfireHandlingInstructionIgnoreMisfires();
+                if (misfireActionFireAndProceed) x.WithMisfireHandlingInstructionNowWithExistingCount();
                 else x.WithMisfireHandlingInstructionNextWithExistingCount();
             });
             return true;

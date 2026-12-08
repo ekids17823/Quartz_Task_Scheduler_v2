@@ -227,4 +227,38 @@ public class TriggerFactoryTests
 
         Assert.Null(operable.GetNextFireTimeUtc());
     }
+
+    [Fact]
+    public void R08_IntervalWithMisfire_UpdateAfterMisfire_FiresOnceNowThenNextInterval()
+    {
+        var start = DateTimeOffset.UtcNow.AddMinutes(5);
+        var triggerDto = new TriggerDto
+        {
+            TriggerName = "IntervalMisfire",
+            TriggerGroup = "TestGroup",
+            StartAt = start,
+            RepeatInterval = 1,
+            RepeatIntervalUnit = "Minute",
+            UiTabType = "Interval"
+        };
+
+        var built = _factory.BuildForCreate(_jobKey, triggerDto, misfireActionFireAndProceed: true, now: DateTimeOffset.UtcNow);
+        var operable = Assert.IsAssignableFrom<Quartz.Spi.IOperableTrigger>(built);
+
+        var twoHoursAgo = DateTimeOffset.UtcNow.AddHours(-2);
+        operable.StartTimeUtc = twoHoursAgo;
+        operable.SetNextFireTimeUtc(twoHoursAgo);
+
+        var beforeUpdate = DateTimeOffset.UtcNow;
+        operable.UpdateAfterMisfire(null);
+        var afterUpdate = DateTimeOffset.UtcNow;
+
+        var nextFire = operable.GetNextFireTimeUtc();
+        Assert.NotNull(nextFire);
+        Assert.InRange(nextFire!.Value, beforeUpdate.AddSeconds(-2), afterUpdate.AddSeconds(2));
+
+        var followingFire = operable.GetFireTimeAfter(nextFire);
+        Assert.NotNull(followingFire);
+        Assert.Equal(TimeSpan.FromMinutes(1), followingFire!.Value - nextFire.Value);
+    }
 }
