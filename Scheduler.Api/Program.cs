@@ -182,6 +182,7 @@ using (var connection = new SqliteConnection(connString))
     // 2. 註冊 Quartz
     var configuredMaxConcurrency = builder.Configuration.GetValue<int?>("Quartz:ThreadPool:MaxConcurrency") ?? 50;
     var configuredMisfireThresholdSeconds = Math.Max(1, builder.Configuration.GetValue<int?>("Quartz:MisfireThresholdSeconds") ?? 60);
+    builder.Services.AddSingleton<MisfireRecorderListener>();
     builder.Services.AddQuartz(q =>
     {
         q.AddTriggerListener<MisfireRecorderListener>();

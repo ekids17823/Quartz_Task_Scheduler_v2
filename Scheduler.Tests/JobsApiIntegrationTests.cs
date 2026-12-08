@@ -550,7 +550,7 @@ public class JobsApiIntegrationTests
         request.MisfireActionFireAndProceed = false;
         (await _client.PostAsJsonAsync("/api/jobs", request)).EnsureSuccessStatusCode();
 
-        var listener = new Scheduler.Core.Services.MisfireRecorderListener(
+        using var listener = new Scheduler.Core.Services.MisfireRecorderListener(
             _services.GetRequiredService<ISchedulerFactory>(),
             _services.GetRequiredService<Scheduler.Core.Services.IJobExecutionLogService>(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<Scheduler.Core.Services.MisfireRecorderListener>.Instance);
@@ -572,6 +572,7 @@ public class JobsApiIntegrationTests
             .Build();
         cleanupTrigger.SetNextFireTimeUtc(missedUtc);
         await listener.TriggerMisfired(cleanupTrigger);
+        await listener.FlushAsync();
 
         var logs = await _client.GetFromJsonAsync<List<JobLogEntry>>($"/api/jobs/{request.JobGroup}/{request.JobName}/logs");
         var missedLog = Assert.Single(logs!, l => l.EventId == 330);
