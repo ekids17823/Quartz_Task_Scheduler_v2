@@ -339,6 +339,36 @@ public class TriggerFactoryTests
     }
 
     [Fact]
+    public void R18_EndAtTrigger_StopsFiringAfterEndAt()
+    {
+        var now = new DateTimeOffset(2026, 12, 8, 9, 0, 0, TimeSpan.FromHours(8));
+        var startAt = new DateTimeOffset(2026, 12, 8, 10, 0, 0, TimeSpan.FromHours(8));
+        var endAt = new DateTimeOffset(2026, 12, 8, 10, 25, 0, TimeSpan.FromHours(8));
+
+        var vm = new Scheduler.Ui.ViewModels.EditTriggerViewModel
+        {
+            IsOneTime = false,
+            IsInterval = true,
+            IntervalValue = 10,
+            IntervalUnitIndex = 0,
+            StartAtDate = startAt.Date,
+            StartAtTimeString = startAt.ToString("HH:mm:ss"),
+            HasEndDate = true,
+            EndAtDate = endAt.Date,
+            EndAtTimeString = endAt.ToString("HH:mm:ss")
+        };
+
+        Assert.Null(vm.ValidateInput());
+        var dto = vm.ToDto();
+        var trigger = _factory.BuildForCreate(_jobKey, dto, misfireActionFireAndProceed: false, now: now);
+        var operable = Assert.IsAssignableFrom<Quartz.Spi.IOperableTrigger>(trigger);
+
+        var fireTimes = TriggerUtils.ComputeFireTimes(operable, null, 10);
+        Assert.Equal(3, fireTimes.Count); // 10:00, 10:10, 10:20（10:30 超過 EndAt 10:25 不再觸發）
+        Assert.All(fireTimes, ft => Assert.True(ft <= endAt));
+    }
+
+    [Fact]
     public void R09_IsActiveWeek_UsesScheduledFireTimeAcrossMidnightBoundary()
     {
         var anchorSunday = new DateTime(2026, 11, 29); // 11/29(日)~12/5(六) 為執行週

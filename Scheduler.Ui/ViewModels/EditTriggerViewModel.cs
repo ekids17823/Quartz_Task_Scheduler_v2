@@ -59,6 +59,14 @@ public partial class EditTriggerViewModel : ObservableObject
     [ObservableProperty]
     private bool _hasEndDate;
 
+    partial void OnHasEndDateChanged(bool value)
+    {
+        if (value && !EndAtDate.HasValue)
+        {
+            EndAtDate = StartAtDate ?? DateTime.Today;
+        }
+    }
+
     [ObservableProperty]
     private bool _isRepeating;
 

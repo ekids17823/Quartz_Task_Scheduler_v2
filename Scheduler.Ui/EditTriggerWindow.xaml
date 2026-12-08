@@ -60,10 +60,16 @@
                 <!-- 右側：動態面板 -->
                 <StackPanel Grid.Column="2" Margin="15,10,10,10">
                     
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,20">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                         <TextBlock Text="開始(S):" VerticalAlignment="Center" Margin="0,0,10,0"/>
                         <DatePicker SelectedDate="{Binding StartAtDate}" VerticalAlignment="Center" Width="150" Margin="0,0,10,0"/>
                         <local:TimePickerControl Time="{Binding StartAtTimeString, Mode=TwoWay}" VerticalAlignment="Center"/>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                        <CheckBox Content="到期(X):" IsChecked="{Binding HasEndDate}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <DatePicker SelectedDate="{Binding EndAtDate}" IsEnabled="{Binding HasEndDate}" VerticalAlignment="Center" Width="150" Margin="0,0,10,0"/>
+                        <local:TimePickerControl Time="{Binding EndAtTimeString, Mode=TwoWay}" IsEnabled="{Binding HasEndDate}" VerticalAlignment="Center"/>
                     </StackPanel>
                     
                     <Grid>
