@@ -24,19 +24,22 @@ public class ProcessRunnerJob : IJob
     private readonly IConfiguration? _configuration;
     private readonly JobConcurrencyGate _concurrencyGate;
     private readonly TimeProvider _timeProvider;
+    private readonly MisfireOriginalTimeStore? _misfireOriginalTimeStore;
 
     public ProcessRunnerJob(
         ILogger<ProcessRunnerJob> logger,
         IJobExecutionLogService jobLogService,
         IConfiguration? configuration = null,
         JobConcurrencyGate? concurrencyGate = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        MisfireOriginalTimeStore? misfireOriginalTimeStore = null)
     {
         _logger = logger;
         _jobLogService = jobLogService;
         _configuration = configuration;
         _concurrencyGate = concurrencyGate ?? new JobConcurrencyGate();
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _misfireOriginalTimeStore = misfireOriginalTimeStore;
     }
 
     public async Task Execute(IJobExecutionContext context)
@@ -56,6 +59,9 @@ public class ProcessRunnerJob : IJob
         var triggerReason = dataMap.GetStringOrDefault("TriggerReason");
         bool isManual = triggerReason == "Manual";
         bool isRetry = triggerReason == "Retry";
+        DateTimeOffset originalMissedUtc = default;
+        bool hasOriginalMissed = context.Trigger != null
+            && _misfireOriginalTimeStore?.TryConsume(context.Trigger.Key, out originalMissedUtc) == true;
 
         // 補跑時間窗檢查（最開頭：週規則之前、寫 107 之前；排除手動、重試與重複型 SimpleTrigger）
         bool misfireFireAndProceed = dataMap.GetBoolOrDefault("MisfireActionFireAndProceed", true);
@@ -67,10 +73,12 @@ public class ProcessRunnerJob : IJob
             var nowUtc = _timeProvider.GetUtcNow();
             var graceWindow = TimeSpan.FromMinutes(graceMinutes);
             var checkPoint = nowUtc - graceWindow - TimeSpan.FromMilliseconds(1);
-            var candidateFire = context.Trigger.GetFireTimeAfter(checkPoint);
+            var candidateFire = context.Trigger!.GetFireTimeAfter(checkPoint);
             if (!candidateFire.HasValue || candidateFire.Value > nowUtc)
             {
-                var missedAt = context.ScheduledFireTimeUtc ?? context.FireTimeUtc;
+                var missedAt = hasOriginalMissed
+                    ? originalMissedUtc
+                    : (context.ScheduledFireTimeUtc ?? context.FireTimeUtc);
                 var msg = $"錯過排程超過補跑時間窗：原排定時間 {missedAt.ToLocalTime():yyyy/MM/dd HH:mm:ss}，時間窗 {graceMinutes} 分鐘，未執行。";
                 _logger.LogWarning("Job {JobKey} skipped due to misfire grace window ({Grace}m).", jobKey, graceMinutes);
                 await SaveLog(

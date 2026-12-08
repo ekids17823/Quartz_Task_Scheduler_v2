@@ -174,6 +174,54 @@ public sealed class MisfireGraceTests
         Assert.NotNull(withinGrace);
     }
 
+    [Fact]
+    public async Task M1_SkippedByMisfireGrace_UsesOriginalMissedTimeFromListener()
+    {
+        var store = new MisfireOriginalTimeStore();
+        using var listener = new MisfireRecorderListener(
+            _services.GetRequiredService<ISchedulerFactory>(),
+            _services.GetRequiredService<IJobExecutionLogService>(),
+            NullLogger<MisfireRecorderListener>.Instance,
+            store);
+
+        var baseOffset = TimeZoneInfo.Local.GetUtcOffset(DateTime.Now);
+        var originalMissedAt = new DateTimeOffset(DateTimeOffset.Now.AddDays(1).Date.AddHours(9), baseOffset);
+        var catchUpRunAt = originalMissedAt.AddHours(2); // 11:00（模擬 FireAndProceed 重設 ScheduledFireTimeUtc 為當下）
+
+        var jobName = await CreateCronJobAsync("M1OriginalMissedTime", 10, true, originalMissedAt);
+        var scheduler = await _services.GetRequiredService<ISchedulerFactory>().GetScheduler();
+        var detail = await scheduler.GetJobDetail(new JobKey(jobName, "MGTests"));
+        var triggers = await scheduler.GetTriggersOfJob(new JobKey(jobName, "MGTests"));
+        var trigger = (IOperableTrigger)triggers.First();
+
+        // 步驟 1：TriggerMisfired 紀錄原本錯過的排定時間 09:00
+        trigger.SetNextFireTimeUtc(originalMissedAt.ToUniversalTime());
+        await listener.TriggerMisfired(trigger);
+        await listener.FlushAsync();
+
+        // 步驟 2：模擬 FireAndProceed 後 ScheduledFireTimeUtc 變成 11:00 才觸發 Execute
+        trigger.FireInstanceId = Guid.NewGuid().ToString("N");
+        var bundle = new TriggerFiredBundle(detail!, trigger, null, false, catchUpRunAt, catchUpRunAt, null, null);
+        var context = new JobExecutionContextImpl(scheduler, bundle, null!);
+
+        using var scope = _services.CreateScope();
+        var runner = new ProcessRunnerJob(
+            NullLogger<ProcessRunnerJob>.Instance,
+            scope.ServiceProvider.GetRequiredService<IJobExecutionLogService>(),
+            scope.ServiceProvider.GetRequiredService<IConfiguration>(),
+            scope.ServiceProvider.GetRequiredService<JobConcurrencyGate>(),
+            new FakeTimeProvider(catchUpRunAt),
+            store);
+
+        await runner.Execute(context);
+
+        var logs = await _client.GetFromJsonAsync<List<JobLogEntry>>($"/api/jobs/MGTests/{jobName}/logs");
+        var skipped331 = Assert.Single(logs!, l => l.EventId == 331);
+        Assert.Contains(originalMissedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm:ss"), skipped331.ErrorMessage);
+        Assert.DoesNotContain(catchUpRunAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm:ss"), skipped331.ErrorMessage);
+        Assert.False(store.TryConsume(trigger.Key, out _));
+    }
+
     private async Task<string> CreateCronJobAsync(string jobName, int graceMinutes, bool misfireAction, DateTimeOffset startAt)
     {
         var request = new ScheduleRequest

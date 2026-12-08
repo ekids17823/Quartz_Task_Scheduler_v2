@@ -24,6 +24,7 @@ public sealed class MisfireRecorderListener : TriggerListenerSupport, IDisposabl
     private readonly ISchedulerFactory _schedulerFactory;
     private readonly IJobExecutionLogService _jobLogService;
     private readonly ILogger<MisfireRecorderListener> _logger;
+    private readonly MisfireOriginalTimeStore? _originalTimeStore;
     private readonly Channel<MisfireQueueEntry> _channel;
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _workerTask;
@@ -32,11 +33,13 @@ public sealed class MisfireRecorderListener : TriggerListenerSupport, IDisposabl
     public MisfireRecorderListener(
         ISchedulerFactory schedulerFactory,
         IJobExecutionLogService jobLogService,
-        ILogger<MisfireRecorderListener> logger)
+        ILogger<MisfireRecorderListener> logger,
+        MisfireOriginalTimeStore? originalTimeStore = null)
     {
         _schedulerFactory = schedulerFactory;
         _jobLogService = jobLogService;
         _logger = logger;
+        _originalTimeStore = originalTimeStore;
         _channel = Channel.CreateBounded<MisfireQueueEntry>(new BoundedChannelOptions(4096)
         {
             SingleReader = true,
@@ -59,6 +62,11 @@ public sealed class MisfireRecorderListener : TriggerListenerSupport, IDisposabl
             }
 
             var scheduledTimeUtc = trigger.GetNextFireTimeUtc();
+            if (scheduledTimeUtc.HasValue)
+            {
+                _originalTimeStore?.Record(trigger.Key, scheduledTimeUtc.Value);
+            }
+
             var scheduledText = scheduledTimeUtc.HasValue
                 ? scheduledTimeUtc.Value.ToLocalTime().ToString("yyyy/MM/dd HH:mm:ss")
                 : "未知";
