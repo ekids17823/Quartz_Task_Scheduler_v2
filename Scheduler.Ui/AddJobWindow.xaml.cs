@@ -9,11 +9,11 @@ namespace Scheduler.Ui;
 
 public partial class AddJobWindow : FluentWindow
 {
-    public AddJobWindow(JobItemViewModel? existingJob = null)
+    public AddJobWindow(JobItemViewModel? existingJob = null, SchedulerApiService? apiService = null)
     {
         InitializeComponent();
         ApplicationThemeManager.Apply(ApplicationTheme.Light);
-        DataContext = new AddJobViewModel(existingJob);
+        DataContext = new AddJobViewModel(existingJob, apiService);
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e)

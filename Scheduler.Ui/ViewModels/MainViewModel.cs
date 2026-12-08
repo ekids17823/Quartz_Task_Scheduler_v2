@@ -51,9 +51,11 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty]
     private string _apiHostName = string.Empty;
 
-    public MainViewModel()
+    public SchedulerApiService ApiService => _apiService;
+
+    public MainViewModel(SchedulerApiService? apiService = null)
     {
-        _apiService = new SchedulerApiService();
+        _apiService = apiService ?? App.GetSharedApiService();
         _connectionLog = new ConnectionDiagnosticsLog();
         ApiHostName = _apiService.BaseUrl;
 
@@ -274,7 +276,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     [RelayCommand]
     private void OpenAddJob()
     {
-        var window = new AddJobWindow();
+        var window = new AddJobWindow(apiService: _apiService);
         if (window.ShowDialog() == true)
         {
             _ = LoadJobsAsync(); // Reload jobs after addition
@@ -285,7 +287,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     private void EditJob()
     {
         if (SelectedJob == null) return;
-        var window = new AddJobWindow(SelectedJob);
+        var window = new AddJobWindow(SelectedJob, _apiService);
         if (window.ShowDialog() == true)
         {
             _ = LoadJobsAsync(); // Reload jobs after addition
@@ -485,14 +487,14 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     private void ViewLogs()
     {
         if (SelectedJob == null) return;
-        var window = new LogViewerWindow(SelectedJob.JobGroup, SelectedJob.JobName);
+        var window = new LogViewerWindow(SelectedJob.JobGroup, SelectedJob.JobName, _apiService);
         window.ShowDialog();
     }
 
     [RelayCommand]
     private void ViewSystemLogs()
     {
-        var window = new SystemLogViewerWindow();
+        var window = new SystemLogViewerWindow(_apiService);
         window.ShowDialog();
     }
 

@@ -154,9 +154,11 @@ public partial class AddJobViewModel : ObservableObject
     public ObservableCollection<TriggerDto> Triggers { get; } = new();
     public ObservableCollection<JobLogEntryViewModel> Logs { get; } = new();
 
-    public AddJobViewModel(JobItemViewModel? existingJob = null)
+    public SchedulerApiService ApiService => _apiService;
+
+    public AddJobViewModel(JobItemViewModel? existingJob = null, SchedulerApiService? apiService = null)
     {
-        _apiService = new SchedulerApiService();
+        _apiService = apiService ?? App.GetSharedApiService();
 
         if (existingJob != null)
         {
@@ -308,7 +310,7 @@ public partial class AddJobViewModel : ObservableObject
     [RelayCommand]
     private void AddTrigger()
     {
-        var vm = new EditTriggerViewModel();
+        var vm = new EditTriggerViewModel(null, _apiService);
         var window = new EditTriggerWindow(vm);
         if (window.ShowDialog() == true)
         {
@@ -320,7 +322,7 @@ public partial class AddJobViewModel : ObservableObject
     private void EditTrigger()
     {
         if (SelectedTrigger == null) return;
-        var vm = new EditTriggerViewModel(SelectedTrigger);
+        var vm = new EditTriggerViewModel(SelectedTrigger, _apiService);
         var window = new EditTriggerWindow(vm);
         if (window.ShowDialog() == true)
         {

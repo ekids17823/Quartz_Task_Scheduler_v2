@@ -11,11 +11,11 @@ public partial class SystemLogViewerWindow : FluentWindow
 {
     private readonly SchedulerApiService _apiService;
 
-    public SystemLogViewerWindow()
+    public SystemLogViewerWindow(SchedulerApiService? apiService = null)
     {
         ApplicationThemeManager.Apply(ApplicationTheme.Light);
         InitializeComponent();
-        _apiService = new SchedulerApiService();
+        _apiService = apiService ?? App.GetSharedApiService();
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)

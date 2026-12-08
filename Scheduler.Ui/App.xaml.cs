@@ -2,16 +2,30 @@
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Threading;
+using Scheduler.Ui.Services;
 
 namespace Scheduler.Ui;
 
 public partial class App : Application
 {
+    public SchedulerApiService ApiService { get; } = new();
+
+    public static SchedulerApiService GetSharedApiService()
+    {
+        return (Current as App)?.ApiService ?? new SchedulerApiService();
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        ApiService.Dispose();
+        base.OnExit(e);
     }
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)

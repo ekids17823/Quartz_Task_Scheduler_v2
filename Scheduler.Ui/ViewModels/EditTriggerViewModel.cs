@@ -215,9 +215,11 @@ public partial class EditTriggerViewModel : ObservableObject
         MonthlyDaysText = sel.Count == 0 ? "1" : string.Join(",", System.Linq.Enumerable.Select(sel, x => x.Value));
     }
 
+    public SchedulerApiService ApiService => _apiService;
+
     public EditTriggerViewModel(TriggerDto? existing = null, SchedulerApiService? apiService = null)
     {
-        _apiService = apiService ?? new SchedulerApiService();
+        _apiService = apiService ?? App.GetSharedApiService();
         string[] mNames = {"一月","二月","三月","四月","五月","六月","七月","八月","九月","十月","十一月","十二月"};
         for (int i=0; i<12; i++) MonthsList.Add(new MonthDayItem(mNames[i], (i+1).ToString(), UpdateMonthsSummary));
         foreach(var m in MonthsList) m.IsSelected = true;

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Scheduler.Core.Models;
+using Scheduler.Ui.Services;
 using Scheduler.Ui.ViewModels;
 using Xunit;
 
@@ -66,5 +67,18 @@ public class EditTriggerViewModelTests
         });
 
         Assert.Equal(t2, vm.NextFireTime);
+    }
+
+    [Fact]
+    public void R14_SharedApiService_ReusedAcrossViewModels()
+    {
+        using var sharedApiService = new SchedulerApiService();
+        var mainVm = new MainViewModel(sharedApiService);
+        var addVm = new AddJobViewModel(null, sharedApiService);
+        var editVm = new EditTriggerViewModel(null, sharedApiService);
+
+        Assert.Same(sharedApiService, mainVm.ApiService);
+        Assert.Same(sharedApiService, addVm.ApiService);
+        Assert.Same(sharedApiService, editVm.ApiService);
     }
 }

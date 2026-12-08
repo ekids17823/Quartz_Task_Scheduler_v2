@@ -20,7 +20,7 @@ public partial class LogViewerWindow : FluentWindow
         InitializeComponent();
         _jobGroup = group;
         _jobName = name;
-        _apiService = apiService ?? new SchedulerApiService();
+        _apiService = apiService ?? App.GetSharedApiService();
         Title = $"排程執行紀錄: {_jobGroup}.{_jobName}";
     }
 
