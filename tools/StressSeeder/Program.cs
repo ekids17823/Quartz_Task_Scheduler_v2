@@ -17,7 +17,8 @@ public sealed record StressSeederOptions(
     int Days,
     int RunsPerJobPerDay,
     double OutputRatio,
-    int OutputKB);
+    int OutputKB,
+    bool PausedTriggers);
 
 public static class Program
 {
@@ -88,6 +89,8 @@ public static class Program
 
         Console.WriteLine("=== 壓力測試資料產生完成 ===");
         Console.WriteLine($"資料庫副本：{fullDbPath}");
+        Console.WriteLine("排程器名稱：QuartzScheduler");
+        Console.WriteLine($"觸發器預設狀態：{(options.PausedTriggers ? "已暫停 (PAUSED)" : "啟用 (WAITING)")}");
         Console.WriteLine($"建立機制：透過 Quartz PersistentStore 建立真實排程，並以批次交易寫入 JobExecutionLogs / JobExecutionOutputs / JobRunSummary");
         Console.WriteLine($"排程數量：{jobs.Count}");
         Console.WriteLine($"事件總筆數：{stats.TotalLogRows:N0}");
@@ -110,6 +113,7 @@ public static class Program
         int runsPerJobPerDay = 288;
         double outputRatio = 0.1;
         int outputKb = 16;
+        bool pausedTriggers = true;
 
         for (int i = 0; i < args.Length; i++)
         {
@@ -124,6 +128,13 @@ public static class Program
             {
                 error = "顯示使用說明";
                 return false;
+            }
+
+            if (normalized is "pausedtriggers" or "paused-triggers"
+                && (i + 1 >= args.Length || args[i + 1].StartsWith('-')))
+            {
+                pausedTriggers = true;
+                continue;
             }
 
             if (i + 1 >= args.Length)
@@ -178,6 +189,15 @@ public static class Program
                         return false;
                     }
                     break;
+                case "pausedtriggers":
+                case "paused-triggers":
+                    var trimmedBool = value.Trim().TrimStart('$');
+                    if (!bool.TryParse(trimmedBool, out pausedTriggers))
+                    {
+                        error = "PausedTriggers 必須為 true 或 false。";
+                        return false;
+                    }
+                    break;
                 default:
                     error = $"未知的參數：{arg}";
                     return false;
@@ -190,13 +210,13 @@ public static class Program
             return false;
         }
 
-        options = new StressSeederOptions(dbPath.Trim(), jobCount, days, runsPerJobPerDay, outputRatio, outputKb);
+        options = new StressSeederOptions(dbPath.Trim(), jobCount, days, runsPerJobPerDay, outputRatio, outputKb, pausedTriggers);
         return true;
     }
 
     private static void PrintUsage()
     {
-        Console.WriteLine("用法：StressSeeder --db-path <資料庫副本路徑> [--job-count 100] [--days 30] [--runs-per-job-per-day 288] [--output-ratio 0.1] [--output-kb 16]");
+        Console.WriteLine("用法：StressSeeder --db-path <資料庫副本路徑> [--job-count 100] [--days 30] [--runs-per-job-per-day 288] [--output-ratio 0.1] [--output-kb 16] [--paused-triggers true]");
     }
 
     private static bool IsProductionDbPath(string fullDbPath)
@@ -302,7 +322,7 @@ public static class Program
 
     private static async Task<List<(string Group, string Name)>> SeedQuartzJobsAsync(string connString, StressSeederOptions options)
     {
-        var schedulerBuilder = SchedulerBuilder.Create("StressSeederInstance", "StressSeederScheduler");
+        var schedulerBuilder = SchedulerBuilder.Create("AUTO", "QuartzScheduler");
         schedulerBuilder.UsePersistentStore(store =>
         {
             store.PerformSchemaValidation = false;
@@ -352,6 +372,7 @@ public static class Program
                     .UsingJobData("RetryDelaySeconds", "60")
                     .UsingJobData("Author", "StressSeeder")
                     .UsingJobData("CreatedAtUtc", nowUtc.AddDays(-options.Days).ToString("O"))
+                    .UsingJobData("IsDisabled", options.PausedTriggers ? "True" : "False")
                     .UsingJobData("OriginalTriggers", originalTriggersJson)
                     .StoreDurably()
                     .Build();
@@ -364,6 +385,10 @@ public static class Program
                 }
 
                 await scheduler.ScheduleJob(detail, triggers, replace: true);
+                if (options.PausedTriggers)
+                {
+                    await scheduler.PauseJob(jobKey);
+                }
                 jobs.Add((group, name));
             }
         }

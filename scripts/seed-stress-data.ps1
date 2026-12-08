@@ -11,7 +11,9 @@ param(
 
     [double]$OutputRatio = 0.1,
 
-    [int]$OutputKB = 16
+    [int]$OutputKB = 16,
+
+    [bool]$PausedTriggers = $true
 )
 
 $ErrorActionPreference = "Stop"
@@ -31,7 +33,8 @@ if (-not (Test-Path $projectPath)) {
     --days $Days `
     --runs-per-job-per-day $RunsPerJobPerDay `
     --output-ratio $OutputRatio `
-    --output-kb $OutputKB
+    --output-kb $OutputKB `
+    --paused-triggers $PausedTriggers
 
 if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE

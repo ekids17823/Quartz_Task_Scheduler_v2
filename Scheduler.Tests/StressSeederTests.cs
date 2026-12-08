@@ -1,14 +1,28 @@
 using System.Diagnostics;
+using System.Net.Http.Json;
 using System.Text;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Quartz;
 using Scheduler.Api.Services;
+using Scheduler.Core.Models;
 using Scheduler.Core.Services;
 using Xunit;
 
 namespace Scheduler.Tests;
 
+[Collection("ApiIntegration")]
 public class StressSeederTests
 {
+    private readonly JobsApiIntegrationFixture _fixture;
+
+    public StressSeederTests(JobsApiIntegrationFixture fixture)
+    {
+        _fixture = fixture;
+    }
     [Fact]
     public void P0_StressSeeder_RequiresExplicitDbPath()
     {
@@ -78,6 +92,103 @@ public class StressSeederTests
             catch
             {
                 // Best effort cleanup for SQLite temp files.
+            }
+        }
+    }
+
+    [Fact]
+    public async Task B6_StressSeeder_SeededJobsAreVisibleViaApiAndPausedByDefault()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "StressSeederApiTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        string dbPath = Path.Combine(tempDir, "quartz.db");
+        string repoRoot = FindRepoRoot();
+        File.Copy(Path.Combine(repoRoot, "Scheduler.Api", "tables_sqlite.sql"), Path.Combine(tempDir, "tables_sqlite.sql"));
+
+        try
+        {
+            var result = RunStressSeeder(new[]
+            {
+                "--db-path", dbPath,
+                "--job-count", "3",
+                "--days", "1",
+                "--runs-per-job-per-day", "2",
+                "--output-ratio", "0.5",
+                "--output-kb", "4"
+            });
+
+            Assert.True(result.ExitCode == 0, $"StressSeeder failed: {result.StdErr}\n{result.StdOut}");
+
+            await using (var conn = new SqliteConnection($"Data Source={dbPath};Cache=Private"))
+            {
+                await conn.OpenAsync();
+                await using var schedCmd = conn.CreateCommand();
+                schedCmd.CommandText = "SELECT DISTINCT SCHED_NAME FROM QRTZ_JOB_DETAILS;";
+                var schedName = Convert.ToString(await schedCmd.ExecuteScalarAsync());
+                Assert.Equal("QuartzScheduler", schedName);
+            }
+            SqliteConnection.ClearAllPools();
+
+            await using var factory = new WebApplicationFactory<Program>()
+                .WithWebHostBuilder(builder =>
+                {
+                    builder.UseEnvironment("Testing");
+                    builder.UseContentRoot(tempDir);
+                    builder.UseSetting("Kestrel:Endpoints:Http:Url", "http://localhost:0");
+                    builder.ConfigureServices(services =>
+                    {
+                        var eventLogDescriptors = services
+                            .Where(d => d.ServiceType == typeof(ILoggerProvider)
+                                && d.ImplementationType?.FullName?.Contains("EventLogLoggerProvider", StringComparison.Ordinal) == true)
+                            .ToList();
+                        foreach (var d in eventLogDescriptors)
+                        {
+                            services.Remove(d);
+                        }
+                    });
+                });
+
+            using var client = factory.CreateClient();
+            var jobs = await client.GetFromJsonAsync<List<JobInfo>>("/api/jobs");
+            Assert.NotNull(jobs);
+            Assert.Equal(3, jobs!.Count);
+            Assert.All(jobs, job =>
+            {
+                Assert.StartsWith("StressJob_", job.JobName);
+                Assert.Equal("已停用", job.State);
+                Assert.All(job.Triggers, t => Assert.Equal("已停用", t.State));
+            });
+
+            await using (var conn = new SqliteConnection($"Data Source={dbPath};Cache=Private"))
+            {
+                await conn.OpenAsync();
+                await using var misfireCountCmd = conn.CreateCommand();
+                misfireCountCmd.CommandText = "SELECT COUNT(1) FROM JobExecutionLogs WHERE EventId = 330;";
+                Assert.Equal(0L, Convert.ToInt64(await misfireCountCmd.ExecuteScalarAsync()));
+            }
+
+            try
+            {
+                var sched = await factory.Services.GetRequiredService<ISchedulerFactory>().GetScheduler();
+                if (!sched.IsShutdown)
+                {
+                    await sched.Shutdown(waitForJobsToComplete: false);
+                }
+            }
+            catch
+            {
+            }
+        }
+        finally
+        {
+            Quartz.Logging.LogContext.SetCurrentLogProvider(_fixture.Services.GetRequiredService<ILoggerFactory>());
+            SqliteConnection.ClearAllPools();
+            try
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+            catch
+            {
             }
         }
     }
