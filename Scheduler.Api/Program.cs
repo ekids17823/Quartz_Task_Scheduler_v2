@@ -4,7 +4,11 @@ using Scheduler.Api.Services;
 using Scheduler.Core.Jobs;
 using Scheduler.Core.Services;
 
-var builder = WebApplication.CreateBuilder(args);
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    ContentRootPath = AppContext.BaseDirectory
+});
 
 var earlyDb = new SchedulerDatabase(builder.Environment.ContentRootPath);
 var configuredLogDir = builder.Configuration["ScheduleExecutionFileLog:Directory"];

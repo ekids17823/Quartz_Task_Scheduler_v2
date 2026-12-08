@@ -37,4 +37,30 @@ public sealed class SingleInstanceGuardTests
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    [Fact]
+    public void R01_StartupTaskScripts_ExistAndContainRequiredSettings()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "QuartzTaskScheduler.slnx")))
+        {
+            dir = dir.Parent;
+        }
+
+        Assert.NotNull(dir);
+        var registerScript = Path.Combine(dir!.FullName, "scripts", "register-startup-task.ps1");
+        var unregisterScript = Path.Combine(dir.FullName, "scripts", "unregister-startup-task.ps1");
+        Assert.True(File.Exists(registerScript));
+        Assert.True(File.Exists(unregisterScript));
+
+        var content = File.ReadAllText(registerScript);
+        Assert.Contains("Register-ScheduledTask", content);
+        Assert.Contains("-AtLogOn", content);
+        Assert.Contains("-MultipleInstances IgnoreNew", content);
+        Assert.Contains("-ExecutionTimeLimit ([TimeSpan]::Zero)", content);
+        Assert.Contains("-LogonType Interactive", content);
+        Assert.Contains("-AllowStartIfOnBatteries", content);
+        Assert.Contains("-DontStopIfGoingOnBatteries", content);
+        Assert.Contains("-RestartCount 3", content);
+    }
 }
