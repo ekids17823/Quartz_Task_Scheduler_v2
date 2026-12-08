@@ -171,6 +171,8 @@ using (var connection = new SqliteConnection(connString))
         CREATE INDEX IF NOT EXISTS IDX_JobExecutionLogs_FireTime ON JobExecutionLogs (FireTimeUtc DESC, Id DESC);
         CREATE INDEX IF NOT EXISTS IDX_AuditLogs_EventTime ON AuditLogs (EventTimeUtc DESC, Id DESC);";
     lateIndexCmd.ExecuteNonQuery();
+
+    SchedulerSchemaAndBackfill.EnsureTables(connection);
 }
 
     // 2. 註冊 Quartz
@@ -218,6 +220,11 @@ builder.Services.AddQuartzHostedService(opt =>
 var app = builder.Build();
 
 var lifecycleLogger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Scheduler.Api.Lifecycle");
+using (var backfillConn = schedulerDatabase.CreateConnection())
+{
+    backfillConn.Open();
+    SchedulerSchemaAndBackfill.BackfillJobRunSummaryIfEmpty(backfillConn, lifecycleLogger);
+}
 var shutdownTracker = app.Services.GetRequiredService<ShutdownReasonTracker>();
 if (OperatingSystem.IsWindows())
 {

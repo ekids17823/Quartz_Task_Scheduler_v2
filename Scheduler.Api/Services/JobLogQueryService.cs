@@ -8,6 +8,7 @@ public interface IJobLogQueryService
 {
     Task<JobRunSummary> GetRunSummaryAsync(CancellationToken cancellationToken = default);
     Task<List<JobLogEntry>> GetJobLogsAsync(string group, string name);
+    Task<JobLogOutputDto?> GetJobLogOutputAsync(string group, string name, long logId);
 }
 
 public sealed class JobRunSummary
@@ -33,8 +34,7 @@ public class JobLogQueryService : IJobLogQueryService
         {
             await using var conn = _database.CreateConnection();
             await conn.OpenAsync(cancellationToken);
-            await AddLastRunResultsAsync(conn, summary, cancellationToken);
-            await AddLastRunTimesAsync(conn, summary, cancellationToken);
+            await LoadSummaryTableAsync(conn, summary, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -48,64 +48,35 @@ public class JobLogQueryService : IJobLogQueryService
         return summary;
     }
 
-    private static async Task AddLastRunResultsAsync(SqliteConnection conn, JobRunSummary summary, CancellationToken cancellationToken)
+    private static async Task LoadSummaryTableAsync(SqliteConnection conn, JobRunSummary summary, CancellationToken cancellationToken)
     {
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = @"
-            WITH RankedResults AS (
-                SELECT JobGroup, JobName, ExitCode, IsSuccess, ErrorMessage, EventId,
-                       ROW_NUMBER() OVER (
-                           PARTITION BY JobGroup, JobName
-                           ORDER BY FireTimeUtc DESC, Id DESC
-                       ) AS RowNumber
-                FROM JobExecutionLogs
-                WHERE EventId IN (201, 203, 322, 323, 328, 330, 331)
-                   OR EventId IS NULL
-                   OR EventId = 0
-            )
-            SELECT JobGroup, JobName, ExitCode, IsSuccess, ErrorMessage, EventId
-            FROM RankedResults
-            WHERE RowNumber = 1";
+            SELECT JobGroup, JobName, LastRunTimeUtc, LastResultEventId, LastIsSuccess, LastExitCode, LastErrorMessage
+            FROM JobRunSummary;";
 
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
             string key = $"{reader.GetString(0)}::{reader.GetString(1)}";
-            int? exitCode = reader.IsDBNull(2) ? null : reader.GetInt32(2);
-            bool isSuccess = reader.GetInt32(3) == 1;
-            string? errMsg = reader.IsDBNull(4) ? null : reader.GetString(4);
-            int eventId = reader.IsDBNull(5) ? 0 : reader.GetInt32(5);
-
-            var result = JobLogDisplayMapper.ToLastRunResult(eventId, isSuccess, exitCode, errMsg);
-            if (result != null)
+            if (!reader.IsDBNull(2))
             {
-                summary.LastRunResults[key] = result;
+                summary.LastRunTimes[key] = reader.GetDateTime(2);
             }
-        }
-    }
 
-    private static async Task AddLastRunTimesAsync(SqliteConnection conn, JobRunSummary summary, CancellationToken cancellationToken)
-    {
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = @"
-            WITH RankedTriggers AS (
-                SELECT JobGroup, JobName, FireTimeUtc,
-                       ROW_NUMBER() OVER (
-                           PARTITION BY JobGroup, JobName
-                           ORDER BY FireTimeUtc DESC, Id DESC
-                       ) AS RowNumber
-                FROM JobExecutionLogs
-                WHERE EventId = 100
-            )
-            SELECT JobGroup, JobName, FireTimeUtc
-            FROM RankedTriggers
-            WHERE RowNumber = 1";
+            if (!reader.IsDBNull(3) || !reader.IsDBNull(4))
+            {
+                int eventId = reader.IsDBNull(3) ? 0 : reader.GetInt32(3);
+                bool isSuccess = !reader.IsDBNull(4) && reader.GetInt32(4) == 1;
+                int? exitCode = reader.IsDBNull(5) ? null : reader.GetInt32(5);
+                string? errMsg = reader.IsDBNull(6) ? null : reader.GetString(6);
 
-        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
-        {
-            string key = $"{reader.GetString(0)}::{reader.GetString(1)}";
-            summary.LastRunTimes[key] = reader.GetDateTime(2);
+                var result = JobLogDisplayMapper.ToLastRunResult(eventId, isSuccess, exitCode, errMsg);
+                if (result != null)
+                {
+                    summary.LastRunResults[key] = result;
+                }
+            }
         }
     }
 
@@ -114,7 +85,22 @@ public class JobLogQueryService : IJobLogQueryService
         await using var conn = _database.CreateConnection();
         await conn.OpenAsync();
         await using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT * FROM JobExecutionLogs WHERE JobName = @JobName AND JobGroup = @JobGroup AND FireTimeUtc >= datetime('now', '-7 days') ORDER BY FireTimeUtc DESC, Id DESC LIMIT 2000";
+        cmd.CommandText = @"
+            SELECT l.Id, l.JobName, l.JobGroup, l.FireTimeUtc, l.RunTimeMs, l.IsSuccess, l.ExitCode,
+                   l.ErrorMessage, l.CorrelationId, l.EventId,
+                   CASE
+                       WHEN EXISTS (SELECT 1 FROM JobExecutionOutputs o WHERE o.LogId = l.Id)
+                         OR l.StdOut IS NOT NULL
+                         OR l.StdErr IS NOT NULL
+                       THEN 1
+                       ELSE 0
+                   END AS HasOutput
+            FROM JobExecutionLogs l
+            WHERE l.JobName = @JobName
+              AND l.JobGroup = @JobGroup
+              AND l.FireTimeUtc >= datetime('now', '-7 days')
+            ORDER BY l.FireTimeUtc DESC, l.Id DESC
+            LIMIT 2000;";
         cmd.Parameters.AddWithValue("@JobName", name);
         cmd.Parameters.AddWithValue("@JobGroup", group);
 
@@ -123,8 +109,8 @@ public class JobLogQueryService : IJobLogQueryService
         while (await reader.ReadAsync())
         {
             bool isSuccess = reader.GetInt32(5) == 1;
-            string? errMsg = reader.IsDBNull(9) ? null : reader.GetString(9);
-            int eventId = reader.FieldCount > 11 && !reader.IsDBNull(11) ? reader.GetInt32(11) : 0;
+            string? errMsg = reader.IsDBNull(7) ? null : reader.GetString(7);
+            int eventId = reader.IsDBNull(9) ? 0 : reader.GetInt32(9);
             eventId = JobLogDisplayMapper.NormalizeLegacyEventId(eventId, isSuccess, errMsg);
 
             logs.Add(new JobLogEntry
@@ -136,14 +122,49 @@ public class JobLogQueryService : IJobLogQueryService
                 RunTimeMs = reader.GetInt64(4),
                 IsSuccess = isSuccess,
                 ExitCode = reader.IsDBNull(6) ? null : reader.GetInt32(6),
-                StdOut = reader.IsDBNull(7) ? null : reader.GetString(7),
-                StdErr = reader.IsDBNull(8) ? null : reader.GetString(8),
+                StdOut = null,
+                StdErr = null,
                 ErrorMessage = errMsg,
-                CorrelationId = reader.FieldCount > 10 && !reader.IsDBNull(10) ? reader.GetString(10) : string.Empty,
-                EventId = eventId
+                CorrelationId = reader.IsDBNull(8) ? string.Empty : reader.GetString(8),
+                EventId = eventId,
+                HasOutput = reader.GetInt32(10) == 1
             });
         }
 
         return logs;
+    }
+
+    public async Task<JobLogOutputDto?> GetJobLogOutputAsync(string group, string name, long logId)
+    {
+        await using var conn = _database.CreateConnection();
+        await conn.OpenAsync();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+            SELECT COALESCE(o.StdOut, l.StdOut) AS StdOut,
+                   COALESCE(o.StdErr, l.StdErr) AS StdErr,
+                   CASE WHEN o.LogId IS NOT NULL OR l.StdOut IS NOT NULL OR l.StdErr IS NOT NULL THEN 1 ELSE 0 END AS FoundOutput
+            FROM JobExecutionLogs l
+            LEFT JOIN JobExecutionOutputs o ON o.LogId = l.Id
+            WHERE l.Id = @Id AND l.JobGroup = @JobGroup AND l.JobName = @JobName;";
+        cmd.Parameters.AddWithValue("@Id", logId);
+        cmd.Parameters.AddWithValue("@JobGroup", group);
+        cmd.Parameters.AddWithValue("@JobName", name);
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        if (!await reader.ReadAsync())
+        {
+            return null;
+        }
+
+        if (reader.GetInt32(2) == 0)
+        {
+            return null;
+        }
+
+        return new JobLogOutputDto
+        {
+            StdOut = reader.IsDBNull(0) ? null : reader.GetString(0),
+            StdErr = reader.IsDBNull(1) ? null : reader.GetString(1)
+        };
     }
 }

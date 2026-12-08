@@ -22,6 +22,7 @@ public class JobsController : ControllerBase
     private readonly IJobQueryService _jobQueryService;
     private readonly IJobLogQueryService _jobLogQueryService;
     private readonly IAuditLogQueryService _auditLogQueryService;
+    private readonly IJobExecutionLogService _jobExecutionLogService;
     private readonly JobConcurrencyGate _concurrencyGate;
 
     public JobsController(
@@ -31,6 +32,7 @@ public class JobsController : ControllerBase
         IJobQueryService jobQueryService,
         IJobLogQueryService jobLogQueryService,
         IAuditLogQueryService auditLogQueryService,
+        IJobExecutionLogService jobExecutionLogService,
         JobConcurrencyGate concurrencyGate)
     {
         _schedulerFactory = schedulerFactory;
@@ -39,6 +41,7 @@ public class JobsController : ControllerBase
         _jobQueryService = jobQueryService;
         _jobLogQueryService = jobLogQueryService;
         _auditLogQueryService = auditLogQueryService;
+        _jobExecutionLogService = jobExecutionLogService;
         _concurrencyGate = concurrencyGate;
     }
 
@@ -419,6 +422,7 @@ public class JobsController : ControllerBase
         var jobKey = new JobKey(name, group);
         if (!await scheduler.CheckExists(jobKey)) return NotFound();
         await scheduler.DeleteJob(jobKey);
+        await _jobExecutionLogService.DeleteSummaryAsync(group, name);
         await _auditLogService.SaveAsync(SchedulerEventIds.JobDeleted, name, group, "刪除了排程任務。");
         return Ok(new { Message = "排程刪除成功" });
     }
@@ -527,6 +531,18 @@ public class JobsController : ControllerBase
     public async Task<IActionResult> GetJobLogs(string group, string name)
     {
         return Ok(await _jobLogQueryService.GetJobLogsAsync(group, name));
+    }
+
+    [HttpGet("{group}/{name}/logs/{id:long}/output")]
+    public async Task<IActionResult> GetJobLogOutput(string group, string name, long id)
+    {
+        var output = await _jobLogQueryService.GetJobLogOutputAsync(group, name, id);
+        if (output == null)
+        {
+            return NotFound("找不到指定的執行輸出紀錄。");
+        }
+
+        return Ok(output);
     }
 
     [HttpGet("auditlogs")]

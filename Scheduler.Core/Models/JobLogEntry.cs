@@ -16,4 +16,11 @@ public class JobLogEntry
     public string? ErrorMessage { get; set; }
     public string CorrelationId { get; set; } = string.Empty;
     public int EventId { get; set; }
+    public bool HasOutput { get; set; }
+}
+
+public class JobLogOutputDto
+{
+    public string? StdOut { get; set; }
+    public string? StdErr { get; set; }
 }

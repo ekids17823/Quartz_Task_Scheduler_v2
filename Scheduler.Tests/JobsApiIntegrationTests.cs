@@ -11,7 +11,13 @@ using Xunit;
 
 namespace Scheduler.Tests;
 
-public class JobsApiIntegrationTests : IClassFixture<JobsApiIntegrationFixture>
+[CollectionDefinition("ApiIntegration")]
+public sealed class ApiIntegrationCollection : ICollectionFixture<JobsApiIntegrationFixture>
+{
+}
+
+[Collection("ApiIntegration")]
+public class JobsApiIntegrationTests
 {
     private readonly HttpClient _client;
     private readonly IServiceProvider _services;

@@ -54,17 +54,24 @@ public sealed class LogCleanupJob : IJob
                 return;
             }
 
-            _logger.LogInformation(
-                "[系統自動清理] 刪除階段完成。排程任務日誌={ExecutionCount} 筆，稽核日誌={AuditCount} 筆，ElapsedMs={ElapsedMs}",
-                executionDelete.DeletedRows, auditDelete.DeletedRows, jobTimer.ElapsedMilliseconds);
+            var outputDelete = await DeleteExpiredOutputsIfTableExistsAsync(jobCutoffDate, options, totalTimeout.Token);
+            if (totalTimeout.IsCancellationRequested)
+            {
+                LogTotalTimeout(context, jobTimer, options);
+                return;
+            }
 
-            if (!executionDelete.Completed || !auditDelete.Completed)
+            _logger.LogInformation(
+                "[系統自動清理] 刪除階段完成。排程任務日誌={ExecutionCount} 筆，排程輸出日誌={OutputCount} 筆，稽核日誌={AuditCount} 筆，ElapsedMs={ElapsedMs}",
+                executionDelete.DeletedRows, outputDelete.DeletedRows, auditDelete.DeletedRows, jobTimer.ElapsedMilliseconds);
+
+            if (!executionDelete.Completed || !auditDelete.Completed || !outputDelete.Completed)
             {
                 _logger.LogWarning("[系統自動清理] 至少一個刪除步驟未完整完成，本次跳過 WAL checkpoint 與 VACUUM，留待下次排程續作。");
                 return;
             }
 
-            if (executionDelete.DeletedRows == 0 && auditDelete.DeletedRows == 0)
+            if (executionDelete.DeletedRows == 0 && auditDelete.DeletedRows == 0 && outputDelete.DeletedRows == 0)
             {
                 _logger.LogInformation("[系統自動清理] 沒有過期資料，本次不執行 VACUUM。TotalElapsedMs={ElapsedMs}", jobTimer.ElapsedMilliseconds);
                 return;
@@ -116,9 +123,33 @@ public sealed class LogCleanupJob : IJob
         }
     }
 
+    private async Task<DeleteResult> DeleteExpiredOutputsIfTableExistsAsync(
+        DateTime cutoff, CleanupOptions options, CancellationToken totalToken)
+    {
+        await using var connection = _database.CreateMaintenanceConnection(options.BusyTimeoutSeconds);
+        await connection.OpenAsync(totalToken);
+        var exists = await TryCountTableExistsAsync(connection, "JobExecutionOutputs", options.BusyTimeoutSeconds, totalToken);
+        if (!exists)
+        {
+            return new DeleteResult(true, 0);
+        }
+
+        return await DeleteExpiredRowsAsync("排程輸出日誌", "JobExecutionOutputs", "FireTimeUtc", cutoff, options, totalToken, "LogId");
+    }
+
+    private static async Task<bool> TryCountTableExistsAsync(
+        SqliteConnection connection, string tableName, int commandTimeoutSeconds, CancellationToken token)
+    {
+        await using var existsCmd = connection.CreateCommand();
+        existsCmd.CommandTimeout = commandTimeoutSeconds;
+        existsCmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = @TableName;";
+        existsCmd.Parameters.AddWithValue("@TableName", tableName);
+        return Convert.ToInt64(await existsCmd.ExecuteScalarAsync(token)) > 0;
+    }
+
     private async Task<DeleteResult> DeleteExpiredRowsAsync(
         string displayName, string tableName, string cutoffColumn, DateTime cutoff,
-        CleanupOptions options, CancellationToken totalToken)
+        CleanupOptions options, CancellationToken totalToken, string idColumn = "Id")
     {
         var timer = Stopwatch.StartNew();
         var deletedRows = 0;
@@ -137,10 +168,10 @@ public sealed class LogCleanupJob : IJob
                 command.CommandTimeout = options.BusyTimeoutSeconds;
                 command.CommandText = $"""
                     DELETE FROM {tableName}
-                    WHERE Id IN (
-                        SELECT Id FROM {tableName}
+                    WHERE {idColumn} IN (
+                        SELECT {idColumn} FROM {tableName}
                         WHERE {cutoffColumn} < @Cutoff
-                        ORDER BY Id
+                        ORDER BY {idColumn}
                         LIMIT @BatchSize
                     );
                     """;
