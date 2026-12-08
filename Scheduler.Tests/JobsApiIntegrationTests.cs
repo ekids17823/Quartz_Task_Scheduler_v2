@@ -721,6 +721,29 @@ public class JobsApiIntegrationTests : IClassFixture<JobsApiIntegrationFixture>
         Assert.Equal(workStartedUtc.ToLocalTime(), job.Triggers[0].PreviousFireTime!.Value);
     }
 
+    [Fact]
+    public async Task N03_CreateMode_ExistingJobReturns409_DefaultModeStillUpdates()
+    {
+        var request = CreateIntervalRequest("N03CreateMode");
+        request.Description = "first";
+        var createRes = await _client.PostAsJsonAsync("/api/jobs?mode=create", request);
+        createRes.EnsureSuccessStatusCode();
+
+        request.Description = "second-create";
+        var dupRes = await _client.PostAsJsonAsync("/api/jobs?mode=create", request);
+        Assert.Equal(HttpStatusCode.Conflict, dupRes.StatusCode);
+        Assert.Contains("已存在", await dupRes.Content.ReadAsStringAsync());
+
+        // 不帶 mode 時仍應正常更新，且不應被剛才失敗的 create 覆蓋
+        var jobsAfterConflict = await _client.GetFromJsonAsync<List<JobInfo>>("/api/jobs");
+        Assert.Equal("first", Assert.Single(jobsAfterConflict!, j => j.JobName == request.JobName).Description);
+
+        request.Description = "updated-default";
+        (await _client.PostAsJsonAsync("/api/jobs", request)).EnsureSuccessStatusCode();
+        var jobsAfterUpdate = await _client.GetFromJsonAsync<List<JobInfo>>("/api/jobs");
+        Assert.Equal("updated-default", Assert.Single(jobsAfterUpdate!, j => j.JobName == request.JobName).Description);
+    }
+
     private async Task<JobLogEntry?> WaitForFinalEventAsync(string group, string name, int timeoutSeconds = 8)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();

@@ -96,12 +96,17 @@ public class JobsController : ControllerBase
     }
 
     [HttpPost]
-    public async Task<IActionResult> CreateOrUpdateJob([FromBody] ScheduleRequest request)
+    public async Task<IActionResult> CreateOrUpdateJob([FromBody] ScheduleRequest request, [FromQuery] string? mode = null)
     {
         try
         {
-            await SaveJobAsync(request, null);
+            bool requireNotExists = string.Equals(mode, "create", StringComparison.OrdinalIgnoreCase);
+            await SaveJobAsync(request, null, requireNotExists);
             return Ok(new { Message = "排程建立或更新成功" });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(ex.Message);
         }
         catch (ArgumentException ex)
         {
@@ -117,7 +122,7 @@ public class JobsController : ControllerBase
         }
     }
 
-    private async Task SaveJobAsync(ScheduleRequest request, bool? disabledOverride)
+    private async Task SaveJobAsync(ScheduleRequest request, bool? disabledOverride, bool requireNotExists = false)
     {
         ValidateScheduleRequest(request);
         var scheduler = await _schedulerFactory.GetScheduler();
@@ -127,6 +132,10 @@ public class JobsController : ControllerBase
         bool isUpdate = false;
         bool disabled = disabledOverride ?? false;
         var oldDetail = await scheduler.GetJobDetail(jobKey);
+        if (requireNotExists && oldDetail != null)
+        {
+            throw new InvalidOperationException($"排程「{request.JobName}」已存在於群組「{request.JobGroup}」中，無法重複建立。");
+        }
         var existingTriggers = new List<TriggerKey>();
         if (oldDetail != null)
         {

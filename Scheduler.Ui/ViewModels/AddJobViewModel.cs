@@ -246,20 +246,6 @@ public partial class AddJobViewModel : ObservableObject
             return;
         }
 
-        if (IsCreationMode)
-        {
-            try
-            {
-                var existingJobs = await _apiService.GetAllJobsAsync();
-                if (existingJobs.Any(j => j.JobName == JobName && j.JobGroup == JobGroup))
-                {
-                    MessageBox.Show($"排程「{JobName}」已存在於群組「{JobGroup}」中，請更換名稱或群組以避免覆蓋！", "名稱重複", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
-                }
-            }
-            catch { }
-        }
-
         var request = new ScheduleRequest
         {
             JobName = JobName,
@@ -285,7 +271,7 @@ public partial class AddJobViewModel : ObservableObject
 
         try
         {
-            await _apiService.CreateJobAsync(request);
+            await _apiService.CreateJobAsync(request, IsCreationMode);
             window.DialogResult = true;
             window.Close();
         }

@@ -62,9 +62,10 @@ public class SchedulerApiService : IDisposable
             ?? throw new HttpRequestException("API health check returned an empty response.");
     }
 
-    public async Task CreateJobAsync(ScheduleRequest request)
+    public async Task CreateJobAsync(ScheduleRequest request, bool isCreateMode = false)
     {
-        var response = await _httpClient.PostAsJsonAsync("api/jobs", request);
+        var path = isCreateMode ? "api/jobs?mode=create" : "api/jobs";
+        var response = await _httpClient.PostAsJsonAsync(path, request);
         await EnsureSuccessAsync(response);
     }
 
