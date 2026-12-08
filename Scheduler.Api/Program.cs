@@ -4,6 +4,8 @@ using Scheduler.Api.Services;
 using Scheduler.Core.Jobs;
 using Scheduler.Core.Services;
 
+System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+
 var isTestHost = string.Equals(
     Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT"),
     "Testing",

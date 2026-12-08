@@ -29,6 +29,7 @@ public class ScheduleRequest
     public string ConcurrencyRule { get; set; } = "Parallel";
     public bool IsHidden { get; set; } = false;
     public int? MaxOutputKB { get; set; }
+    public string? OutputEncoding { get; set; }
     public string? SuccessExitCodes { get; set; }
     public string Author { get; set; } = string.Empty;
 

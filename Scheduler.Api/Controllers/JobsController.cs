@@ -205,6 +205,9 @@ public class JobsController : ControllerBase
             jobBuilder.UsingJobData("UpdatedAtUtc", DateTimeOffset.UtcNow.ToString("O"));
         }
 
+        var outputEncoding = NormalizeOutputEncoding(request.OutputEncoding);
+        jobBuilder.UsingJobData("OutputEncoding", outputEncoding);
+
         var successExitCodes = string.IsNullOrWhiteSpace(request.SuccessExitCodes) ? "0" : request.SuccessExitCodes.Trim();
         jobBuilder.UsingJobData("SuccessExitCodes", successExitCodes);
 
@@ -280,6 +283,14 @@ public class JobsController : ControllerBase
         if (request.MaxOutputKB.HasValue && (request.MaxOutputKB.Value < 1 || request.MaxOutputKB.Value > 1024))
         {
             throw new ArgumentException("保存輸出上限必須介於 1 至 1024 KB 之間。");
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.OutputEncoding)
+            && !string.Equals(request.OutputEncoding.Trim(), "OEM", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(request.OutputEncoding.Trim(), "UTF8", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(request.OutputEncoding.Trim(), "Big5", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException("輸出編碼僅支援 OEM、UTF8 或 Big5。");
         }
 
         if (request.MisfireGraceMinutes.HasValue && (request.MisfireGraceMinutes.Value < 0 || request.MisfireGraceMinutes.Value > 1440))
@@ -519,11 +530,27 @@ public class JobsController : ControllerBase
             ConcurrencyRule = job.ConcurrencyRule,
             IsHidden = job.IsHidden,
             MaxOutputKB = job.MaxOutputKB,
+            OutputEncoding = job.OutputEncoding,
             SuccessExitCodes = job.SuccessExitCodes,
             Author = job.Author,
             CreatedAtUtc = job.CreatedAtUtc,
             Triggers = job.Triggers,
             IsDisabled = job.State == "已停用"
+        };
+    }
+
+    private static string NormalizeOutputEncoding(string? encoding)
+    {
+        if (string.IsNullOrWhiteSpace(encoding))
+        {
+            return "OEM";
+        }
+
+        return encoding.Trim().ToUpperInvariant() switch
+        {
+            "UTF8" => "UTF8",
+            "BIG5" => "Big5",
+            _ => "OEM"
         };
     }
 

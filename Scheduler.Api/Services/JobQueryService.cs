@@ -138,6 +138,11 @@ public class JobQueryService : IJobQueryService
             jobInfo.MaxOutputKB = maxOutputKb;
         }
 
+        jobInfo.OutputEncoding = detail.JobDataMap.ContainsKey("OutputEncoding")
+            && !string.IsNullOrWhiteSpace(detail.JobDataMap.GetString("OutputEncoding"))
+            ? detail.JobDataMap.GetString("OutputEncoding")
+            : "OEM";
+
         jobInfo.SuccessExitCodes = detail.JobDataMap.ContainsKey("SuccessExitCodes")
             && !string.IsNullOrWhiteSpace(detail.JobDataMap.GetString("SuccessExitCodes"))
             ? detail.JobDataMap.GetString("SuccessExitCodes")

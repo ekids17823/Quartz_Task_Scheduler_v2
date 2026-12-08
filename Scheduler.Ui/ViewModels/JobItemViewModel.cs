@@ -72,6 +72,9 @@ public partial class JobItemViewModel : ObservableObject
     private int? _maxOutputKB;
 
     [ObservableProperty]
+    private string _outputEncoding = "OEM";
+
+    [ObservableProperty]
     private string _successExitCodes = "0";
 
     [ObservableProperty]
@@ -103,6 +106,7 @@ public partial class JobItemViewModel : ObservableObject
         ConcurrencyRule = info.ConcurrencyRule;
         IsHidden = info.IsHidden;
         MaxOutputKB = info.MaxOutputKB;
+        OutputEncoding = string.IsNullOrWhiteSpace(info.OutputEncoding) ? "OEM" : info.OutputEncoding;
         SuccessExitCodes = string.IsNullOrWhiteSpace(info.SuccessExitCodes) ? "0" : info.SuccessExitCodes;
         LastRunResult = info.LastRunResult ?? "(從未執行)";
         Author = info.Author ?? string.Empty;

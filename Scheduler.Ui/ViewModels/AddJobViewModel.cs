@@ -120,6 +120,16 @@ public partial class AddJobViewModel : ObservableObject
     [ObservableProperty]
     private int _maxOutputKB = 16;
 
+    public ObservableCollection<string> OutputEncodingOptions { get; } = new()
+    {
+        "OEM",
+        "UTF8",
+        "Big5"
+    };
+
+    [ObservableProperty]
+    private string _outputEncoding = "OEM";
+
     [ObservableProperty]
     private string _successExitCodes = "0";
 
@@ -171,6 +181,7 @@ public partial class AddJobViewModel : ObservableObject
             RetryDelaySeconds = existingJob.RetryDelaySeconds;
             IsHidden = existingJob.IsHidden;
             MaxOutputKB = existingJob.MaxOutputKB ?? 16;
+            OutputEncoding = string.IsNullOrWhiteSpace(existingJob.OutputEncoding) ? "OEM" : existingJob.OutputEncoding;
             SuccessExitCodes = string.IsNullOrWhiteSpace(existingJob.SuccessExitCodes) ? "0" : existingJob.SuccessExitCodes;
             Author = existingJob.Author;
             
@@ -358,6 +369,7 @@ public partial class AddJobViewModel : ObservableObject
             RetryDelaySeconds = RetryDelaySeconds,
             IsHidden = IsHidden,
             MaxOutputKB = MaxOutputKB,
+            OutputEncoding = OutputEncoding,
             SuccessExitCodes = string.IsNullOrWhiteSpace(SuccessExitCodes) ? "0" : SuccessExitCodes.Trim(),
             Author = Author,
             ConcurrencyRule = SelectedConcurrency switch

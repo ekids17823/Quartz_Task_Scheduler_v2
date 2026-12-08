@@ -888,6 +888,43 @@ public class JobsApiIntegrationTests
         Assert.Contains("R20_STDOUT_LINE", output!.StdOut);
     }
 
+    [Fact]
+    public async Task R22_OutputEncoding_Utf8CapturesChineseWithoutGarbledText()
+    {
+        var req = CreateIntervalRequest("R22Utf8");
+        req.IsHidden = true;
+        req.OutputEncoding = "UTF8";
+        req.FileName = "powershell.exe";
+        req.Arguments = "-NoProfile -Command \"[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Write-Output 'R22_UTF8_繁體中文測試'\"";
+        req.Triggers.Clear();
+
+        (await _client.PostAsJsonAsync("/api/jobs", req)).EnsureSuccessStatusCode();
+
+        var jobs = await _client.GetFromJsonAsync<List<JobInfo>>("/api/jobs");
+        var saved = Assert.Single(jobs!, j => j.JobName == req.JobName);
+        Assert.Equal("UTF8", saved.OutputEncoding);
+
+        var exportPkg = await _client.GetFromJsonAsync<JobExportPackage>($"/api/jobs/{req.JobGroup}/{req.JobName}/export");
+        Assert.Equal("UTF8", Assert.Single(exportPkg!.Jobs).OutputEncoding);
+
+        (await _client.PostAsync($"/api/jobs/{req.JobGroup}/{req.JobName}/trigger", null)).EnsureSuccessStatusCode();
+        var final = await WaitForFinalEventAsync(req.JobGroup, req.JobName);
+        Assert.NotNull(final);
+
+        var output = await _client.GetFromJsonAsync<JobLogOutputDto>($"/api/jobs/{req.JobGroup}/{req.JobName}/logs/{final!.Id}/output");
+        Assert.NotNull(output);
+        Assert.Contains("R22_UTF8_繁體中文測試", output!.StdOut);
+    }
+
+    [Fact]
+    public async Task R22_InvalidOutputEncoding_Returns400()
+    {
+        var req = CreateIntervalRequest("R22Invalid");
+        req.OutputEncoding = "LATIN1";
+        var res = await _client.PostAsJsonAsync("/api/jobs", req);
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+    }
+
     private async Task<JobLogEntry?> WaitForFinalEventAsync(string group, string name, int timeoutSeconds = 8)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
