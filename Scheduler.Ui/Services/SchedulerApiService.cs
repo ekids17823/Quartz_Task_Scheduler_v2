@@ -151,6 +151,24 @@ public class SchedulerApiService : IDisposable
         }
     }
 
+    public async Task<JobLogOutputDto?> GetJobLogOutputAsync(string group, string name, long logId)
+    {
+        try
+        {
+            using var response = await _httpClient.GetAsync($"{BuildJobPath(group, name)}/logs/{logId}/output");
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            return await response.Content.ReadFromJsonAsync<JobLogOutputDto>();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     public async Task<List<AuditLogEntry>> GetAuditLogsAsync()
     {
         try 

@@ -129,6 +129,18 @@ public partial class AddJobViewModel : ObservableObject
     [ObservableProperty]
     private TriggerDto? _selectedTrigger;
 
+    [ObservableProperty]
+    private JobLogEntryViewModel? _selectedLog;
+
+    [ObservableProperty]
+    private string _selectedStdOut = string.Empty;
+
+    [ObservableProperty]
+    private string _selectedStdErr = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasSelectedOutput;
+
     public ObservableCollection<TriggerDto> Triggers { get; } = new();
     public ObservableCollection<JobLogEntryViewModel> Logs { get; } = new();
 
@@ -185,12 +197,13 @@ public partial class AddJobViewModel : ObservableObject
                     RepeatDuration = t.RepeatDuration,
                     RepeatDurationUnit = t.RepeatDurationUnit,
                     WeeklyInterval = t.WeeklyInterval,
+                    DailyInterval = t.DailyInterval,
                     UiTabType = t.UiTabType,
                     State = t.State
                 });
             }
-            
-            LoadLogsAsync(existingJob.JobGroup, existingJob.JobName);
+
+            _ = LoadLogsAsync();
         }
         else
         {
@@ -198,15 +211,87 @@ public partial class AddJobViewModel : ObservableObject
         }
     }
 
-    private async void LoadLogsAsync(string group, string name)
+    partial void OnSelectedLogChanged(JobLogEntryViewModel? value)
     {
-        try 
+        _ = LoadSelectedLogOutputAsync(value);
+    }
+
+    private async Task LoadSelectedLogOutputAsync(JobLogEntryViewModel? entry)
+    {
+        SelectedStdOut = string.Empty;
+        SelectedStdErr = string.Empty;
+        HasSelectedOutput = false;
+
+        if (entry == null || !entry.Original.HasOutput || string.IsNullOrWhiteSpace(JobGroup) || string.IsNullOrWhiteSpace(JobName))
         {
-            var rawLogs = await _apiService.GetJobLogsAsync(group, name);
+            return;
+        }
+
+        var output = await _apiService.GetJobLogOutputAsync(JobGroup, JobName, entry.Original.Id);
+        if (SelectedLog?.Original.Id != entry.Original.Id || output == null)
+        {
+            return;
+        }
+
+        SelectedStdOut = output.StdOut ?? string.Empty;
+        SelectedStdErr = output.StdErr ?? string.Empty;
+        HasSelectedOutput = !string.IsNullOrEmpty(SelectedStdOut) || !string.IsNullOrEmpty(SelectedStdErr);
+    }
+
+    [RelayCommand]
+    private async Task LoadLogsAsync()
+    {
+        if (string.IsNullOrWhiteSpace(JobGroup) || string.IsNullOrWhiteSpace(JobName))
+        {
+            return;
+        }
+
+        try
+        {
+            var rawLogs = await _apiService.GetJobLogsAsync(JobGroup, JobName);
             Logs.Clear();
-            foreach(var l in rawLogs) Logs.Add(new JobLogEntryViewModel(l));
-        } 
-        catch { }
+            foreach (var l in rawLogs) Logs.Add(new JobLogEntryViewModel(l));
+            SelectedStdOut = string.Empty;
+            SelectedStdErr = string.Empty;
+            HasSelectedOutput = false;
+        }
+        catch
+        {
+        }
+    }
+
+    [RelayCommand]
+    private void CopySelectedLogDetail()
+    {
+        if (SelectedLog == null)
+        {
+            return;
+        }
+
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine(SelectedLog.Description);
+        if (!string.IsNullOrWhiteSpace(SelectedLog.Original.ErrorMessage))
+        {
+            sb.AppendLine();
+            sb.AppendLine("[ErrorMessage]");
+            sb.AppendLine(SelectedLog.Original.ErrorMessage);
+        }
+
+        if (!string.IsNullOrEmpty(SelectedStdOut))
+        {
+            sb.AppendLine();
+            sb.AppendLine("[StdOut]");
+            sb.AppendLine(SelectedStdOut);
+        }
+
+        if (!string.IsNullOrEmpty(SelectedStdErr))
+        {
+            sb.AppendLine();
+            sb.AppendLine("[StdErr]");
+            sb.AppendLine(SelectedStdErr);
+        }
+
+        Clipboard.SetText(sb.ToString());
     }
 
     [RelayCommand]

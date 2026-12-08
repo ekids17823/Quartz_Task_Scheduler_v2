@@ -871,6 +871,23 @@ public class JobsApiIntegrationTests
         Assert.Null(vm.CreationDate);
     }
 
+    [Fact]
+    public async Task R20_LogOutputLoading_VerifiedViaIntegrationTest()
+    {
+        var req = CreateIntervalRequest("R20OutputLoad");
+        req.Arguments = "/c echo R20_STDOUT_LINE";
+        (await _client.PostAsJsonAsync("/api/jobs", req)).EnsureSuccessStatusCode();
+        (await _client.PostAsync($"/api/jobs/{req.JobGroup}/{req.JobName}/trigger", null)).EnsureSuccessStatusCode();
+
+        var final = await WaitForFinalEventAsync(req.JobGroup, req.JobName);
+        Assert.NotNull(final);
+        Assert.True(final!.HasOutput);
+
+        var output = await _client.GetFromJsonAsync<JobLogOutputDto>($"/api/jobs/{req.JobGroup}/{req.JobName}/logs/{final.Id}/output");
+        Assert.NotNull(output);
+        Assert.Contains("R20_STDOUT_LINE", output!.StdOut);
+    }
+
     private async Task<JobLogEntry?> WaitForFinalEventAsync(string group, string name, int timeoutSeconds = 8)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();

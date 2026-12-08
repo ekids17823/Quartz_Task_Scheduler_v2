@@ -102,6 +102,7 @@
                 <ui:Button Icon="{ui:SymbolIcon Pause24}" Content="停用" Command="{Binding DisableJobCommand}" Margin="0,0,10,0"/>
                 <ui:Button Icon="{ui:SymbolIcon PlayCircle24}" Content="啟用" Command="{Binding EnableJobCommand}" Margin="0,0,10,0"/>
                 <ui:Button Icon="{ui:SymbolIcon Settings24}" Content="內容" Command="{Binding EditJobCommand}" Margin="0,0,10,0"/>
+                <ui:Button Icon="{ui:SymbolIcon DocumentText24}" Content="執行紀錄(L)" Command="{Binding ViewLogsCommand}" Margin="0,0,10,0"/>
                 <ui:Button Appearance="Secondary" Icon="{ui:SymbolIcon History24}" Content="檢視管理記錄" Command="{Binding ViewSystemLogsCommand}" Margin="0,0,10,0"/>
                 <ui:Button Appearance="Danger" Icon="{ui:SymbolIcon Delete24}" Content="刪除" Command="{Binding DeleteJobCommand}" Margin="0,0,10,0"/>
             </StackPanel>
@@ -136,6 +137,7 @@
                                         <MenuItem Header="啟用(N)" Command="{Binding PlacementTarget.Tag.EnableJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" 
                                                   Visibility="{Binding PlacementTarget.DataContext.IsDisabledState, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVis}}" />
                                         <MenuItem Header="匯出(X)..." Command="{Binding PlacementTarget.Tag.ExportSelectedJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                        <MenuItem Header="執行紀錄(L)" Command="{Binding PlacementTarget.Tag.ViewLogsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                         <MenuItem Header="內容(P)" Command="{Binding PlacementTarget.Tag.EditJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                         <MenuItem Header="刪除(D)" Command="{Binding PlacementTarget.Tag.DeleteJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                     </ContextMenu>

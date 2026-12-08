@@ -5,6 +5,9 @@
         Title="{Binding WindowTitle}" Height="600" Width="700"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
         ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica" WindowCornerPreference="Round">
+    <ui:FluentWindow.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+    </ui:FluentWindow.Resources>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -139,12 +142,15 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
                     
-                    <StackPanel Grid.Row="0" Margin="0,0,0,5" Orientation="Horizontal">
-                        <TextBlock Text="📁" VerticalAlignment="Center" Margin="0,0,5,0" Foreground="Gray"/>
-                        <TextBlock Text="{Binding Logs.Count, StringFormat=事件數目: \{0\}}" VerticalAlignment="Center" FontSize="14"/>
-                    </StackPanel>
+                    <Grid Margin="0,0,0,5">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="📁" VerticalAlignment="Center" Margin="0,0,5,0" Foreground="Gray"/>
+                            <TextBlock Text="{Binding Logs.Count, StringFormat=事件數目: \{0\}}" VerticalAlignment="Center" FontSize="14"/>
+                        </StackPanel>
+                        <ui:Button Content="重新整理" Icon="{ui:SymbolIcon ArrowClockwise24}" Command="{Binding LoadLogsCommand}" HorizontalAlignment="Right" Padding="10,4"/>
+                    </Grid>
                     
-                    <DataGrid Grid.Row="1" x:Name="HistoryLogsGrid" ItemsSource="{Binding Logs}" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
+                    <DataGrid Grid.Row="1" x:Name="HistoryLogsGrid" ItemsSource="{Binding Logs}" SelectedItem="{Binding SelectedLog, Mode=TwoWay}" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
                               BorderBrush="#CCCCCC" BorderThickness="1" Background="White" RowHeight="26" GridLinesVisibility="Horizontal" HeadersVisibility="Column">
                         <DataGrid.CellStyle>
                             <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
@@ -189,6 +195,18 @@
                                 <StackPanel Visibility="{Binding SelectedItem.ErrorMessageVisibility, ElementName=HistoryLogsGrid, FallbackValue=Collapsed}">
                                     <TextBlock Text="[詳細系統日誌 / 原生錯誤內容]" Foreground="Gray" FontWeight="Bold" Margin="10,0,10,5"/>
                                     <TextBlock Text="{Binding SelectedItem.Original.ErrorMessage, ElementName=HistoryLogsGrid}" TextWrapping="Wrap" Margin="10,0,10,10" FontFamily="Consolas" Foreground="DarkRed"/>
+                                </StackPanel>
+
+                                <StackPanel Visibility="{Binding HasSelectedOutput, Converter={StaticResource BoolToVis}}" Margin="10,5,10,5">
+                                    <Grid Margin="0,0,0,5">
+                                        <TextBlock Text="[標準輸出 (StdOut)]" Foreground="Gray" FontWeight="Bold" VerticalAlignment="Center"/>
+                                        <ui:Button Content="複製全文" Command="{Binding CopySelectedLogDetailCommand}" HorizontalAlignment="Right" Padding="8,2"/>
+                                    </Grid>
+                                    <TextBox Text="{Binding SelectedStdOut, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                                             FontFamily="Consolas" FontSize="12" MaxHeight="140" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Margin="0,0,0,8"/>
+                                    <TextBlock Text="[標準錯誤 (StdErr)]" Foreground="Gray" FontWeight="Bold" Margin="0,0,0,5"/>
+                                    <TextBox Text="{Binding SelectedStdErr, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                                             FontFamily="Consolas" FontSize="12" MaxHeight="110" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
                                 </StackPanel>
                             </StackPanel>
                         </ScrollViewer>
