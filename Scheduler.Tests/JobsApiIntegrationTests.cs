@@ -701,6 +701,26 @@ public class JobsApiIntegrationTests : IClassFixture<JobsApiIntegrationFixture>
         Assert.Contains(completed.CorrelationId, skipped.ErrorMessage);
     }
 
+    [Fact]
+    public async Task N05_LastRunTime_UsesEvent100AndIgnoresConcurrencySkipped()
+    {
+        var request = CreateIntervalRequest("N05LastRunTime");
+        (await _client.PostAsJsonAsync("/api/jobs", request)).EnsureSuccessStatusCode();
+
+        var logService = _services.GetRequiredService<Scheduler.Core.Services.IJobExecutionLogService>();
+        var workStartedUtc = new DateTime(2026, 12, 8, 10, 0, 0, DateTimeKind.Utc);
+        var skippedTriggerUtc = new DateTime(2026, 12, 8, 11, 0, 0, DateTimeKind.Utc);
+
+        await logService.SaveAsync(100, "corr-100", request.JobName, request.JobGroup, workStartedUtc, 10, true, null, null, null, null);
+        await logService.SaveAsync(107, "corr-skip", request.JobName, request.JobGroup, skippedTriggerUtc, 0, true, null, null, null, null);
+        await logService.SaveAsync(322, "corr-skip", request.JobName, request.JobGroup, skippedTriggerUtc, 0, false, null, null, null, "依並發規則略過");
+
+        var jobs = await _client.GetFromJsonAsync<List<JobInfo>>("/api/jobs");
+        var job = Assert.Single(jobs!, j => j.JobName == request.JobName);
+        Assert.NotNull(job.Triggers[0].PreviousFireTime);
+        Assert.Equal(workStartedUtc.ToLocalTime(), job.Triggers[0].PreviousFireTime!.Value);
+    }
+
     private async Task<JobLogEntry?> WaitForFinalEventAsync(string group, string name, int timeoutSeconds = 8)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();

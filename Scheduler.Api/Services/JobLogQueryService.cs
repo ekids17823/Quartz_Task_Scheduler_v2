@@ -95,7 +95,7 @@ public class JobLogQueryService : IJobLogQueryService
                            ORDER BY FireTimeUtc DESC, Id DESC
                        ) AS RowNumber
                 FROM JobExecutionLogs
-                WHERE EventId IN (107, 110)
+                WHERE EventId = 100
             )
             SELECT JobGroup, JobName, FireTimeUtc
             FROM RankedTriggers
