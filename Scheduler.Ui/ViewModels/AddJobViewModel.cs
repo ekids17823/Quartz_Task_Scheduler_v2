@@ -109,6 +109,9 @@ public partial class AddJobViewModel : ObservableObject
     private bool _isHidden = false;
 
     [ObservableProperty]
+    private int _maxOutputKB = 16;
+
+    [ObservableProperty]
     private string _author = string.Empty;
 
     [ObservableProperty]
@@ -140,6 +143,7 @@ public partial class AddJobViewModel : ObservableObject
             }
             MisfireActionFireAndProceed = existingJob.MisfireActionFireAndProceed;
             IsHidden = existingJob.IsHidden;
+            MaxOutputKB = existingJob.MaxOutputKB ?? 16;
             Author = existingJob.Author;
             
             SelectedConcurrency = existingJob.ConcurrencyRule switch
@@ -263,6 +267,7 @@ public partial class AddJobViewModel : ObservableObject
             MaxRunTimeSeconds = HasMaxRunTime ? System.Math.Max(1, MaxRunTimeValue) * (MaxRunTimeUnitIndex == 0 ? 60 : (MaxRunTimeUnitIndex == 1 ? 3600 : 86400)) : null,
             MisfireActionFireAndProceed = MisfireActionFireAndProceed,
             IsHidden = IsHidden,
+            MaxOutputKB = MaxOutputKB,
             Author = Author,
             ConcurrencyRule = SelectedConcurrency switch
             {

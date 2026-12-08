@@ -60,6 +60,9 @@ public partial class JobItemViewModel : ObservableObject
     private bool _isHidden = false;
 
     [ObservableProperty]
+    private int? _maxOutputKB;
+
+    [ObservableProperty]
     private string _lastRunResult = "(尚未讀取紀錄)";
 
     [ObservableProperty]
@@ -84,6 +87,7 @@ public partial class JobItemViewModel : ObservableObject
         MisfireActionFireAndProceed = info.MisfireActionFireAndProceed;
         ConcurrencyRule = info.ConcurrencyRule;
         IsHidden = info.IsHidden;
+        MaxOutputKB = info.MaxOutputKB;
         LastRunResult = info.LastRunResult ?? "(從未執行)";
         Author = info.Author ?? string.Empty;
 

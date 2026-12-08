@@ -111,6 +111,7 @@ public sealed class LogCleanupJob : IJob
         }
         finally
         {
+            await LogFinalDatabaseSummaryAsync(options);
             _logger.LogInformation("[系統自動清理] 維護工作結束。TotalElapsedMs={ElapsedMs}", jobTimer.ElapsedMilliseconds);
         }
     }
@@ -286,6 +287,54 @@ public sealed class LogCleanupJob : IJob
             LogSqliteWarning("VACUUM 失敗；本次不重試，留待下次排程", ex, timer.ElapsedMilliseconds);
             return false;
         }
+    }
+
+    private async Task LogFinalDatabaseSummaryAsync(CleanupOptions options)
+    {
+        try
+        {
+            using var summaryCts = new CancellationTokenSource(TimeSpan.FromSeconds(Math.Max(5, options.BusyTimeoutSeconds)));
+            var stats = await ReadDatabaseStatsAsync(options, summaryCts.Token);
+            await using var connection = _database.CreateMaintenanceConnection(options.BusyTimeoutSeconds);
+            await connection.OpenAsync(summaryCts.Token);
+
+            var executionCount = await TryCountTableRowsAsync(connection, "JobExecutionLogs", options.BusyTimeoutSeconds, summaryCts.Token);
+            var outputsCount = await TryCountTableRowsAsync(connection, "JobExecutionOutputs", options.BusyTimeoutSeconds, summaryCts.Token);
+            var auditCount = await TryCountTableRowsAsync(connection, "AuditLogs", options.BusyTimeoutSeconds, summaryCts.Token);
+
+            _logger.LogInformation(
+                "[系統自動清理] 資料庫統計。DbSizeMB={DbSizeMB:F2}, WalSizeMB={WalSizeMB:F2}, JobExecutionLogs={JobExecutionLogs}, JobExecutionOutputs={JobExecutionOutputs}, AuditLogs={AuditLogs}, FreePages={FreePages}, ReclaimableMB={ReclaimableMB:F2}",
+                stats.DatabaseMegabytes,
+                stats.WalMegabytes,
+                executionCount,
+                outputsCount,
+                auditCount,
+                stats.FreePages,
+                stats.FreeMegabytes);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[系統自動清理] 讀取資料庫統計資訊失敗。");
+        }
+    }
+
+    private static async Task<long> TryCountTableRowsAsync(
+        SqliteConnection connection, string tableName, int commandTimeoutSeconds, CancellationToken token)
+    {
+        await using var existsCmd = connection.CreateCommand();
+        existsCmd.CommandTimeout = commandTimeoutSeconds;
+        existsCmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = @TableName;";
+        existsCmd.Parameters.AddWithValue("@TableName", tableName);
+        var exists = Convert.ToInt64(await existsCmd.ExecuteScalarAsync(token)) > 0;
+        if (!exists)
+        {
+            return 0;
+        }
+
+        await using var countCmd = connection.CreateCommand();
+        countCmd.CommandTimeout = commandTimeoutSeconds;
+        countCmd.CommandText = $"SELECT COUNT(*) FROM {tableName};";
+        return Convert.ToInt64(await countCmd.ExecuteScalarAsync(token));
     }
 
     private async Task<DatabaseStats> ReadDatabaseStatsAsync(CleanupOptions options, CancellationToken token)

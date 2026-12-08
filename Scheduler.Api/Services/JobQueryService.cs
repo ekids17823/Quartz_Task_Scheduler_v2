@@ -104,6 +104,12 @@ public class JobQueryService : IJobQueryService
             jobInfo.MaxRunTimeSeconds = maxRunTime;
         }
 
+        if (detail.JobDataMap.ContainsKey("MaxOutputKB")
+            && int.TryParse(detail.JobDataMap.GetString("MaxOutputKB"), out var maxOutputKb))
+        {
+            jobInfo.MaxOutputKB = maxOutputKb;
+        }
+
         return jobInfo;
     }
 

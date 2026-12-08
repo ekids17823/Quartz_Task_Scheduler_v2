@@ -1,6 +1,7 @@
 using System.Reflection;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Quartz;
 using Scheduler.Core.Jobs;
@@ -46,6 +47,57 @@ public sealed class LogCleanupJobTests
             SqliteConnection.ClearAllPools();
             Directory.Delete(contentRoot, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task N14_LogCleanupJob_LogsDatabaseStatsOnCompletion()
+    {
+        var contentRoot = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(contentRoot);
+
+        try
+        {
+            var database = new SchedulerDatabase(contentRoot);
+            await CreateSchemaAndSeedAsync(database);
+            var configuration = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["JobExecutionLogRetentionDays"] = "30",
+                    ["AuditLogRetentionDays"] = "365",
+                    ["SystemCleanup:DeleteBatchSize"] = "10",
+                    ["SystemCleanup:BatchDelayMilliseconds"] = "0"
+                })
+                .Build();
+            var logger = new CapturingLogger<LogCleanupJob>();
+            var job = new LogCleanupJob(logger, configuration, database);
+            var context = DispatchProxy.Create<IJobExecutionContext, DefaultInterfaceProxy>();
+
+            await job.Execute(context);
+
+            Assert.Contains(logger.Messages, m =>
+                m.Contains("資料庫統計")
+                && m.Contains("DbSizeMB=")
+                && m.Contains("WalSizeMB=")
+                && m.Contains("JobExecutionLogs=")
+                && m.Contains("JobExecutionOutputs=")
+                && m.Contains("AuditLogs=")
+                && m.Contains("FreePages=")
+                && m.Contains("ReclaimableMB="));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(contentRoot, recursive: true);
+        }
+    }
+
+    private sealed class CapturingLogger<T> : ILogger<T>
+    {
+        public List<string> Messages { get; } = new();
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => Messages.Add(formatter(state, exception));
     }
 
     private static async Task CreateSchemaAndSeedAsync(ISchedulerDatabase database)

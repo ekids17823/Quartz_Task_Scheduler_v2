@@ -156,6 +156,11 @@ public class JobsController : ControllerBase
             jobBuilder.UsingJobData("MaxRunTimeSeconds", request.MaxRunTimeSeconds.Value.ToString());
         }
 
+        if (request.MaxOutputKB.HasValue)
+        {
+            jobBuilder.UsingJobData("MaxOutputKB", request.MaxOutputKB.Value.ToString());
+        }
+
         var job = jobBuilder.Build();
         var triggersToSchedule = new HashSet<ITrigger>();
 
@@ -222,6 +227,11 @@ public class JobsController : ControllerBase
         if (string.IsNullOrWhiteSpace(request.FileName))
         {
             throw new ArgumentException("執行檔路徑為必填欄位。");
+        }
+
+        if (request.MaxOutputKB.HasValue && (request.MaxOutputKB.Value < 1 || request.MaxOutputKB.Value > 1024))
+        {
+            throw new ArgumentException("保存輸出上限必須介於 1 至 1024 KB 之間。");
         }
 
         foreach (var trigger in request.Triggers)
@@ -527,6 +537,7 @@ public class JobsController : ControllerBase
             MisfireActionFireAndProceed = job.MisfireActionFireAndProceed,
             ConcurrencyRule = job.ConcurrencyRule,
             IsHidden = job.IsHidden,
+            MaxOutputKB = job.MaxOutputKB,
             Author = job.Author,
             Triggers = job.Triggers,
             IsDisabled = job.State == "已停用"

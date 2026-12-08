@@ -427,6 +427,29 @@ public class JobsApiIntegrationTests : IClassFixture<JobsApiIntegrationFixture>
         Assert.Contains(audits!, a => a.EventId == 144 && a.JobName == activeRequest.JobName);
     }
 
+    [Fact]
+    public async Task N14_MaxOutputKB_ValidationAndPersistence()
+    {
+        var invalidLow = CreateIntervalRequest("N14Low");
+        invalidLow.MaxOutputKB = 0;
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/jobs", invalidLow)).StatusCode);
+
+        var invalidHigh = CreateIntervalRequest("N14High");
+        invalidHigh.MaxOutputKB = 1025;
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/jobs", invalidHigh)).StatusCode);
+
+        var valid = CreateIntervalRequest("N14Valid");
+        valid.MaxOutputKB = 64;
+        (await _client.PostAsJsonAsync("/api/jobs", valid)).EnsureSuccessStatusCode();
+
+        var jobs = await _client.GetFromJsonAsync<List<JobInfo>>("/api/jobs");
+        var saved = Assert.Single(jobs!, j => j.JobName == valid.JobName);
+        Assert.Equal(64, saved.MaxOutputKB);
+
+        var exportPkg = await _client.GetFromJsonAsync<JobExportPackage>($"/api/jobs/{valid.JobGroup}/{valid.JobName}/export");
+        Assert.Equal(64, exportPkg!.Jobs.Single().MaxOutputKB);
+    }
+
     private static ScheduleRequest CreateIntervalRequest(string jobName)
     {
         return new ScheduleRequest
