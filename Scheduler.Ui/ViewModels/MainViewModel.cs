@@ -116,6 +116,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
                 }
             }
 
+            var previousVisualState = ConnectionVisualState;
             var stateUpdate = health != null
                 ? _connectionState.ApplySuccess(probeId)
                 : _connectionState.ApplyFailure(probeId);
@@ -123,28 +124,35 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             var uiUpdatedAtUtc = DateTime.UtcNow;
 
             stopwatch.Stop();
-            _connectionLog.Write(new
+            bool stateChanged = stateUpdate.Applied && !string.Equals(previousVisualState, stateUpdate.VisualState, StringComparison.Ordinal);
+            _connectionLog.RecordHealthProbe(health != null, stopwatch.ElapsedMilliseconds, DateTime.UtcNow);
+
+            if (health == null || stateChanged)
             {
-                Event = "ConnectionProbeCompleted",
-                ProbeId = probeId,
-                Endpoint = new Uri(new Uri(_apiService.BaseUrl), "api/health").ToString(),
-                Source = source,
-                Method = "HTTP GET /api/health",
-                StartedAtUtc = startedAtUtc,
-                CompletedAtUtc = DateTime.UtcNow,
-                DurationMs = stopwatch.ElapsedMilliseconds,
-                Outcome = health != null ? "Success" : timedOut ? "Timeout" : "Failure",
-                FailureReason = healthError?.GetBaseException().Message,
-                ServerTimeUtc = health?.ServerTimeUtc,
-                ServerProcessId = health?.ProcessId,
-                ServerRequestId = health?.RequestId,
-                ConsecutiveFailures = stateUpdate.ConsecutiveFailures,
-                FinalConnectionState = ConnectionVisualState,
-                FinalIsConnected = IsConnected,
-                UiUpdatedAtUtc = uiUpdatedAtUtc,
-                LastAppliedProbeId = stateUpdate.LastAppliedProbeId,
-                StaleResultDiscarded = !stateUpdate.Applied
-            });
+                _connectionLog.Write(new
+                {
+                    Event = stateChanged ? "ConnectionStateChanged" : "ConnectionProbeFailed",
+                    ProbeId = probeId,
+                    Endpoint = new Uri(new Uri(_apiService.BaseUrl), "api/health").ToString(),
+                    Source = source,
+                    Method = "HTTP GET /api/health",
+                    StartedAtUtc = startedAtUtc,
+                    CompletedAtUtc = DateTime.UtcNow,
+                    DurationMs = stopwatch.ElapsedMilliseconds,
+                    Outcome = health != null ? "Success" : timedOut ? "Timeout" : "Failure",
+                    FailureReason = healthError?.GetBaseException().Message,
+                    ServerTimeUtc = health?.ServerTimeUtc,
+                    ServerProcessId = health?.ProcessId,
+                    ServerRequestId = health?.RequestId,
+                    ConsecutiveFailures = stateUpdate.ConsecutiveFailures,
+                    PreviousConnectionState = previousVisualState,
+                    FinalConnectionState = ConnectionVisualState,
+                    FinalIsConnected = IsConnected,
+                    UiUpdatedAtUtc = uiUpdatedAtUtc,
+                    LastAppliedProbeId = stateUpdate.LastAppliedProbeId,
+                    StaleResultDiscarded = !stateUpdate.Applied
+                });
+            }
 
         }
         finally
@@ -211,19 +219,11 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             }
 
             NotifySelectionCommands();
-            _connectionLog.Write(new
-            {
-                Event = "JobsRefreshCompleted",
-                ProbeId = probeId,
-                Source = source,
-                StartedAtUtc = startedAtUtc,
-                DurationMs = stopwatch.ElapsedMilliseconds,
-                JobCount = jobs.Count,
-                UiUpdatedAtUtc = DateTime.UtcNow
-            });
+            _connectionLog.RecordJobsRefresh(true);
         }
         catch (Exception ex)
         {
+            _connectionLog.RecordJobsRefresh(false);
             _connectionLog.Write(new
             {
                 Event = "JobsRefreshFailed",
