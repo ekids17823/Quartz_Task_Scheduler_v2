@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Scheduler.Core.Models;
@@ -599,6 +600,7 @@ public partial class EditTriggerViewModel : ObservableObject
     [RelayCommand]
     private async Task PreviewAsync()
     {
+        FlushActiveControlBindings();
         var error = ValidateInput();
         if (error != null)
         {
@@ -629,6 +631,7 @@ public partial class EditTriggerViewModel : ObservableObject
     [RelayCommand]
     private void Save(Window window)
     {
+        FlushActiveControlBindings();
         var error = ValidateInput();
         if (error != null)
         {
@@ -638,6 +641,14 @@ public partial class EditTriggerViewModel : ObservableObject
 
         window.DialogResult = true;
         window.Close();
+    }
+
+    private static void FlushActiveControlBindings()
+    {
+        if (Application.Current?.Dispatcher?.CheckAccess() == true)
+        {
+            Keyboard.ClearFocus();
+        }
     }
 }
 
