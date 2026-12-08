@@ -217,7 +217,10 @@ using (var connection = new SqliteConnection(connString))
     );
 });
 
-// 3. 註冊 Quartz 的託管服務 (背景執行)
+// 3. 註冊啟動前一次性舊觸發器遷移（必須在 AddQuartzHostedService 之前，避免舊觸發器在啟動瞬間產生補跑風暴）
+builder.Services.AddHostedService<StartupLegacyTriggerMigrationService>();
+
+// 4. 註冊 Quartz 的託管服務 (背景執行)
 builder.Services.AddQuartzHostedService(opt =>
 {
     opt.WaitForJobsToComplete = true; // 關閉程式時等 Job 跑完

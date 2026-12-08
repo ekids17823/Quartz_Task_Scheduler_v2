@@ -46,6 +46,17 @@ public static class SchedulerSchemaAndBackfill
                 CREATE INDEX IF NOT EXISTS IDX_JobExecutionOutputs_FireTime ON JobExecutionOutputs (FireTimeUtc);";
             outputsCmd.ExecuteNonQuery();
         }
+
+        using (var migrationsCmd = connection.CreateCommand())
+        {
+            migrationsCmd.CommandText = @"
+                CREATE TABLE IF NOT EXISTS SchemaMigrations (
+                    MigrationId TEXT PRIMARY KEY,
+                    AppliedAtUtc DATETIME NOT NULL,
+                    Details TEXT
+                );";
+            migrationsCmd.ExecuteNonQuery();
+        }
     }
 
     public static int BackfillJobRunSummaryIfEmpty(SqliteConnection connection, ILogger? logger = null)
