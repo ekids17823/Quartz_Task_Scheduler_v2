@@ -20,6 +20,16 @@ public class JobImportResult
 {
     public int ImportedCount { get; set; }
     public int FailedCount { get; set; }
+    public int SkippedCount { get; set; }
+    public bool DryRun { get; set; }
     public List<string> ImportedJobs { get; set; } = new();
     public List<string> Errors { get; set; } = new();
+    public List<JobImportDetail> Details { get; set; } = new();
+}
+
+public class JobImportDetail
+{
+    public string JobKey { get; set; } = string.Empty;
+    public string Action { get; set; } = string.Empty;
+    public string? Message { get; set; }
 }

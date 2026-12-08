@@ -985,6 +985,93 @@ public class JobsApiIntegrationTests
         Assert.Equal("audit_1", filteredAudits![0].Description);
     }
 
+    [Fact]
+    public async Task N11_ImportModes_OverwriteSkipCreateOnlyAndDryRun()
+    {
+        var existing = CreateIntervalRequest("N11Existing");
+        existing.Description = "original";
+        (await _client.PostAsJsonAsync("/api/jobs", existing)).EnsureSuccessStatusCode();
+
+        static JobExportItem ToExport(ScheduleRequest req) => new()
+        {
+            JobName = req.JobName,
+            JobGroup = req.JobGroup,
+            Description = req.Description,
+            FileName = req.FileName,
+            Arguments = req.Arguments,
+            WorkingDirectory = req.WorkingDirectory,
+            MisfireActionFireAndProceed = req.MisfireActionFireAndProceed,
+            ConcurrencyRule = req.ConcurrencyRule,
+            IsHidden = req.IsHidden,
+            Author = req.Author,
+            Triggers = req.Triggers
+        };
+
+        var pkg = new JobExportPackage
+        {
+            Jobs = new List<JobExportItem>
+            {
+                ToExport(new ScheduleRequest
+                {
+                    JobName = "N11Existing",
+                    JobGroup = existing.JobGroup,
+                    Description = "modified",
+                    FileName = "cmd.exe",
+                    Triggers = existing.Triggers
+                }),
+                ToExport(CreateIntervalRequest("N11BrandNew"))
+            }
+        };
+
+        // 1. 非法 mode 回 400
+        var invalidRes = await _client.PostAsJsonAsync("/api/jobs/import?mode=invalidMode", pkg);
+        Assert.Equal(HttpStatusCode.BadRequest, invalidRes.StatusCode);
+
+        // 2. dryRun=true 不寫入資料庫，回報預期動作
+        var dryRes = await _client.PostAsJsonAsync("/api/jobs/import?mode=overwrite&dryRun=true", pkg);
+        dryRes.EnsureSuccessStatusCode();
+        var dryResult = await dryRes.Content.ReadFromJsonAsync<JobImportResult>();
+        Assert.True(dryResult!.DryRun);
+        Assert.Equal(2, dryResult.ImportedCount);
+        Assert.Equal("覆蓋", dryResult.Details.Single(d => d.JobKey == $"{existing.JobGroup}/N11Existing").Action);
+        Assert.Equal("新增", dryResult.Details.Single(d => d.JobKey == $"{existing.JobGroup}/N11BrandNew").Action);
+
+        var jobsAfterDry = await _client.GetFromJsonAsync<List<JobInfo>>("/api/jobs");
+        Assert.NotNull(jobsAfterDry);
+        Assert.Equal("original", jobsAfterDry!.Single(j => j.JobName == "N11Existing").Description);
+        Assert.DoesNotContain(jobsAfterDry!, j => j.JobName == "N11BrandNew");
+
+        // 3. skipExisting：既有略過、新增寫入
+        var skipRes = await _client.PostAsJsonAsync("/api/jobs/import?mode=skipExisting", pkg);
+        skipRes.EnsureSuccessStatusCode();
+        var skipResult = await skipRes.Content.ReadFromJsonAsync<JobImportResult>();
+        Assert.Equal(1, skipResult!.SkippedCount);
+        Assert.Equal(1, skipResult.ImportedCount);
+        Assert.Equal("略過", skipResult.Details.Single(d => d.JobKey == $"{existing.JobGroup}/N11Existing").Action);
+
+        var jobsAfterSkip = await _client.GetFromJsonAsync<List<JobInfo>>("/api/jobs");
+        Assert.NotNull(jobsAfterSkip);
+        Assert.Equal("original", jobsAfterSkip!.Single(j => j.JobName == "N11Existing").Description);
+        Assert.Contains(jobsAfterSkip!, j => j.JobName == "N11BrandNew");
+
+        // 4. createOnly：既有回報失敗
+        var createRes = await _client.PostAsJsonAsync("/api/jobs/import?mode=createOnly", new JobExportPackage { Jobs = new() { pkg.Jobs[0] } });
+        createRes.EnsureSuccessStatusCode();
+        var createResult = await createRes.Content.ReadFromJsonAsync<JobImportResult>();
+        Assert.Equal(1, createResult!.FailedCount);
+        Assert.Equal("驗證失敗", createResult.Details.Single().Action);
+
+        // 5. 預設 overwrite：覆蓋更新
+        var overwriteRes = await _client.PostAsJsonAsync("/api/jobs/import", new JobExportPackage { Jobs = new() { pkg.Jobs[0] } });
+        overwriteRes.EnsureSuccessStatusCode();
+        var overwriteResult = await overwriteRes.Content.ReadFromJsonAsync<JobImportResult>();
+        Assert.Equal(1, overwriteResult!.ImportedCount);
+        Assert.Equal("覆蓋", overwriteResult.Details.Single().Action);
+
+        var jobsAfterOverwrite = await _client.GetFromJsonAsync<List<JobInfo>>("/api/jobs");
+        Assert.Equal("modified", jobsAfterOverwrite!.Single(j => j.JobName == "N11Existing").Description);
+    }
+
     private async Task<JobLogEntry?> WaitForFinalEventAsync(string group, string name, int timeoutSeconds = 8)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -1058,6 +1145,17 @@ public sealed class JobsApiIntegrationFixture : IDisposable
                 builder.UseEnvironment("Testing");
                 builder.UseContentRoot(_tempDir);
                 builder.UseSetting("Kestrel:Endpoints:Http:Url", "http://localhost:0");
+                builder.ConfigureServices(services =>
+                {
+                    var eventLogDescriptors = services
+                        .Where(d => d.ServiceType == typeof(Microsoft.Extensions.Logging.ILoggerProvider)
+                            && d.ImplementationType?.FullName?.Contains("EventLogLoggerProvider", StringComparison.Ordinal) == true)
+                        .ToList();
+                    foreach (var descriptor in eventLogDescriptors)
+                    {
+                        services.Remove(descriptor);
+                    }
+                });
             });
 
         Client = _factory.CreateClient();
@@ -1065,6 +1163,23 @@ public sealed class JobsApiIntegrationFixture : IDisposable
 
     public void Dispose()
     {
+        try
+        {
+            var schedulerFactory = _factory.Services.GetService<ISchedulerFactory>();
+            if (schedulerFactory != null)
+            {
+                var scheduler = schedulerFactory.GetScheduler().GetAwaiter().GetResult();
+                if (!scheduler.IsShutdown)
+                {
+                    scheduler.Shutdown(waitForJobsToComplete: false).GetAwaiter().GetResult();
+                }
+            }
+        }
+        catch
+        {
+            // Best effort shutdown before host disposal.
+        }
+
         Client.Dispose();
         _factory.Dispose();
         Directory.SetCurrentDirectory(_originalCurrentDirectory);

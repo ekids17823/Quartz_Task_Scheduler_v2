@@ -72,26 +72,90 @@ public class JobsController : ControllerBase
     }
 
     [HttpPost("import")]
-    public async Task<IActionResult> ImportJobs([FromBody] JobExportPackage package)
+    public async Task<IActionResult> ImportJobs(
+        [FromBody] JobExportPackage package,
+        [FromQuery] string? mode = "overwrite",
+        [FromQuery] bool dryRun = false)
     {
         if (package.Jobs.Count == 0)
         {
             return BadRequest("匯入檔案沒有任何排程。");
         }
 
-        var result = new JobImportResult();
+        string normalizedMode = string.IsNullOrWhiteSpace(mode) ? "overwrite" : mode.Trim();
+        if (!string.Equals(normalizedMode, "overwrite", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(normalizedMode, "skipExisting", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(normalizedMode, "createOnly", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest("不支援的匯入模式，僅支援 overwrite、skipExisting 或 createOnly。");
+        }
+
+        var scheduler = await _schedulerFactory.GetScheduler();
+        var result = new JobImportResult { DryRun = dryRun };
+
         foreach (var job in package.Jobs)
         {
+            string jobKeyText = $"{job.JobGroup}/{job.JobName}";
             try
             {
-                await SaveJobAsync(job, job.IsDisabled, createdAtOverride: job.CreatedAtUtc ?? DateTimeOffset.UtcNow);
+                ValidateScheduleRequest(job);
+                var jobKey = new JobKey(job.JobName, job.JobGroup);
+                bool exists = await scheduler.CheckExists(jobKey);
+
+                if (exists)
+                {
+                    if (string.Equals(normalizedMode, "skipExisting", StringComparison.OrdinalIgnoreCase))
+                    {
+                        result.SkippedCount++;
+                        result.Details.Add(new JobImportDetail
+                        {
+                            JobKey = jobKeyText,
+                            Action = "略過",
+                            Message = "排程已存在，依 skipExisting 策略略過。"
+                        });
+                        continue;
+                    }
+
+                    if (string.Equals(normalizedMode, "createOnly", StringComparison.OrdinalIgnoreCase))
+                    {
+                        result.FailedCount++;
+                        string msg = "排程已存在。";
+                        result.Errors.Add($"{jobKeyText}: {msg}");
+                        result.Details.Add(new JobImportDetail
+                        {
+                            JobKey = jobKeyText,
+                            Action = "驗證失敗",
+                            Message = msg
+                        });
+                        continue;
+                    }
+                }
+
+                string action = exists ? "覆蓋" : "新增";
+                if (!dryRun)
+                {
+                    await SaveJobAsync(job, job.IsDisabled, createdAtOverride: job.CreatedAtUtc ?? DateTimeOffset.UtcNow);
+                }
+
                 result.ImportedCount++;
-                result.ImportedJobs.Add($"{job.JobGroup}/{job.JobName}");
+                result.ImportedJobs.Add(jobKeyText);
+                result.Details.Add(new JobImportDetail
+                {
+                    JobKey = jobKeyText,
+                    Action = action,
+                    Message = dryRun ? "預檢通過（未寫入）" : null
+                });
             }
             catch (Exception ex)
             {
                 result.FailedCount++;
-                result.Errors.Add($"{job.JobGroup}/{job.JobName}: {ex.Message}");
+                result.Errors.Add($"{jobKeyText}: {ex.Message}");
+                result.Details.Add(new JobImportDetail
+                {
+                    JobKey = jobKeyText,
+                    Action = "驗證失敗",
+                    Message = ex.Message
+                });
             }
         }
 
