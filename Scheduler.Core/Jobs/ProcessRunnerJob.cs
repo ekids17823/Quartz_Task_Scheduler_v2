@@ -37,31 +37,39 @@ public class ProcessRunnerJob : IJob
         int? maxRunTimeSeconds = int.TryParse(maxRunTimeSecondsStr, out var v) ? v : null;
 
         var jobKey = context.JobDetail.Key;
-        
-        bool isManual = context.MergedJobDataMap.ContainsKey("TriggerReason") && context.MergedJobDataMap.GetString("TriggerReason") == "Manual";
-        int triggerEventId = isManual ? SchedulerEventIds.UserTriggered : SchedulerEventIds.SchedulerTriggered;
-        
-        await SaveLog(triggerEventId, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, 0, true, null, null, null, null);
-        
-        // WeeklyInterval 跳過機制
+
+        // WeeklyInterval 跳過機制（必須在寫入 107/110 之前判斷，且使用排定觸發時間）
         if (context.Trigger.JobDataMap.ContainsKey("WeeklyInterval"))
         {
             if (int.TryParse(context.Trigger.JobDataMap.GetString("WeeklyInterval"), out int wInt) && wInt > 1)
             {
-                var startDt = context.Trigger.StartTimeUtc.LocalDateTime.Date;
-                var nowDt = DateTimeOffset.UtcNow.LocalDateTime.Date;
-                var startWeekStart = startDt.AddDays(-(int)startDt.DayOfWeek);
-                var currentWeekStart = nowDt.AddDays(-(int)nowDt.DayOfWeek);
-                int weeksPassed = (int)Math.Round((currentWeekStart - startWeekStart).TotalDays / 7.0);
-                
-                if (weeksPassed % wInt != 0)
+                var anchorSunday = WeeklyIntervalHelper.ResolveAnchorSunday(context.Trigger.JobDataMap, context.Trigger.StartTimeUtc);
+                var scheduledFireTime = context.ScheduledFireTimeUtc ?? context.FireTimeUtc;
+
+                if (!WeeklyIntervalHelper.IsActiveWeek(anchorSunday, wInt, scheduledFireTime))
                 {
                     _logger.LogInformation("Job {JobKey} skipped this execution because it is an 'off' week (WeeklyInterval = {wInt}).", jobKey, wInt);
-                    await SaveLog(SchedulerEventIds.SkippedByWeeklyInterval, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, 0, false, null, null, null, $"因每隔 {wInt} 週規則略過該次執行。");
-                    return; // 放棄執行
+                    await SaveLog(
+                        SchedulerEventIds.SkippedByWeeklyInterval,
+                        correlationId,
+                        jobKey.Name,
+                        jobKey.Group,
+                        DateTime.UtcNow,
+                        0,
+                        false,
+                        null,
+                        null,
+                        null,
+                        $"因每隔 {wInt} 週規則略過該次執行：間隔={wInt} 週，基準週={anchorSunday:yyyy-MM-dd}，排定時間={scheduledFireTime.ToLocalTime():yyyy/MM/dd HH:mm:ss}");
+                    return;
                 }
             }
         }
+
+        bool isManual = context.MergedJobDataMap.ContainsKey("TriggerReason") && context.MergedJobDataMap.GetString("TriggerReason") == "Manual";
+        int triggerEventId = isManual ? SchedulerEventIds.UserTriggered : SchedulerEventIds.SchedulerTriggered;
+        
+        await SaveLog(triggerEventId, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, 0, true, null, null, null, null);
 
         var concurrencyRule = dataMap.ContainsKey("ConcurrencyRule") ? dataMap.GetString("ConcurrencyRule") : "Parallel";
         

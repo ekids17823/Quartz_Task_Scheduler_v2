@@ -261,4 +261,39 @@ public class TriggerFactoryTests
         Assert.NotNull(followingFire);
         Assert.Equal(TimeSpan.FromMinutes(1), followingFire!.Value - nextFire.Value);
     }
+
+    [Fact]
+    public void R09_WeeklyAnchorDate_EditInOffWeekDoesNotFlipActiveWeek()
+    {
+        // 12/1 (週二，或 2026/12/1 週二) 該週週日為 2026-11-29；12/15 該週週日為 2026-12-13 (相差 2 週 => active)
+        var initialStart = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.FromHours(8));
+        var editNowInOffWeek = new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.FromHours(8));
+
+        var triggerDto = new TriggerDto
+        {
+            TriggerName = "BiWeekly",
+            TriggerGroup = "TestGroup",
+            StartAt = initialStart,
+            CronExpression = "0 0 9 ? * MON",
+            WeeklyInterval = 2,
+            UiTabType = "Weekly"
+        };
+
+        var rebuiltAfterEdit = _factory.BuildForCreate(_jobKey, triggerDto, misfireActionFireAndProceed: false, now: editNowInOffWeek);
+        Assert.NotNull(rebuiltAfterEdit);
+        Assert.Equal("2026-11-29", rebuiltAfterEdit!.JobDataMap.GetString("WeeklyAnchorDate"));
+
+        var anchorSunday = Scheduler.Core.Helpers.WeeklyIntervalHelper.ResolveAnchorSunday(rebuiltAfterEdit.JobDataMap, rebuiltAfterEdit.StartTimeUtc);
+        Assert.False(Scheduler.Core.Helpers.WeeklyIntervalHelper.IsActiveWeek(anchorSunday, 2, new DateTimeOffset(2026, 12, 10, 9, 0, 0, TimeSpan.FromHours(8))));
+        Assert.True(Scheduler.Core.Helpers.WeeklyIntervalHelper.IsActiveWeek(anchorSunday, 2, new DateTimeOffset(2026, 12, 15, 9, 0, 0, TimeSpan.FromHours(8))));
+    }
+
+    [Fact]
+    public void R09_IsActiveWeek_UsesScheduledFireTimeAcrossMidnightBoundary()
+    {
+        var anchorSunday = new DateTime(2026, 11, 29); // 11/29(日)~12/5(六) 為執行週
+        var scheduledSatNight = new DateTimeOffset(2026, 12, 5, 23, 59, 50, TimeSpan.FromHours(8));
+
+        Assert.True(Scheduler.Core.Helpers.WeeklyIntervalHelper.IsActiveWeek(anchorSunday, 2, scheduledSatNight));
+    }
 }

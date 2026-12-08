@@ -1,4 +1,5 @@
 using Quartz;
+using Scheduler.Core.Helpers;
 using Scheduler.Core.Models;
 
 namespace Scheduler.Core.Services;
@@ -94,6 +95,9 @@ public class TriggerFactory : ITriggerFactory
         if (triggerDto.WeeklyInterval.HasValue && triggerDto.WeeklyInterval.Value > 1)
         {
             tb.UsingJobData("WeeklyInterval", triggerDto.WeeklyInterval.Value.ToString());
+            var anchorLocal = (triggerDto.StartAt ?? now).ToLocalTime().Date;
+            var anchorSunday = WeeklyIntervalHelper.GetSundayOfWeek(anchorLocal);
+            tb.UsingJobData("WeeklyAnchorDate", anchorSunday.ToString("yyyy-MM-dd"));
         }
 
         return tb;

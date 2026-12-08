@@ -588,6 +588,85 @@ public class JobsApiIntegrationTests : IClassFixture<JobsApiIntegrationFixture>
         Assert.True(vm.MisfireActionFireAndProceed);
     }
 
+    [Fact]
+    public async Task R09_QueryService_NextFireTimeSkipsOffWeek()
+    {
+        var todayLocal = DateTimeOffset.Now.ToLocalTime().Date;
+        var thisSunday = Scheduler.Core.Helpers.WeeklyIntervalHelper.GetSundayOfWeek(todayLocal);
+        var lastWeekSunday = thisSunday.AddDays(-7);
+
+        var request = CreateIntervalRequest("R09SkipOffWeekQuery");
+        request.MisfireActionFireAndProceed = false;
+        request.Triggers = new List<TriggerDto>
+        {
+            new()
+            {
+                TriggerName = "R09QueryTrigger",
+                TriggerGroup = "ApiTests",
+                StartAt = new DateTimeOffset(lastWeekSunday.AddDays(1).AddHours(9)),
+                CronExpression = "0 0 9 ? * MON,TUE,WED,THU,FRI,SAT,SUN",
+                WeeklyInterval = 2,
+                UiTabType = "Weekly"
+            }
+        };
+
+        (await _client.PostAsJsonAsync("/api/jobs", request)).EnsureSuccessStatusCode();
+        var jobs = await _client.GetFromJsonAsync<List<JobInfo>>("/api/jobs");
+        var job = Assert.Single(jobs!, j => j.JobName == request.JobName);
+        var nextFire = job.Triggers[0].NextFireTime;
+        Assert.NotNull(nextFire);
+        Assert.True(Scheduler.Core.Helpers.WeeklyIntervalHelper.IsActiveWeek(lastWeekSunday, 2, new DateTimeOffset(nextFire!.Value)));
+    }
+
+    [Fact]
+    public async Task R09_SkippedWeeklyExecution_Writes323Without107()
+    {
+        var todayLocal = DateTimeOffset.Now.ToLocalTime().Date;
+        var thisSunday = Scheduler.Core.Helpers.WeeklyIntervalHelper.GetSundayOfWeek(todayLocal);
+        var lastWeekSunday = thisSunday.AddDays(-7);
+
+        var request = CreateIntervalRequest("R09SkippedLog");
+        request.Triggers = new List<TriggerDto>
+        {
+            new()
+            {
+                TriggerName = "R09SkippedTrigger",
+                TriggerGroup = "ApiTests",
+                StartAt = new DateTimeOffset(lastWeekSunday.AddDays(1).AddHours(9)),
+                CronExpression = "0 0 9 ? * MON",
+                WeeklyInterval = 2,
+                UiTabType = "Weekly"
+            }
+        };
+        (await _client.PostAsJsonAsync("/api/jobs", request)).EnsureSuccessStatusCode();
+
+        var scheduler = await _services.GetRequiredService<ISchedulerFactory>().GetScheduler();
+        var detail = await scheduler.GetJobDetail(new JobKey(request.JobName, request.JobGroup));
+        var trigger = (Quartz.Spi.IOperableTrigger)(await scheduler.GetTrigger(new TriggerKey("R09SkippedTrigger", "ApiTests")))!;
+
+        var firedBundle = new Quartz.Spi.TriggerFiredBundle(
+            detail!,
+            trigger,
+            null,
+            false,
+            DateTimeOffset.UtcNow,
+            new DateTimeOffset(thisSunday.AddDays(1).AddHours(9)),
+            null,
+            null);
+        var jobContext = new Quartz.Impl.JobExecutionContextImpl(scheduler, firedBundle, null!);
+
+        using var scope = _services.CreateScope();
+        var runner = new Scheduler.Core.Jobs.ProcessRunnerJob(
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Scheduler.Core.Jobs.ProcessRunnerJob>.Instance,
+            scope.ServiceProvider.GetRequiredService<Scheduler.Core.Services.IJobExecutionLogService>(),
+            scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>());
+        await runner.Execute(jobContext);
+
+        var logs = await _client.GetFromJsonAsync<List<JobLogEntry>>($"/api/jobs/{request.JobGroup}/{request.JobName}/logs");
+        Assert.Contains(logs!, l => l.EventId == 323 && l.ErrorMessage != null && l.ErrorMessage.Contains(lastWeekSunday.ToString("yyyy-MM-dd")));
+        Assert.DoesNotContain(logs!, l => l.EventId == 107);
+    }
+
     private async Task<JobLogEntry?> WaitForFinalEventAsync(string group, string name, int timeoutSeconds = 8)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();

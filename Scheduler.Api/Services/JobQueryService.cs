@@ -1,4 +1,5 @@
 using Quartz;
+using Scheduler.Core.Helpers;
 using Scheduler.Core.Models;
 
 namespace Scheduler.Api.Services;
@@ -145,7 +146,7 @@ public class JobQueryService : IJobQueryService
             {
                 var state = await scheduler.GetTriggerState(liveT.Key, cancellationToken);
                 origT.State = ToDisplayState(state);
-                origT.NextFireTime = liveT.GetNextFireTimeUtc()?.LocalDateTime;
+                origT.NextFireTime = ResolveNextActiveFireTimeLocal(liveT, origT);
             }
             else
             {
@@ -265,5 +266,33 @@ public class JobQueryService : IJobQueryService
             && int.TryParse(trigger.JobDataMap.GetString("WeeklyInterval"), out var weeklyInterval)
                 ? weeklyInterval
                 : null;
+    }
+
+    private static DateTime? ResolveNextActiveFireTimeLocal(ITrigger liveT, TriggerDto origT)
+    {
+        var candidate = liveT.GetNextFireTimeUtc();
+        if (!candidate.HasValue)
+        {
+            return null;
+        }
+
+        int weeklyInterval = GetWeeklyInterval(liveT) ?? origT.WeeklyInterval ?? 1;
+        if (weeklyInterval <= 1)
+        {
+            return candidate.Value.LocalDateTime;
+        }
+
+        var anchorSunday = WeeklyIntervalHelper.ResolveAnchorSunday(liveT.JobDataMap, origT.StartAt ?? liveT.StartTimeUtc);
+        for (int i = 0; i < 60 && candidate.HasValue; i++)
+        {
+            if (WeeklyIntervalHelper.IsActiveWeek(anchorSunday, weeklyInterval, candidate.Value))
+            {
+                return candidate.Value.LocalDateTime;
+            }
+
+            candidate = liveT.GetFireTimeAfter(candidate.Value);
+        }
+
+        return candidate?.LocalDateTime;
     }
 }
