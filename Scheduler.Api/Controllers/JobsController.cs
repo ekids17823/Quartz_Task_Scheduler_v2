@@ -479,9 +479,23 @@ public class JobsController : ControllerBase
     }
 
     [HttpGet("{group}/{name}/logs")]
-    public async Task<IActionResult> GetJobLogs(string group, string name)
+    public async Task<IActionResult> GetJobLogs(
+        string group,
+        string name,
+        [FromQuery] DateTime? from = null,
+        [FromQuery] DateTime? to = null,
+        [FromQuery] int? limit = null,
+        [FromQuery] int? offset = null,
+        [FromQuery] int? eventId = null)
     {
-        return Ok(await _jobLogQueryService.GetJobLogsAsync(group, name));
+        var fromUtc = NormalizeQueryUtc(from);
+        var toUtc = NormalizeQueryUtc(to);
+        if (TryValidateLogQuery(fromUtc, toUtc, limit, offset, out var error))
+        {
+            return BadRequest(error);
+        }
+
+        return Ok(await _jobLogQueryService.GetJobLogsAsync(group, name, fromUtc, toUtc, limit, offset, eventId));
     }
 
     [HttpGet("{group}/{name}/logs/{id:long}/output")]
@@ -497,9 +511,53 @@ public class JobsController : ControllerBase
     }
 
     [HttpGet("auditlogs")]
-    public async Task<IActionResult> GetAuditLogs()
+    public async Task<IActionResult> GetAuditLogs(
+        [FromQuery] DateTime? from = null,
+        [FromQuery] DateTime? to = null,
+        [FromQuery] int? limit = null,
+        [FromQuery] int? offset = null,
+        [FromQuery] int? eventId = null)
     {
-        return Ok(await _auditLogQueryService.GetAuditLogsAsync());
+        var fromUtc = NormalizeQueryUtc(from);
+        var toUtc = NormalizeQueryUtc(to);
+        if (TryValidateLogQuery(fromUtc, toUtc, limit, offset, out var error))
+        {
+            return BadRequest(error);
+        }
+
+        return Ok(await _auditLogQueryService.GetAuditLogsAsync(fromUtc, toUtc, limit, offset, eventId));
+    }
+
+    private static DateTime? NormalizeQueryUtc(DateTime? dt) => dt switch
+    {
+        null => null,
+        { Kind: DateTimeKind.Utc } => dt,
+        { Kind: DateTimeKind.Local } => dt.Value.ToUniversalTime(),
+        _ => DateTime.SpecifyKind(dt.Value, DateTimeKind.Utc)
+    };
+
+    private static bool TryValidateLogQuery(DateTime? fromUtc, DateTime? toUtc, int? limit, int? offset, out string error)
+    {
+        if (limit is <= 0)
+        {
+            error = "limit 必須大於 0。";
+            return true;
+        }
+
+        if (offset is < 0)
+        {
+            error = "offset 不可小於 0。";
+            return true;
+        }
+
+        if (fromUtc.HasValue && toUtc.HasValue && fromUtc.Value > toUtc.Value)
+        {
+            error = "起始時間不可晚於結束時間。";
+            return true;
+        }
+
+        error = string.Empty;
+        return false;
     }
 
     private static JobExportPackage CreateExportPackage(IEnumerable<JobInfo> jobs)

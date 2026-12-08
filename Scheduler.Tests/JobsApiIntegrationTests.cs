@@ -925,6 +925,66 @@ public class JobsApiIntegrationTests
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
     }
 
+    [Fact]
+    public async Task N10_LogsAndAuditLogs_SupportDateRangePaginationAndEventFilter()
+    {
+        var db = _services.GetRequiredService<Scheduler.Core.Services.ISchedulerDatabase>();
+        var baseTime = DateTime.UtcNow.AddDays(-15);
+        await using (var conn = db.CreateConnection())
+        {
+            await conn.OpenAsync();
+            for (int i = 0; i < 4; i++)
+            {
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = @"
+                    INSERT INTO JobExecutionLogs (JobName, JobGroup, FireTimeUtc, RunTimeMs, IsSuccess, ExitCode, ErrorMessage, CorrelationId, EventId)
+                    VALUES (@JobName, @JobGroup, @FireTimeUtc, 10, 1, 0, NULL, @Corr, @EventId);";
+                cmd.Parameters.AddWithValue("@JobName", "N10Job");
+                cmd.Parameters.AddWithValue("@JobGroup", "N10Group");
+                cmd.Parameters.AddWithValue("@FireTimeUtc", baseTime.AddHours(i));
+                cmd.Parameters.AddWithValue("@Corr", $"n10_{i}");
+                cmd.Parameters.AddWithValue("@EventId", i % 2 == 0 ? 100 : 201);
+                await cmd.ExecuteNonQueryAsync();
+            }
+
+            for (int i = 0; i < 3; i++)
+            {
+                await using var acmd = conn.CreateCommand();
+                acmd.CommandText = @"
+                    INSERT INTO AuditLogs (EventId, EventTimeUtc, JobName, JobGroup, Description, AccountName)
+                    VALUES (@EventId, @EventTimeUtc, 'N10Job', 'N10Group', @Desc, 'TEST\\user');";
+                acmd.Parameters.AddWithValue("@EventId", i == 0 ? 140 : 141);
+                acmd.Parameters.AddWithValue("@EventTimeUtc", baseTime.AddHours(i));
+                acmd.Parameters.AddWithValue("@Desc", $"audit_{i}");
+                await acmd.ExecuteNonQueryAsync();
+            }
+        }
+
+        // 不帶 from 時預設只查 7 天內，故查不到 15 天前測試資料
+        var defaultLogs = await _client.GetFromJsonAsync<List<JobLogEntry>>("/api/jobs/N10Group/N10Job/logs");
+        Assert.Empty(defaultLogs!);
+
+        // 帶入 from/to 與 eventId 篩選與分頁
+        var fromIso = Uri.EscapeDataString(baseTime.AddMinutes(-1).ToString("O"));
+        var toIso = Uri.EscapeDataString(baseTime.AddHours(10).ToString("O"));
+
+        var filteredLogs = await _client.GetFromJsonAsync<List<JobLogEntry>>(
+            $"/api/jobs/N10Group/N10Job/logs?from={fromIso}&to={toIso}&eventId=201");
+        Assert.Equal(2, filteredLogs!.Count);
+        Assert.All(filteredLogs, l => Assert.Equal(201, l.EventId));
+
+        var pagedLogs = await _client.GetFromJsonAsync<List<JobLogEntry>>(
+            $"/api/jobs/N10Group/N10Job/logs?from={fromIso}&to={toIso}&limit=2&offset=1");
+        Assert.Equal(2, pagedLogs!.Count);
+        Assert.Equal("n10_2", pagedLogs[0].CorrelationId);
+        Assert.Equal("n10_1", pagedLogs[1].CorrelationId);
+
+        var filteredAudits = await _client.GetFromJsonAsync<List<AuditLogEntry>>(
+            $"/api/jobs/auditlogs?from={fromIso}&to={toIso}&eventId=141&limit=1&offset=1");
+        Assert.Single(filteredAudits!);
+        Assert.Equal("audit_1", filteredAudits![0].Description);
+    }
+
     private async Task<JobLogEntry?> WaitForFinalEventAsync(string group, string name, int timeoutSeconds = 8)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();

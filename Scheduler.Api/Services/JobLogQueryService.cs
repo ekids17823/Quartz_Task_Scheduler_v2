@@ -7,7 +7,14 @@ namespace Scheduler.Api.Services;
 public interface IJobLogQueryService
 {
     Task<JobRunSummary> GetRunSummaryAsync(CancellationToken cancellationToken = default);
-    Task<List<JobLogEntry>> GetJobLogsAsync(string group, string name);
+    Task<List<JobLogEntry>> GetJobLogsAsync(
+        string group,
+        string name,
+        DateTime? fromUtc = null,
+        DateTime? toUtc = null,
+        int? limit = null,
+        int? offset = null,
+        int? eventId = null);
     Task<JobLogOutputDto?> GetJobLogOutputAsync(string group, string name, long logId);
 }
 
@@ -80,12 +87,47 @@ public class JobLogQueryService : IJobLogQueryService
         }
     }
 
-    public async Task<List<JobLogEntry>> GetJobLogsAsync(string group, string name)
+    public async Task<List<JobLogEntry>> GetJobLogsAsync(
+        string group,
+        string name,
+        DateTime? fromUtc = null,
+        DateTime? toUtc = null,
+        int? limit = null,
+        int? offset = null,
+        int? eventId = null)
     {
+        int effectiveLimit = Math.Clamp(limit ?? 2000, 1, 5000);
+        int effectiveOffset = Math.Max(offset ?? 0, 0);
+
         await using var conn = _database.CreateConnection();
         await conn.OpenAsync();
         await using var cmd = conn.CreateCommand();
-        cmd.CommandText = @"
+
+        var whereClauses = new List<string>
+        {
+            "l.JobName = @JobName",
+            "l.JobGroup = @JobGroup",
+            fromUtc.HasValue ? "l.FireTimeUtc >= @FromUtc" : "l.FireTimeUtc >= datetime('now', '-7 days')"
+        };
+
+        if (fromUtc.HasValue)
+        {
+            cmd.Parameters.AddWithValue("@FromUtc", fromUtc.Value);
+        }
+
+        if (toUtc.HasValue)
+        {
+            whereClauses.Add("l.FireTimeUtc <= @ToUtc");
+            cmd.Parameters.AddWithValue("@ToUtc", toUtc.Value);
+        }
+
+        if (eventId.HasValue)
+        {
+            whereClauses.Add("l.EventId = @EventId");
+            cmd.Parameters.AddWithValue("@EventId", eventId.Value);
+        }
+
+        cmd.CommandText = $@"
             SELECT l.Id, l.JobName, l.JobGroup, l.FireTimeUtc, l.RunTimeMs, l.IsSuccess, l.ExitCode,
                    l.ErrorMessage, l.CorrelationId, l.EventId,
                    CASE
@@ -96,13 +138,13 @@ public class JobLogQueryService : IJobLogQueryService
                        ELSE 0
                    END AS HasOutput
             FROM JobExecutionLogs l
-            WHERE l.JobName = @JobName
-              AND l.JobGroup = @JobGroup
-              AND l.FireTimeUtc >= datetime('now', '-7 days')
+            WHERE {string.Join(" AND ", whereClauses)}
             ORDER BY l.FireTimeUtc DESC, l.Id DESC
-            LIMIT 2000;";
+            LIMIT @Limit OFFSET @Offset;";
         cmd.Parameters.AddWithValue("@JobName", name);
         cmd.Parameters.AddWithValue("@JobGroup", group);
+        cmd.Parameters.AddWithValue("@Limit", effectiveLimit);
+        cmd.Parameters.AddWithValue("@Offset", effectiveOffset);
 
         var logs = new List<JobLogEntry>();
         await using var reader = await cmd.ExecuteReaderAsync();
@@ -110,8 +152,8 @@ public class JobLogQueryService : IJobLogQueryService
         {
             bool isSuccess = reader.GetInt32(5) == 1;
             string? errMsg = reader.IsDBNull(7) ? null : reader.GetString(7);
-            int eventId = reader.IsDBNull(9) ? 0 : reader.GetInt32(9);
-            eventId = JobLogDisplayMapper.NormalizeLegacyEventId(eventId, isSuccess, errMsg);
+            int rowEventId = reader.IsDBNull(9) ? 0 : reader.GetInt32(9);
+            rowEventId = JobLogDisplayMapper.NormalizeLegacyEventId(rowEventId, isSuccess, errMsg);
 
             logs.Add(new JobLogEntry
             {
@@ -126,7 +168,7 @@ public class JobLogQueryService : IJobLogQueryService
                 StdErr = null,
                 ErrorMessage = errMsg,
                 CorrelationId = reader.IsDBNull(8) ? string.Empty : reader.GetString(8),
-                EventId = eventId,
+                EventId = rowEventId,
                 HasOutput = reader.GetInt32(10) == 1
             });
         }
