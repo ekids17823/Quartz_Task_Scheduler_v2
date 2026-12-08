@@ -319,6 +319,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         try
         {
             await _apiService.InterruptJobAsync(SelectedJob.JobGroup, SelectedJob.JobName);
+            await Task.Delay(1000);
             await LoadJobsAsync();
         }
         catch (Exception ex)
