@@ -27,13 +27,15 @@ public class TriggerFactory : ITriggerFactory
         }
 
         var builtTrigger = tb.Build();
-
-        if (!misfireActionFireAndProceed)
+        bool isOneTime = builtTrigger is ISimpleTrigger st && st.RepeatCount == 0;
+        if (isOneTime)
         {
-            return MovePastStartToNextFutureFire(tb, builtTrigger, effectiveNow);
+            return builtTrigger;
         }
 
-        return LimitSimpleMisfireCatchUp(tb, builtTrigger, effectiveNow);
+        // B-3: 所有非一次性觸發器不論是否勾選補跑，建立或編輯儲存時一律將過去的起點移到下一個未來時間點，
+        // 避免僅修改描述或設定時立即重跑或產生錯誤的錯過紀錄。
+        return MovePastStartToNextFutureFire(tb, builtTrigger, effectiveNow);
     }
 
     public ITrigger? BuildForResume(JobKey jobKey, TriggerDto triggerDto, bool misfireActionFireAndProceed, DateTimeOffset? now = null)
@@ -208,7 +210,7 @@ public class TriggerFactory : ITriggerFactory
         return true;
     }
 
-    private static ITrigger MovePastStartToNextFutureFire(TriggerBuilder tb, ITrigger builtTrigger, DateTimeOffset now)
+    private static ITrigger? MovePastStartToNextFutureFire(TriggerBuilder tb, ITrigger builtTrigger, DateTimeOffset now)
     {
         if (builtTrigger.StartTimeUtc <= now)
         {
@@ -218,33 +220,11 @@ public class TriggerFactory : ITriggerFactory
                 tb.StartAt(nextFire.Value);
                 return tb.Build();
             }
+
+            return null;
         }
 
         return builtTrigger;
-    }
-
-    private static ITrigger LimitSimpleMisfireCatchUp(TriggerBuilder tb, ITrigger builtTrigger, DateTimeOffset now)
-    {
-        if (builtTrigger is not ISimpleTrigger simpleTrigger || simpleTrigger.StartTimeUtc >= now)
-        {
-            return builtTrigger;
-        }
-
-        var interval = simpleTrigger.RepeatInterval;
-        if (interval.TotalMilliseconds <= 0)
-        {
-            return builtTrigger;
-        }
-
-        long diffMs = (long)(now - simpleTrigger.StartTimeUtc).TotalMilliseconds;
-        long skipCounts = diffMs / (long)interval.TotalMilliseconds;
-        if (skipCounts <= 0)
-        {
-            return builtTrigger;
-        }
-
-        tb.StartAt(simpleTrigger.StartTimeUtc.AddMilliseconds(skipCounts * interval.TotalMilliseconds));
-        return tb.Build();
     }
 
     private static void ApplyCronOrDailySchedule(TriggerBuilder tb, TriggerDto triggerDto, int repVal, string repUnit, bool misfireActionFireAndProceed)

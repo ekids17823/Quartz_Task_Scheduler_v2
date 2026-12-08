@@ -76,21 +76,21 @@ public sealed class MisfireGraceTests
     [Fact]
     public async Task MG_DailyCron_WithinGraceExecutes_BeyondGraceWrites331_ZeroGraceExecutes()
     {
-        var baseDateLocal = new DateTime(2026, 12, 8, 9, 0, 0);
-        var scheduledAt = new DateTimeOffset(baseDateLocal, TimeSpan.FromHours(8));
+        var baseDateLocal = DateTimeOffset.Now.AddDays(1).Date.AddHours(9);
+        var scheduledAt = new DateTimeOffset(baseDateLocal, TimeZoneInfo.Local.GetUtcOffset(baseDateLocal));
 
         var jobWithin = await CreateCronJobAsync("MGCronWithin", 10, true, scheduledAt);
         var jobBeyond = await CreateCronJobAsync("MGCronBeyond", 10, true, scheduledAt);
         var jobZero = await CreateCronJobAsync("MGCronZero", 0, true, scheduledAt);
 
         // 09:05 在 10 分鐘時間窗內 -> 執行
-        await RunDirectWithFakeTimeAsync(jobWithin, scheduledAt.AddMinutes(5));
+        await RunDirectWithFakeTimeAsync(jobWithin, scheduledAt.AddMinutes(5), scheduledAt: scheduledAt);
         var logsWithin = await _client.GetFromJsonAsync<List<JobLogEntry>>($"/api/jobs/MGTests/{jobWithin}/logs");
         Assert.Contains(logsWithin!, l => l.EventId == 201);
         Assert.DoesNotContain(logsWithin!, l => l.EventId == 331);
 
         // 11:00 超過 10 分鐘時間窗 -> 寫 331 不執行
-        await RunDirectWithFakeTimeAsync(jobBeyond, scheduledAt.AddHours(2));
+        await RunDirectWithFakeTimeAsync(jobBeyond, scheduledAt.AddHours(2), scheduledAt: scheduledAt);
         var logsBeyond = await _client.GetFromJsonAsync<List<JobLogEntry>>($"/api/jobs/MGTests/{jobBeyond}/logs");
         var skipped331 = Assert.Single(logsBeyond!, l => l.EventId == 331);
         Assert.False(skipped331.IsSuccess);
@@ -98,7 +98,7 @@ public sealed class MisfireGraceTests
         Assert.DoesNotContain(logsBeyond!, l => l.EventId == 201);
 
         // grace=0 代表不限時間 -> 11:00 仍執行
-        await RunDirectWithFakeTimeAsync(jobZero, scheduledAt.AddHours(2));
+        await RunDirectWithFakeTimeAsync(jobZero, scheduledAt.AddHours(2), scheduledAt: scheduledAt);
         var logsZero = await _client.GetFromJsonAsync<List<JobLogEntry>>($"/api/jobs/MGTests/{jobZero}/logs");
         Assert.Contains(logsZero!, l => l.EventId == 201);
         Assert.DoesNotContain(logsZero!, l => l.EventId == 331);
@@ -201,7 +201,7 @@ public sealed class MisfireGraceTests
         return jobName;
     }
 
-    private async Task RunDirectWithFakeTimeAsync(string jobName, DateTimeOffset fakeNow, string? triggerReason = null)
+    private async Task RunDirectWithFakeTimeAsync(string jobName, DateTimeOffset fakeNow, string? triggerReason = null, DateTimeOffset? scheduledAt = null)
     {
         var scheduler = await _services.GetRequiredService<ISchedulerFactory>().GetScheduler();
         var detail = await scheduler.GetJobDetail(new JobKey(jobName, "MGTests"));
@@ -218,7 +218,8 @@ public sealed class MisfireGraceTests
         }
         trigger.FireInstanceId = Guid.NewGuid().ToString("N");
 
-        var bundle = new TriggerFiredBundle(detail!, trigger, null, false, fakeNow, new DateTimeOffset(2026, 12, 8, 9, 0, 0, TimeSpan.FromHours(8)), null, null);
+        var effectiveScheduled = scheduledAt ?? trigger.StartTimeUtc;
+        var bundle = new TriggerFiredBundle(detail!, trigger, null, false, fakeNow, effectiveScheduled, null, null);
         var context = new JobExecutionContextImpl(scheduler, bundle, null!);
 
         using var scope = _services.CreateScope();

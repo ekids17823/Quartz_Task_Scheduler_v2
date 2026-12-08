@@ -47,14 +47,14 @@ public class TriggerFactoryTests
     }
 
     [Fact]
-    public void BuildForCreate_IntervalWithMisfire_LimitsCatchUpToRecentCycle()
+    public void BuildForCreate_IntervalWithMisfire_AlignsToNextFutureFireWithoutImmediateExecution()
     {
-        var now = new DateTimeOffset(2026, 4, 29, 10, 0, 0, TimeSpan.Zero);
+        var now = new DateTimeOffset(2026, 4, 29, 10, 1, 0, TimeSpan.Zero);
         var triggerDto = new TriggerDto
         {
             TriggerName = "IntervalCatchUp",
             TriggerGroup = "TestGroup",
-            StartAt = now.AddHours(-2),
+            StartAt = new DateTimeOffset(2026, 4, 29, 8, 0, 0, TimeSpan.Zero),
             RepeatInterval = 5,
             RepeatIntervalUnit = "Minute"
         };
@@ -62,8 +62,7 @@ public class TriggerFactoryTests
         var trigger = _factory.BuildForCreate(_jobKey, triggerDto, misfireActionFireAndProceed: true, now);
 
         Assert.NotNull(trigger);
-        Assert.True(trigger.StartTimeUtc <= now);
-        Assert.True(trigger.StartTimeUtc > now.AddMinutes(-6));
+        Assert.Equal(new DateTimeOffset(2026, 4, 29, 10, 5, 0, TimeSpan.Zero), trigger!.StartTimeUtc);
     }
 
     [Fact]
@@ -375,5 +374,80 @@ public class TriggerFactoryTests
         var scheduledSatNight = new DateTimeOffset(2026, 12, 5, 23, 59, 50, TimeSpan.FromHours(8));
 
         Assert.True(Scheduler.Core.Helpers.WeeklyIntervalHelper.IsActiveWeek(anchorSunday, 2, scheduledSatNight));
+    }
+
+    [Fact]
+    public void B3_BuildForCreate_NonOneTimeWithPastStartAndMisfire_MovesToNextFutureWithoutImmediateFire()
+    {
+        var tz = TimeZoneInfo.Local;
+        var baseOffset = tz.GetUtcOffset(new DateTime(2026, 12, 9, 1, 10, 0));
+        var editNow = new DateTimeOffset(2026, 12, 9, 1, 10, 0, baseOffset);
+
+        // 1. 每天 01:07（StartAt 為 7 天前）於 01:10 編輯存檔（勾選補跑）-> 應移至明天 01:07
+        var daily0107 = _factory.BuildForCreate(_jobKey, new TriggerDto
+        {
+            TriggerName = "Daily0107",
+            TriggerGroup = "B3",
+            StartAt = editNow.AddDays(-7).Date.AddHours(1).AddMinutes(7),
+            CronExpression = "0 7 1 * * ?",
+            UiTabType = "Daily"
+        }, misfireActionFireAndProceed: true, now: editNow);
+        Assert.NotNull(daily0107);
+        Assert.True(daily0107!.StartTimeUtc > editNow);
+        Assert.Equal(new DateTime(2026, 12, 10, 1, 7, 0), daily0107.GetFireTimeAfter(editNow)!.Value.ToLocalTime().DateTime);
+
+        // 2. 每天 00:40 於 01:10 存檔 -> 應移至明天 00:40
+        var daily0040 = _factory.BuildForCreate(_jobKey, new TriggerDto
+        {
+            TriggerName = "Daily0040",
+            TriggerGroup = "B3",
+            StartAt = editNow.AddDays(-7).Date.AddHours(0).AddMinutes(40),
+            CronExpression = "0 40 0 * * ?",
+            UiTabType = "Daily"
+        }, misfireActionFireAndProceed: true, now: editNow);
+        Assert.NotNull(daily0040);
+        Assert.True(daily0040!.StartTimeUtc > editNow);
+        Assert.Equal(new DateTime(2026, 12, 10, 0, 40, 0), daily0040.GetFireTimeAfter(editNow)!.Value.ToLocalTime().DateTime);
+
+        // 3. CalendarInterval 每 3 天（保持自原始起點起算的相位）
+        var calStart = new DateTimeOffset(2026, 12, 1, 9, 0, 0, baseOffset); // 12/1, 12/4, 12/7, 12/10...
+        var cal = _factory.BuildForCreate(_jobKey, new TriggerDto
+        {
+            TriggerName = "Cal3Days",
+            TriggerGroup = "B3",
+            StartAt = calStart,
+            CronExpression = "0 0 9 * * ?",
+            DailyInterval = 3,
+            UiTabType = "Daily"
+        }, misfireActionFireAndProceed: true, now: editNow);
+        Assert.NotNull(cal);
+        Assert.True(cal!.StartTimeUtc > editNow);
+        Assert.Equal(new DateTime(2026, 12, 10, 9, 0, 0), cal.GetFireTimeAfter(editNow)!.Value.ToLocalTime().DateTime);
+    }
+
+    [Fact]
+    public void B3_BuildForCreate_OneTimeWithinGraceWindow_StillAllowsImmediateCatchUp()
+    {
+        var now = new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.Zero);
+        var withinGrace = _factory.BuildForCreate(_jobKey, new TriggerDto
+        {
+            TriggerName = "OneTimeWithinGrace",
+            TriggerGroup = "B3",
+            StartAt = now.AddMinutes(-3),
+            UiTabType = "OneTime"
+        }, misfireActionFireAndProceed: true, now: now, misfireGraceMinutes: 10);
+
+        Assert.NotNull(withinGrace);
+        Assert.Equal(now.AddMinutes(-3), withinGrace!.StartTimeUtc);
+
+        var beyondGrace = _factory.BuildForCreate(_jobKey, new TriggerDto
+        {
+            TriggerName = "OneTimeBeyondGrace",
+            TriggerGroup = "B3",
+            StartAt = now.AddMinutes(-15),
+            UiTabType = "OneTime"
+        }, misfireActionFireAndProceed: true, now: now, misfireGraceMinutes: 10);
+
+        Assert.Null(beyondGrace);
     }
 }
