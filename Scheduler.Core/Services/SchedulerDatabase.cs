@@ -20,7 +20,7 @@ public sealed class SchedulerDatabase : ISchedulerDatabase
         {
             DataSource = DbPath,
             Mode = SqliteOpenMode.ReadWriteCreate,
-            Cache = SqliteCacheMode.Shared,
+            Cache = SqliteCacheMode.Private,
             Pooling = true,
             DefaultTimeout = 30
         };

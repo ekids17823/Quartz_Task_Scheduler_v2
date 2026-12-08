@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Scheduler.Core.Services;
 using Xunit;
@@ -31,5 +32,33 @@ public sealed class SchedulerDatabaseTests
         var builder = new SqliteConnectionStringBuilder(connection.ConnectionString);
 
         Assert.Equal(1, builder.DefaultTimeout);
+    }
+
+    [Fact]
+    public void R05_DefaultConnection_UsesPrivateCacheNotShared()
+    {
+        var contentRoot = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
+        var database = new SchedulerDatabase(contentRoot);
+
+        using var connection = database.CreateConnection();
+        var builder = new SqliteConnectionStringBuilder(connection.ConnectionString);
+
+        Assert.Equal(SqliteCacheMode.Private, builder.Cache);
+        Assert.DoesNotContain("synchronous=NORMAL", connection.ConnectionString, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void R05_QuartzMisfireThreshold_ConfiguredInSettings()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "QuartzTaskScheduler.slnx")))
+        {
+            dir = dir.Parent;
+        }
+
+        Assert.NotNull(dir);
+        var json = File.ReadAllText(Path.Combine(dir!.FullName, "Scheduler.Api", "appsettings.json"));
+        using var doc = JsonDocument.Parse(json);
+        Assert.Equal(60, doc.RootElement.GetProperty("Quartz").GetProperty("MisfireThresholdSeconds").GetInt32());
     }
 }

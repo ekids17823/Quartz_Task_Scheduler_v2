@@ -181,6 +181,7 @@ using (var connection = new SqliteConnection(connString))
     builder.Services.AddQuartz(q =>
     {
         q.AddTriggerListener<MisfireRecorderListener>();
+        q.MisfireThreshold = TimeSpan.FromSeconds(configuredMisfireThresholdSeconds);
     q.UseDefaultThreadPool(threadPool =>
     {
         threadPool.MaxConcurrency = configuredMaxConcurrency;
