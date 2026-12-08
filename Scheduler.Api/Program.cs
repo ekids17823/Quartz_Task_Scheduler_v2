@@ -20,6 +20,10 @@ builder.Services.AddScoped<IJobLogQueryService, JobLogQueryService>();
 builder.Services.AddScoped<IAuditLogQueryService, AuditLogQueryService>();
 if (OperatingSystem.IsWindows() && !builder.Environment.IsEnvironment("Testing"))
 {
+    // 實測確認 WebApplication.CreateBuilder 預設包含 ConsoleLoggerProvider，
+    // 在 AllocConsole() 後會與 TrayConsoleLoggerProvider 寫入同一個主控台造成重複輸出與佇列阻塞。
+    builder.Logging.ClearProviders();
+    builder.Logging.AddDebug();
     builder.Logging.AddProvider(new TrayConsoleLoggerProvider());
 }
 if (builder.Configuration.GetValue("ScheduleExecutionFileLog:Enabled", true))

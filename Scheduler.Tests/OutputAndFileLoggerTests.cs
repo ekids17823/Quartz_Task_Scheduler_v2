@@ -170,4 +170,52 @@ public sealed class OutputAndFileLoggerTests
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task R02_TrayConsoleOutput_WriteLineDoesNotBlockAndRespectsBufferLimit()
+    {
+        await TrayConsoleOutput.ShutdownForTestAsync();
+        for (int i = 0; i < 1200; i++)
+        {
+            TrayConsoleOutput.WriteLine($"PreInit-{i}");
+        }
+
+        using var blockGate = new ManualResetEventSlim(false);
+        var received = new List<string>();
+        TrayConsoleOutput.Initialize(line =>
+        {
+            blockGate.Wait(TimeSpan.FromSeconds(5));
+            lock (received)
+            {
+                received.Add(line);
+            }
+        });
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        for (int i = 0; i < 6000; i++)
+        {
+            TrayConsoleOutput.WriteLine($"PostInit-{i}");
+        }
+        sw.Stop();
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2));
+
+        blockGate.Set();
+        await TrayConsoleOutput.ShutdownForTestAsync();
+        Assert.DoesNotContain(received, x => x == "PreInit-0");
+        Assert.Contains(received, x => x == "PreInit-200");
+        Assert.Contains(received, x => x == "PostInit-5999");
+        Assert.True(received.Count <= 5001);
+    }
+
+    [Fact]
+    public void R02_DefaultWebApplicationBuilder_RegistersBuiltInConsoleLoggerProvider()
+    {
+        var defaultBuilder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder();
+        var providerTypes = defaultBuilder.Logging.Services
+            .Where(s => s.ServiceType == typeof(ILoggerProvider))
+            .Select(s => s.ImplementationType?.FullName)
+            .ToList();
+
+        Assert.Contains(providerTypes, t => t != null && t.Contains("ConsoleLoggerProvider"));
+    }
 }

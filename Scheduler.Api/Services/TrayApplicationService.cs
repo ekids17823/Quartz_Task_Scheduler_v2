@@ -10,6 +10,9 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
     private const int SwShow = 5;
     private const uint MfByCommand = 0x00000000;
     private const uint ScClose = 0xF060;
+    private const int StdInputHandle = -10;
+    private const uint EnableQuickEditMode = 0x0040;
+    private const uint EnableExtendedFlags = 0x0080;
 
     private readonly IHostApplicationLifetime _applicationLifetime;
     private readonly ISchedulerFactory _schedulerFactory;
@@ -294,11 +297,12 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
         ShowConsoleWindow();
     }
 
-    private static void ShowConsoleWindow()
+    private void ShowConsoleWindow()
     {
         var handle = GetConsoleWindow();
         if (handle == IntPtr.Zero && AllocConsole())
         {
+            DisableConsoleQuickEdit(_logger);
             TrayConsoleOutput.Initialize();
             handle = GetConsoleWindow();
             Console.Title = "Quartz Task Scheduler API";
@@ -314,6 +318,35 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
         }
     }
 
+    private static void DisableConsoleQuickEdit(ILogger logger)
+    {
+        try
+        {
+            var stdInput = GetStdHandle(StdInputHandle);
+            if (stdInput == IntPtr.Zero || stdInput == new IntPtr(-1))
+            {
+                logger.LogWarning("無法取得主控台標準輸入控制代碼，略過停用 QuickEdit。");
+                return;
+            }
+
+            if (!GetConsoleMode(stdInput, out uint mode))
+            {
+                logger.LogWarning("無法讀取主控台模式，略過停用 QuickEdit。");
+                return;
+            }
+
+            uint updatedMode = (mode & ~EnableQuickEditMode) | EnableExtendedFlags;
+            if (!SetConsoleMode(stdInput, updatedMode))
+            {
+                logger.LogWarning("設定主控台停用 QuickEdit 失敗。");
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "停用主控台 QuickEdit 模式時發生錯誤。");
+        }
+    }
+
     private static void DisableConsoleCloseButton(IntPtr handle)
     {
         var menu = GetSystemMenu(handle, false);
@@ -326,6 +359,15 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool AllocConsole();
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetStdHandle(int nStdHandle);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool GetConsoleMode(IntPtr hConsoleHandle, out uint lpMode);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool SetConsoleMode(IntPtr hConsoleHandle, uint dwMode);
 
     [DllImport("kernel32.dll")]
     private static extern IntPtr GetConsoleWindow();
