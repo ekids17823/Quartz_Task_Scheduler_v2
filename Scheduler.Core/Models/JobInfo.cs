@@ -19,6 +19,7 @@ public class JobInfo
     public int? MaxRunTimeSeconds { get; set; }
 
     public bool MisfireActionFireAndProceed { get; set; } = true;
+    public int? MisfireGraceMinutes { get; set; }
     public string ConcurrencyRule { get; set; } = "Parallel";
     public bool IsHidden { get; set; } = false;
     public int? MaxOutputKB { get; set; }

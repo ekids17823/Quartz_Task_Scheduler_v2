@@ -87,7 +87,12 @@
                 <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Margin="0,10,0,0" Padding="20">
                     <StackPanel>
                     <TextBlock Text="指定影響工作行為的其他設定。" Margin="0,0,0,15"/>
-                    <CheckBox Content="在錯過指定的啟動後盡快執行工作(S)" IsChecked="{Binding MisfireActionFireAndProceed}" Margin="0,0,0,15" FontSize="14"/>
+                    <CheckBox Content="在錯過指定的啟動後盡快執行工作(S)" IsChecked="{Binding MisfireActionFireAndProceed}" Margin="0,0,0,10" FontSize="14"/>
+                    <StackPanel Orientation="Horizontal" Margin="20,0,0,15" IsEnabled="{Binding MisfireActionFireAndProceed}">
+                        <TextBlock Text="補跑時間窗：" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="14"/>
+                        <TextBox Text="{Binding MisfireGraceMinutes, UpdateSourceTrigger=PropertyChanged}" Width="60" Margin="0,0,8,0"/>
+                        <TextBlock Text="分鐘（0 = 不限）" VerticalAlignment="Center" FontSize="14"/>
+                    </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,15">
                         <CheckBox Content="如果工作執行時間大於以下值即停止(K): " IsChecked="{Binding HasMaxRunTime}" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="14"/>
                         <TextBox Text="{Binding MaxRunTimeValue, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding HasMaxRunTime}" Width="50" Margin="0,0,10,0"/>

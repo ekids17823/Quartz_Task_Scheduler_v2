@@ -89,6 +89,11 @@ public class JobQueryService : IJobQueryService
             jobInfo.MisfireActionFireAndProceed = misfire;
         }
 
+        jobInfo.MisfireGraceMinutes = detail.JobDataMap.ContainsKey("MisfireGraceMinutes")
+            && int.TryParse(detail.JobDataMap.GetString("MisfireGraceMinutes"), out var graceMinutes)
+            ? graceMinutes
+            : 10;
+
         if (detail.JobDataMap.ContainsKey("ConcurrencyRule"))
         {
             jobInfo.ConcurrencyRule = detail.JobDataMap.GetString("ConcurrencyRule") ?? "Parallel";

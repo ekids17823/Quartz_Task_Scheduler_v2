@@ -160,6 +160,7 @@ public class JobsController : ControllerBase
             .UsingJobData("Arguments", request.Arguments)
             .UsingJobData("WorkingDirectory", request.WorkingDirectory)
             .UsingJobData("MisfireActionFireAndProceed", request.MisfireActionFireAndProceed.ToString())
+            .UsingJobData("MisfireGraceMinutes", (request.MisfireGraceMinutes ?? 10).ToString())
             .UsingJobData("ConcurrencyRule", request.ConcurrencyRule)
             .UsingJobData("IsDisabled", disabled.ToString())
             .UsingJobData("IsHidden", request.IsHidden.ToString())
@@ -183,9 +184,10 @@ public class JobsController : ControllerBase
         var job = jobBuilder.Build();
         var triggersToSchedule = new HashSet<ITrigger>();
 
+        int graceMinutes = request.MisfireGraceMinutes ?? 10;
         foreach (var tReq in request.Triggers)
         {
-            var builtTrigger = _triggerFactory.BuildForCreate(jobKey, tReq, request.MisfireActionFireAndProceed);
+            var builtTrigger = _triggerFactory.BuildForCreate(jobKey, tReq, request.MisfireActionFireAndProceed, misfireGraceMinutes: graceMinutes);
             if (builtTrigger != null)
             {
                 triggersToSchedule.Add(builtTrigger);
@@ -251,6 +253,11 @@ public class JobsController : ControllerBase
         if (request.MaxOutputKB.HasValue && (request.MaxOutputKB.Value < 1 || request.MaxOutputKB.Value > 1024))
         {
             throw new ArgumentException("保存輸出上限必須介於 1 至 1024 KB 之間。");
+        }
+
+        if (request.MisfireGraceMinutes.HasValue && (request.MisfireGraceMinutes.Value < 0 || request.MisfireGraceMinutes.Value > 1440))
+        {
+            throw new ArgumentException("補跑時間窗必須介於 0 至 1440 分鐘之間。");
         }
 
         if (!ExitCodeMatcher.TryParse(request.SuccessExitCodes, out _, out var exitCodeError))
@@ -573,6 +580,7 @@ public class JobsController : ControllerBase
             WorkingDirectory = job.WorkingDirectory ?? string.Empty,
             MaxRunTimeSeconds = job.MaxRunTimeSeconds,
             MisfireActionFireAndProceed = job.MisfireActionFireAndProceed,
+            MisfireGraceMinutes = job.MisfireGraceMinutes ?? 10,
             ConcurrencyRule = job.ConcurrencyRule,
             IsHidden = job.IsHidden,
             MaxOutputKB = job.MaxOutputKB,

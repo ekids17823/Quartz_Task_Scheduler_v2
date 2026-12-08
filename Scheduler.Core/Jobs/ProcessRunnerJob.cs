@@ -18,17 +18,20 @@ public class ProcessRunnerJob : IJob
     private readonly IJobExecutionLogService _jobLogService;
     private readonly IConfiguration? _configuration;
     private readonly JobConcurrencyGate _concurrencyGate;
+    private readonly TimeProvider _timeProvider;
 
     public ProcessRunnerJob(
         ILogger<ProcessRunnerJob> logger,
         IJobExecutionLogService jobLogService,
         IConfiguration? configuration = null,
-        JobConcurrencyGate? concurrencyGate = null)
+        JobConcurrencyGate? concurrencyGate = null,
+        TimeProvider? timeProvider = null)
     {
         _logger = logger;
         _jobLogService = jobLogService;
         _configuration = configuration;
         _concurrencyGate = concurrencyGate ?? new JobConcurrencyGate();
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public async Task Execute(IJobExecutionContext context)
@@ -43,6 +46,48 @@ public class ProcessRunnerJob : IJob
         int? maxRunTimeSeconds = int.TryParse(maxRunTimeSecondsStr, out var v) ? v : null;
 
         var jobKey = context.JobDetail.Key;
+        var triggerReason = context.MergedJobDataMap.ContainsKey("TriggerReason")
+            ? context.MergedJobDataMap.GetString("TriggerReason")
+            : null;
+        bool isManual = triggerReason == "Manual";
+        bool isRetry = triggerReason == "Retry";
+
+        // 補跑時間窗檢查（最開頭：週規則之前、寫 107 之前；排除手動、重試與重複型 SimpleTrigger）
+        bool misfireFireAndProceed = !dataMap.ContainsKey("MisfireActionFireAndProceed")
+            || !bool.TryParse(dataMap.GetString("MisfireActionFireAndProceed"), out var mfp)
+            || mfp;
+        int graceMinutes = dataMap.ContainsKey("MisfireGraceMinutes")
+            && int.TryParse(dataMap.GetString("MisfireGraceMinutes"), out var gm)
+            ? gm
+            : 10;
+        bool isRepeatingSimple = context.Trigger is ISimpleTrigger simpleT && simpleT.RepeatCount != 0;
+
+        if (!isManual && !isRetry && misfireFireAndProceed && !isRepeatingSimple && graceMinutes > 0)
+        {
+            var nowUtc = _timeProvider.GetUtcNow();
+            var graceWindow = TimeSpan.FromMinutes(graceMinutes);
+            var checkPoint = nowUtc - graceWindow - TimeSpan.FromMilliseconds(1);
+            var candidateFire = context.Trigger.GetFireTimeAfter(checkPoint);
+            if (!candidateFire.HasValue || candidateFire.Value > nowUtc)
+            {
+                var missedAt = context.ScheduledFireTimeUtc ?? context.FireTimeUtc;
+                var msg = $"錯過排程超過補跑時間窗：原排定時間 {missedAt.ToLocalTime():yyyy/MM/dd HH:mm:ss}，時間窗 {graceMinutes} 分鐘，未執行。";
+                _logger.LogWarning("Job {JobKey} skipped due to misfire grace window ({Grace}m).", jobKey, graceMinutes);
+                await SaveLog(
+                    SchedulerEventIds.SkippedByMisfireGrace,
+                    correlationId,
+                    jobKey.Name,
+                    jobKey.Group,
+                    DateTime.UtcNow,
+                    0,
+                    false,
+                    null,
+                    null,
+                    null,
+                    msg);
+                return;
+            }
+        }
 
         // WeeklyInterval 跳過機制（必須在寫入 107/110 之前判斷，且使用排定觸發時間）
         if (context.Trigger.JobDataMap.ContainsKey("WeeklyInterval"))
@@ -72,18 +117,18 @@ public class ProcessRunnerJob : IJob
             }
         }
 
-        bool isManual = context.MergedJobDataMap.ContainsKey("TriggerReason") && context.MergedJobDataMap.GetString("TriggerReason") == "Manual";
         int triggerEventId = isManual ? SchedulerEventIds.UserTriggered : SchedulerEventIds.SchedulerTriggered;
         
         await SaveLog(triggerEventId, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, 0, true, null, null, null, null);
 
+        var fireInstanceId = string.IsNullOrEmpty(context.FireInstanceId) ? correlationId : context.FireInstanceId;
         var concurrencyRule = dataMap.ContainsKey("ConcurrencyRule") ? (dataMap.GetString("ConcurrencyRule") ?? "Parallel") : "Parallel";
         var enterResult = await _concurrencyGate.EnterAsync(
             jobKey,
-            context.FireInstanceId,
+            fireInstanceId,
             correlationId,
             concurrencyRule,
-            fireInstanceId => context.Scheduler.Interrupt(fireInstanceId));
+            id => context.Scheduler.Interrupt(id));
 
         if (!enterResult.Allowed)
         {
@@ -256,7 +301,7 @@ public class ProcessRunnerJob : IJob
                     }
                     else
                     {
-                        var interruptInfo = _concurrencyGate.GetInterruptInfo(jobKey, context.FireInstanceId);
+                        var interruptInfo = _concurrencyGate.GetInterruptInfo(jobKey, fireInstanceId);
                         errorMessage = interruptInfo == null
                             ? "已被外部強制中斷：來源=未知外部要求。"
                             : string.IsNullOrWhiteSpace(interruptInfo.TriggeredByCorrelationId)
@@ -309,7 +354,7 @@ public class ProcessRunnerJob : IJob
         }
         finally
         {
-            _concurrencyGate.Exit(jobKey, context.FireInstanceId);
+            _concurrencyGate.Exit(jobKey, fireInstanceId);
         }
     }
 

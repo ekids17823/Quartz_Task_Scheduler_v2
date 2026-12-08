@@ -6,7 +6,7 @@ namespace Scheduler.Core.Services;
 
 public interface ITriggerFactory
 {
-    ITrigger? BuildForCreate(JobKey jobKey, TriggerDto triggerDto, bool misfireActionFireAndProceed, DateTimeOffset? now = null);
+    ITrigger? BuildForCreate(JobKey jobKey, TriggerDto triggerDto, bool misfireActionFireAndProceed, DateTimeOffset? now = null, int misfireGraceMinutes = 10);
     ITrigger? BuildForResume(JobKey jobKey, TriggerDto triggerDto, bool misfireActionFireAndProceed, DateTimeOffset? now = null);
 }
 
@@ -14,14 +14,14 @@ public class TriggerFactory : ITriggerFactory
 {
     private static readonly TimeSpan SafetyDelay = TimeSpan.FromSeconds(2);
 
-    public ITrigger? BuildForCreate(JobKey jobKey, TriggerDto triggerDto, bool misfireActionFireAndProceed, DateTimeOffset? now = null)
+    public ITrigger? BuildForCreate(JobKey jobKey, TriggerDto triggerDto, bool misfireActionFireAndProceed, DateTimeOffset? now = null, int misfireGraceMinutes = 10)
     {
         var effectiveNow = now ?? DateTimeOffset.UtcNow;
         var tb = CreateBaseBuilder(jobKey, triggerDto, effectiveNow);
         int repVal = triggerDto.RepeatInterval ?? triggerDto.RepeatIntervalMinutes ?? 0;
         string repUnit = string.IsNullOrWhiteSpace(triggerDto.RepeatIntervalUnit) ? "Minute" : triggerDto.RepeatIntervalUnit;
 
-        if (!ApplySchedule(tb, triggerDto, repVal, repUnit, misfireActionFireAndProceed, skipPastOneTimeWithoutMisfire: true, effectiveNow))
+        if (!ApplySchedule(tb, triggerDto, repVal, repUnit, misfireActionFireAndProceed, skipPastOneTimeWithoutMisfire: true, effectiveNow, misfireGraceMinutes))
         {
             return null;
         }
@@ -43,7 +43,7 @@ public class TriggerFactory : ITriggerFactory
         int repVal = triggerDto.RepeatInterval ?? triggerDto.RepeatIntervalMinutes ?? 0;
         string repUnit = string.IsNullOrWhiteSpace(triggerDto.RepeatIntervalUnit) ? "Minute" : triggerDto.RepeatIntervalUnit;
 
-        if (!ApplySchedule(tb, triggerDto, repVal, repUnit, misfireActionFireAndProceed, skipPastOneTimeWithoutMisfire: false, effectiveNow))
+        if (!ApplySchedule(tb, triggerDto, repVal, repUnit, misfireActionFireAndProceed, skipPastOneTimeWithoutMisfire: false, effectiveNow, misfireGraceMinutes: 0))
         {
             return null;
         }
@@ -110,7 +110,8 @@ public class TriggerFactory : ITriggerFactory
         string repUnit,
         bool misfireActionFireAndProceed,
         bool skipPastOneTimeWithoutMisfire,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        int misfireGraceMinutes)
     {
         if (!string.IsNullOrWhiteSpace(triggerDto.CronExpression))
         {
@@ -135,6 +136,15 @@ public class TriggerFactory : ITriggerFactory
             && !misfireActionFireAndProceed
             && triggerDto.StartAt.HasValue
             && triggerDto.StartAt.Value < now)
+        {
+            return false;
+        }
+
+        if (skipPastOneTimeWithoutMisfire
+            && misfireActionFireAndProceed
+            && misfireGraceMinutes > 0
+            && triggerDto.StartAt.HasValue
+            && triggerDto.StartAt.Value < now - TimeSpan.FromMinutes(misfireGraceMinutes))
         {
             return false;
         }
