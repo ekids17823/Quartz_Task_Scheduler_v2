@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         xmlns:local="clr-namespace:Scheduler.Ui.Controls"
-        Title="新增/編輯觸發程序" Height="620" Width="750"
+        Title="新增/編輯觸發程序" Height="740" Width="760"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
         ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica" WindowCornerPreference="Round">
 
@@ -22,9 +22,9 @@
         <Grid Grid.Row="1" Margin="20,0,20,20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="15"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         
@@ -214,8 +214,14 @@
             </StackPanel>
         </GroupBox>
 
+        <!-- 預覽未來 10 次 -->
+        <GroupBox Grid.Row="3" Header="預覽未來 10 次執行時間" Padding="8" Margin="0,10,0,10">
+            <ListBox ItemsSource="{Binding PreviewTimes}" FontFamily="Consolas" FontSize="12"/>
+        </GroupBox>
+
         <!-- 按鈕 -->
         <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
+            <ui:Button Content="預覽未來 10 次" Command="{Binding PreviewCommand}" Margin="0,0,10,0"/>
             <ui:Button Appearance="Primary" Content="儲存設定" Command="{Binding SaveCommand}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}" Width="100" Margin="0,0,10,0"/>
             <ui:Button Content="取消" Click="Cancel_Click" Width="80"/>
         </StackPanel>

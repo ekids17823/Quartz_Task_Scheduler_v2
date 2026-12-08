@@ -110,6 +110,13 @@ public class SchedulerApiService : IDisposable
         return await response.Content.ReadFromJsonAsync<JobImportResult>() ?? new JobImportResult();
     }
 
+    public async Task<TriggerPreviewResponse> PreviewTriggerAsync(TriggerPreviewRequest request)
+    {
+        var response = await _httpClient.PostAsJsonAsync("api/triggers/preview", request);
+        await EnsureSuccessAsync(response);
+        return await response.Content.ReadFromJsonAsync<TriggerPreviewResponse>() ?? new TriggerPreviewResponse();
+    }
+
     public async Task InterruptJobAsync(string group, string name)
     {
         var response = await _httpClient.PostAsync($"{BuildJobPath(group, name)}/interrupt", null);

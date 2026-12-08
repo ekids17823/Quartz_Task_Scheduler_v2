@@ -782,6 +782,53 @@ public class JobsApiIntegrationTests
         Assert.Contains("每隔 3 天", t.HumanDescription);
     }
 
+    [Fact]
+    public async Task R16_PreviewApi_ReturnsNext10FireTimesWithWeeklyFilter()
+    {
+        var startAt = new DateTimeOffset(2026, 12, 7, 9, 0, 0, TimeSpan.FromHours(8)); // 週一
+        var previewReq = new TriggerPreviewRequest
+        {
+            Trigger = new TriggerDto
+            {
+                TriggerName = "PreviewBiWeekly",
+                TriggerGroup = "PreviewGroup",
+                StartAt = startAt,
+                CronExpression = "0 0 9 ? * MON",
+                WeeklyInterval = 2,
+                UiTabType = "Weekly"
+            },
+            MisfireActionFireAndProceed = true,
+            Count = 10
+        };
+
+        var res = await _client.PostAsJsonAsync("/api/triggers/preview", previewReq);
+        res.EnsureSuccessStatusCode();
+        var body = await res.Content.ReadFromJsonAsync<TriggerPreviewResponse>();
+        Assert.NotNull(body);
+        Assert.Equal(10, body!.NextFireTimesLocal.Count);
+        for (int i = 1; i < body.NextFireTimesLocal.Count; i++)
+        {
+            Assert.Equal(14, (body.NextFireTimesLocal[i] - body.NextFireTimesLocal[i - 1]).Days);
+        }
+    }
+
+    [Fact]
+    public async Task R16_PreviewApi_InvalidTriggerReturns400()
+    {
+        var previewReq = new TriggerPreviewRequest
+        {
+            Trigger = new TriggerDto
+            {
+                TriggerName = "InvalidPreview",
+                TriggerGroup = "PreviewGroup",
+                CronExpression = "invalid cron"
+            }
+        };
+
+        var res = await _client.PostAsJsonAsync("/api/triggers/preview", previewReq);
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+    }
+
     private async Task<JobLogEntry?> WaitForFinalEventAsync(string group, string name, int timeoutSeconds = 8)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();

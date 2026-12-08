@@ -1,15 +1,20 @@
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Scheduler.Core.Models;
-using System;
-using System.Linq;
-using System.Windows;
+using Scheduler.Ui.Services;
 
 namespace Scheduler.Ui.ViewModels;
 
 public partial class EditTriggerViewModel : ObservableObject
 {
     private readonly TriggerDto _original;
+    private readonly SchedulerApiService _apiService;
+
+    public ObservableCollection<string> PreviewTimes { get; } = new();
 
     [ObservableProperty]
     private DateTime? _startAtDate = DateTime.Today;
@@ -201,8 +206,9 @@ public partial class EditTriggerViewModel : ObservableObject
         MonthlyDaysText = sel.Count == 0 ? "1" : string.Join(",", System.Linq.Enumerable.Select(sel, x => x.Value));
     }
 
-    public EditTriggerViewModel(TriggerDto? existing = null)
+    public EditTriggerViewModel(TriggerDto? existing = null, SchedulerApiService? apiService = null)
     {
+        _apiService = apiService ?? new SchedulerApiService();
         string[] mNames = {"一月","二月","三月","四月","五月","六月","七月","八月","九月","十月","十一月","十二月"};
         for (int i=0; i<12; i++) MonthsList.Add(new MonthDayItem(mNames[i], (i+1).ToString(), UpdateMonthsSummary));
         foreach(var m in MonthsList) m.IsSelected = true;
@@ -580,6 +586,36 @@ public partial class EditTriggerViewModel : ObservableObject
         }
 
         return null;
+    }
+
+    [RelayCommand]
+    private async Task PreviewAsync()
+    {
+        var error = ValidateInput();
+        if (error != null)
+        {
+            MessageBox.Show(error, "設定無效", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        try
+        {
+            var result = await _apiService.PreviewTriggerAsync(new TriggerPreviewRequest
+            {
+                Trigger = ToDto(),
+                MisfireActionFireAndProceed = true,
+                Count = 10
+            });
+            PreviewTimes.Clear();
+            foreach (var dt in result.NextFireTimesLocal)
+            {
+                PreviewTimes.Add(dt.ToString("yyyy/MM/dd HH:mm:ss"));
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"預覽失敗: {ex.Message}");
+        }
     }
 
     [RelayCommand]
