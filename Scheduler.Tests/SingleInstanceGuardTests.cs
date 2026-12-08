@@ -1,3 +1,6 @@
+using System.Text;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Scheduler.Api.Services;
 using Xunit;
 
@@ -62,5 +65,65 @@ public sealed class SingleInstanceGuardTests
         Assert.Contains("-AllowStartIfOnBatteries", content);
         Assert.Contains("-DontStopIfGoingOnBatteries", content);
         Assert.Contains("-RestartCount 3", content);
+    }
+
+    [Fact]
+    public void B5_SecondInstance_WritesRejectionLogWhilePrimaryLoggerHoldsFileOpen()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var dbPath = Path.Combine(dir, "quartz.db");
+        var logDir = Path.Combine(dir, "logs", "schedules");
+
+        try
+        {
+            var config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["ScheduleExecutionFileLog:Directory"] = "logs/schedules"
+                })
+                .Build();
+
+            using var primaryLoggerProvider = new ScheduleExecutionFileLoggerProvider(config, dir);
+            var logger = primaryLoggerProvider.CreateLogger("Scheduler.Api.Lifecycle");
+            logger.LogInformation("主程式開啟檔案鎖定中");
+
+            // 等待背景 channel 開啟並持有當日 log 檔案句柄（FileShare.ReadWrite）
+            var expectedPath = Path.Combine(logDir, $"schedule-execution-{DateTime.Now:yyyyMMdd}.log");
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            while (DateTime.UtcNow < deadline && !File.Exists(expectedPath))
+            {
+                Thread.Sleep(25);
+            }
+            Assert.True(File.Exists(expectedPath));
+
+            using var first = SingleInstanceGuard.TryAcquire(dbPath, logDir);
+            Assert.NotNull(first);
+
+            SingleInstanceGuard? second = null;
+            var thread = new Thread(() =>
+            {
+                second = SingleInstanceGuard.TryAcquire(dbPath, logDir);
+            });
+            thread.Start();
+            thread.Join();
+
+            Assert.Null(second);
+
+            using var readStream = new FileStream(expectedPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var reader = new StreamReader(readStream, Encoding.UTF8);
+            var content = reader.ReadToEnd();
+            Assert.Contains("已有執行個體在執行", content);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+            catch
+            {
+            }
+        }
     }
 }

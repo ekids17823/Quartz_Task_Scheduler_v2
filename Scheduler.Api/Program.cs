@@ -33,15 +33,6 @@ if (!isTestHost && !builder.Environment.IsEnvironment("Testing"))
     instanceGuard = SingleInstanceGuard.TryAcquire(earlyDb.DbPath, earlyLogDir);
     if (instanceGuard == null)
     {
-        if (OperatingSystem.IsWindows() && Environment.UserInteractive)
-        {
-            System.Windows.Forms.MessageBox.Show(
-                "已有執行個體在執行中。",
-                "Quartz Task Scheduler API",
-                System.Windows.Forms.MessageBoxButtons.OK,
-                System.Windows.Forms.MessageBoxIcon.Information);
-        }
-
         Environment.ExitCode = 1;
         return;
     }

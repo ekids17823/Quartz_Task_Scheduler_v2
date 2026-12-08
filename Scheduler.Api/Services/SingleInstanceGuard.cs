@@ -56,7 +56,10 @@ public sealed class SingleInstanceGuard : IDisposable
             var path = Path.Combine(logDirectory, $"schedule-execution-{DateTime.Now:yyyyMMdd}.log");
             var content = $"[{DateTimeOffset.Now:yyyy/MM/dd HH:mm:ss.fff zzz}] WRN Scheduler.Api.SingleInstanceGuard{Environment.NewLine}"
                 + $"已有執行個體在執行：Time={DateTimeOffset.Now:yyyy/MM/dd HH:mm:ss}, PID={Environment.ProcessId}, DbPath={dbPath}{Environment.NewLine}{Environment.NewLine}";
-            File.AppendAllText(path, content, Encoding.UTF8);
+            using var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+            using var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            writer.Write(content);
+            writer.Flush();
         }
         catch
         {
