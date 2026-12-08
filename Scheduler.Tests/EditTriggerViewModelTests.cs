@@ -81,4 +81,31 @@ public class EditTriggerViewModelTests
         Assert.Same(sharedApiService, addVm.ApiService);
         Assert.Same(sharedApiService, editVm.ApiService);
     }
+
+    [Fact]
+    public void N08_MaxRunTimeSeconds90_RoundTripPreservesExactSeconds()
+    {
+        using var api = new SchedulerApiService();
+
+        var vm90 = new AddJobViewModel(new JobItemViewModel { JobName = "J90", JobGroup = "G", MaxRunTimeSeconds = 90 }, api);
+        Assert.True(vm90.HasMaxRunTime);
+        Assert.Equal(90, vm90.MaxRunTimeValue);
+        Assert.Equal(0, vm90.MaxRunTimeUnitIndex);
+        Assert.Equal(90, vm90.ComputeMaxRunTimeSeconds());
+
+        var vm120 = new AddJobViewModel(new JobItemViewModel { JobName = "J120", JobGroup = "G", MaxRunTimeSeconds = 120 }, api);
+        Assert.Equal(2, vm120.MaxRunTimeValue);
+        Assert.Equal(1, vm120.MaxRunTimeUnitIndex);
+        Assert.Equal(120, vm120.ComputeMaxRunTimeSeconds());
+
+        var vm3600 = new AddJobViewModel(new JobItemViewModel { JobName = "J3600", JobGroup = "G", MaxRunTimeSeconds = 3600 }, api);
+        Assert.Equal(1, vm3600.MaxRunTimeValue);
+        Assert.Equal(2, vm3600.MaxRunTimeUnitIndex);
+        Assert.Equal(3600, vm3600.ComputeMaxRunTimeSeconds());
+
+        var vm86400 = new AddJobViewModel(new JobItemViewModel { JobName = "J86400", JobGroup = "G", MaxRunTimeSeconds = 86400 }, api);
+        Assert.Equal(1, vm86400.MaxRunTimeValue);
+        Assert.Equal(3, vm86400.MaxRunTimeUnitIndex);
+        Assert.Equal(86400, vm86400.ComputeMaxRunTimeSeconds());
+    }
 }

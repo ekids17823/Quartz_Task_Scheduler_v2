@@ -90,7 +90,7 @@ public partial class AddJobViewModel : ObservableObject
     private int _maxRunTimeValue = 1;
 
     [ObservableProperty]
-    private int _maxRunTimeUnitIndex = 1; // 0=分鐘, 1=小時, 2=天
+    private int _maxRunTimeUnitIndex = 2; // 0=秒, 1=分鐘, 2=小時, 3=天
 
     [ObservableProperty]
     private bool _misfireActionFireAndProceed = true;
@@ -173,9 +173,10 @@ public partial class AddJobViewModel : ObservableObject
             {
                 HasMaxRunTime = true;
                 int secs = existingJob.MaxRunTimeSeconds.Value;
-                if (secs >= 86400 && secs % 86400 == 0) { MaxRunTimeValue = secs / 86400; MaxRunTimeUnitIndex = 2; }
-                else if (secs >= 3600 && secs % 3600 == 0) { MaxRunTimeValue = secs / 3600; MaxRunTimeUnitIndex = 1; }
-                else { MaxRunTimeValue = System.Math.Max(1, secs / 60); MaxRunTimeUnitIndex = 0; }
+                if (secs >= 86400 && secs % 86400 == 0) { MaxRunTimeValue = secs / 86400; MaxRunTimeUnitIndex = 3; }
+                else if (secs >= 3600 && secs % 3600 == 0) { MaxRunTimeValue = secs / 3600; MaxRunTimeUnitIndex = 2; }
+                else if (secs >= 60 && secs % 60 == 0) { MaxRunTimeValue = secs / 60; MaxRunTimeUnitIndex = 1; }
+                else { MaxRunTimeValue = System.Math.Max(1, secs); MaxRunTimeUnitIndex = 0; }
             }
             MisfireActionFireAndProceed = existingJob.MisfireActionFireAndProceed;
             MisfireGraceMinutes = existingJob.MisfireGraceMinutes;
@@ -364,7 +365,7 @@ public partial class AddJobViewModel : ObservableObject
             FileName = FileName,
             Arguments = Arguments,
             WorkingDirectory = WorkingDirectory,
-            MaxRunTimeSeconds = HasMaxRunTime ? System.Math.Max(1, MaxRunTimeValue) * (MaxRunTimeUnitIndex == 0 ? 60 : (MaxRunTimeUnitIndex == 1 ? 3600 : 86400)) : null,
+            MaxRunTimeSeconds = ComputeMaxRunTimeSeconds(),
             MisfireActionFireAndProceed = MisfireActionFireAndProceed,
             MisfireGraceMinutes = MisfireGraceMinutes,
             RetryCount = RetryCount,
@@ -393,5 +394,22 @@ public partial class AddJobViewModel : ObservableObject
         {
             MessageBox.Show($"建立/更新失敗: {ex.Message}");
         }
+    }
+
+    public int? ComputeMaxRunTimeSeconds()
+    {
+        if (!HasMaxRunTime)
+        {
+            return null;
+        }
+
+        int multiplier = MaxRunTimeUnitIndex switch
+        {
+            0 => 1,
+            1 => 60,
+            2 => 3600,
+            _ => 86400
+        };
+        return System.Math.Max(1, MaxRunTimeValue) * multiplier;
     }
 }

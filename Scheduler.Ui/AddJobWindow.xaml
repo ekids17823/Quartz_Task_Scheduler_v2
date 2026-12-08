@@ -100,6 +100,7 @@
                         <CheckBox Content="如果工作執行時間大於以下值即停止(K): " IsChecked="{Binding HasMaxRunTime}" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="14"/>
                         <TextBox Text="{Binding MaxRunTimeValue, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding HasMaxRunTime}" Width="50" Margin="0,0,10,0"/>
                         <ComboBox SelectedIndex="{Binding MaxRunTimeUnitIndex}" IsEnabled="{Binding HasMaxRunTime}" Width="80">
+                            <ComboBoxItem Content="秒"/>
                             <ComboBoxItem Content="分鐘"/>
                             <ComboBoxItem Content="小時"/>
                             <ComboBoxItem Content="天"/>
