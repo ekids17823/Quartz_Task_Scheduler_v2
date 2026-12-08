@@ -829,6 +829,48 @@ public class JobsApiIntegrationTests
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
     }
 
+    [Fact]
+    public async Task R17_CreatedAtUtc_PersistedPreservedOnUpdateAndNullForLegacy()
+    {
+        var req = CreateIntervalRequest("R17CreatedAt");
+        (await _client.PostAsJsonAsync("/api/jobs", req)).EnsureSuccessStatusCode();
+
+        var firstJob = Assert.Single((await _client.GetFromJsonAsync<List<JobInfo>>("/api/jobs"))!, j => j.JobName == req.JobName);
+        Assert.NotNull(firstJob.CreatedAtUtc);
+        Assert.Null(firstJob.UpdatedAtUtc);
+        var originalCreatedAt = firstJob.CreatedAtUtc!.Value;
+
+        await Task.Delay(50);
+        req.Description = "updated";
+        (await _client.PostAsJsonAsync("/api/jobs", req)).EnsureSuccessStatusCode();
+
+        var updatedJob = Assert.Single((await _client.GetFromJsonAsync<List<JobInfo>>("/api/jobs"))!, j => j.JobName == req.JobName);
+        Assert.Equal(originalCreatedAt, updatedJob.CreatedAtUtc);
+        Assert.NotNull(updatedJob.UpdatedAtUtc);
+        Assert.True(updatedJob.UpdatedAtUtc >= originalCreatedAt);
+
+        // 匯出再刪除匯入應保留 CreatedAtUtc
+        var pkg = await _client.GetFromJsonAsync<JobExportPackage>($"/api/jobs/{req.JobGroup}/{req.JobName}/export");
+        Assert.Equal(originalCreatedAt, pkg!.Jobs.Single().CreatedAtUtc);
+        (await _client.DeleteAsync($"/api/jobs/{req.JobGroup}/{req.JobName}")).EnsureSuccessStatusCode();
+        (await _client.PostAsJsonAsync("/api/jobs/import", pkg)).EnsureSuccessStatusCode();
+
+        var reimported = Assert.Single((await _client.GetFromJsonAsync<List<JobInfo>>("/api/jobs"))!, j => j.JobName == req.JobName);
+        Assert.Equal(originalCreatedAt, reimported.CreatedAtUtc);
+
+        // 舊資料無 CreatedAtUtc 應為 null 且 UI ViewModel 顯示空白 (null)
+        var scheduler = await _services.GetRequiredService<ISchedulerFactory>().GetScheduler();
+        var detail = await scheduler.GetJobDetail(new JobKey(req.JobName, req.JobGroup));
+        detail!.JobDataMap.Remove("CreatedAtUtc");
+        await scheduler.AddJob(detail, replace: true, storeNonDurableWhileAwaitingScheduling: true);
+
+        var legacyJob = Assert.Single((await _client.GetFromJsonAsync<List<JobInfo>>("/api/jobs"))!, j => j.JobName == req.JobName);
+        Assert.Null(legacyJob.CreatedAtUtc);
+        var vm = new Scheduler.Ui.ViewModels.JobItemViewModel();
+        vm.UpdateFromInfo(legacyJob);
+        Assert.Null(vm.CreationDate);
+    }
+
     private async Task<JobLogEntry?> WaitForFinalEventAsync(string group, string name, int timeoutSeconds = 8)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();

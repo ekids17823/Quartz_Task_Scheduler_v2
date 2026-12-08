@@ -13,6 +13,7 @@ public class JobExportPackage
 public class JobExportItem : ScheduleRequest
 {
     public bool IsDisabled { get; set; }
+    public DateTimeOffset? CreatedAtUtc { get; set; }
 }
 
 public class JobImportResult

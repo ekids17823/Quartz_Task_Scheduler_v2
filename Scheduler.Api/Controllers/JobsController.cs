@@ -84,7 +84,7 @@ public class JobsController : ControllerBase
         {
             try
             {
-                await SaveJobAsync(job, job.IsDisabled);
+                await SaveJobAsync(job, job.IsDisabled, createdAtOverride: job.CreatedAtUtc ?? DateTimeOffset.UtcNow);
                 result.ImportedCount++;
                 result.ImportedJobs.Add($"{job.JobGroup}/{job.JobName}");
             }
@@ -125,7 +125,7 @@ public class JobsController : ControllerBase
         }
     }
 
-    private async Task SaveJobAsync(ScheduleRequest request, bool? disabledOverride, bool requireNotExists = false)
+    private async Task SaveJobAsync(ScheduleRequest request, bool? disabledOverride, bool requireNotExists = false, DateTimeOffset? createdAtOverride = null)
     {
         ValidateScheduleRequest(request);
         var scheduler = await _schedulerFactory.GetScheduler();
@@ -134,6 +134,7 @@ public class JobsController : ControllerBase
 
         bool isUpdate = false;
         bool disabled = disabledOverride ?? false;
+        string? createdAtIso = null;
         var oldDetail = await scheduler.GetJobDetail(jobKey);
         if (requireNotExists && oldDetail != null)
         {
@@ -143,14 +144,28 @@ public class JobsController : ControllerBase
         if (oldDetail != null)
         {
             isUpdate = true;
-            if (disabledOverride == null && oldDetail != null && oldDetail.JobDataMap.ContainsKey("IsDisabled"))
+            if (disabledOverride == null && oldDetail.JobDataMap.ContainsKey("IsDisabled"))
             {
                 if (bool.TryParse(oldDetail.JobDataMap.GetString("IsDisabled"), out var d)) disabled = d;
+            }
+
+            if (oldDetail.JobDataMap.ContainsKey("CreatedAtUtc"))
+            {
+                createdAtIso = oldDetail.JobDataMap.GetString("CreatedAtUtc");
             }
 
             existingTriggers = (await scheduler.GetTriggersOfJob(jobKey))
                 .Select(t => t.Key)
                 .ToList();
+        }
+        else
+        {
+            createdAtIso = (createdAtOverride ?? DateTimeOffset.UtcNow).ToString("O");
+        }
+
+        if (string.IsNullOrWhiteSpace(createdAtIso) && createdAtOverride.HasValue)
+        {
+            createdAtIso = createdAtOverride.Value.ToString("O");
         }
 
         var jobBuilder = JobBuilder.Create<ProcessRunnerJob>()
@@ -178,6 +193,16 @@ public class JobsController : ControllerBase
         if (request.MaxOutputKB.HasValue)
         {
             jobBuilder.UsingJobData("MaxOutputKB", request.MaxOutputKB.Value.ToString());
+        }
+
+        if (!string.IsNullOrWhiteSpace(createdAtIso))
+        {
+            jobBuilder.UsingJobData("CreatedAtUtc", createdAtIso);
+        }
+
+        if (isUpdate)
+        {
+            jobBuilder.UsingJobData("UpdatedAtUtc", DateTimeOffset.UtcNow.ToString("O"));
         }
 
         var successExitCodes = string.IsNullOrWhiteSpace(request.SuccessExitCodes) ? "0" : request.SuccessExitCodes.Trim();
@@ -496,6 +521,7 @@ public class JobsController : ControllerBase
             MaxOutputKB = job.MaxOutputKB,
             SuccessExitCodes = job.SuccessExitCodes,
             Author = job.Author,
+            CreatedAtUtc = job.CreatedAtUtc,
             Triggers = job.Triggers,
             IsDisabled = job.State == "已停用"
         };

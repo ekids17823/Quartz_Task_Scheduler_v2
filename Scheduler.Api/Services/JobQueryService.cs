@@ -104,6 +104,18 @@ public class JobQueryService : IJobQueryService
             ? retryDelaySeconds
             : 60;
 
+        if (detail.JobDataMap.ContainsKey("CreatedAtUtc")
+            && DateTimeOffset.TryParse(detail.JobDataMap.GetString("CreatedAtUtc"), out var createdAt))
+        {
+            jobInfo.CreatedAtUtc = createdAt;
+        }
+
+        if (detail.JobDataMap.ContainsKey("UpdatedAtUtc")
+            && DateTimeOffset.TryParse(detail.JobDataMap.GetString("UpdatedAtUtc"), out var updatedAt))
+        {
+            jobInfo.UpdatedAtUtc = updatedAt;
+        }
+
         if (detail.JobDataMap.ContainsKey("ConcurrencyRule"))
         {
             jobInfo.ConcurrencyRule = detail.JobDataMap.GetString("ConcurrencyRule") ?? "Parallel";

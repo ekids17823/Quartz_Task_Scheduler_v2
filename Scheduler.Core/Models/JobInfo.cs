@@ -28,6 +28,8 @@ public class JobInfo
     public string? SuccessExitCodes { get; set; }
     public string? LastRunResult { get; set; }
     public string Author { get; set; } = string.Empty;
+    public DateTimeOffset? CreatedAtUtc { get; set; }
+    public DateTimeOffset? UpdatedAtUtc { get; set; }
 
     // 關聯的多重觸發程序
     public List<TriggerDto> Triggers { get; set; } = new();

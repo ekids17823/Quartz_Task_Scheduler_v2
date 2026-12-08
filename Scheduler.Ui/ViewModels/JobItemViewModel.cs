@@ -81,7 +81,7 @@ public partial class JobItemViewModel : ObservableObject
     private string _author = string.Empty;
 
     [ObservableProperty]
-    private DateTimeOffset _creationDate = DateTimeOffset.Now;
+    private DateTimeOffset? _creationDate;
 
     [ObservableProperty]
     private System.Collections.ObjectModel.ObservableCollection<TriggerDto> _triggers = new();
@@ -106,6 +106,7 @@ public partial class JobItemViewModel : ObservableObject
         SuccessExitCodes = string.IsNullOrWhiteSpace(info.SuccessExitCodes) ? "0" : info.SuccessExitCodes;
         LastRunResult = info.LastRunResult ?? "(從未執行)";
         Author = info.Author ?? string.Empty;
+        CreationDate = info.CreatedAtUtc?.ToLocalTime();
 
         // 避免每 2.5 秒無條件觸發 CollectionChanged 造成 UI 點擊中斷與重新綁定 (Flicker)
         bool isTriggersChanged = Triggers.Count != info.Triggers.Count;
