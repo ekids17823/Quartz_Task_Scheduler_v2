@@ -53,12 +53,16 @@ public static class TriggerDescriptionHelper
                     monthPrefix = $"每個 {string.Join("、", mArr)}";
                 }
 
-                if (dom.StartsWith("1/")) 
+                if (dom.StartsWith("1/"))
                 {
                     int interval = 1;
                     if (int.TryParse(dom.Substring(2), out int i)) interval = i;
                     if (interval == 1) baseDesc = $"從 {start} 開始，於每天的 {exactTime}";
                     else baseDesc = $"從 {start} 開始，每隔 {interval} 天的 {exactTime}";
+                }
+                else if (trigger.DailyInterval.HasValue && trigger.DailyInterval.Value > 1 && (dom == "*" || dom == "?") && (dow == "?" || dow == "*"))
+                {
+                    baseDesc = $"從 {start} 開始，每隔 {trigger.DailyInterval.Value} 天的 {exactTime}";
                 }
                 else if ((dom == "*" || dom == "?") && !dow.Contains("#") && !(dow.Length > 2 && dow.EndsWith("L")) && dow != "?" && dow != "*") 
                 {

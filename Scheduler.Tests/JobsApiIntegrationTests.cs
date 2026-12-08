@@ -750,6 +750,38 @@ public class JobsApiIntegrationTests
         Assert.Equal("updated-default", Assert.Single(jobsAfterUpdate!, j => j.JobName == request.JobName).Description);
     }
 
+    [Fact]
+    public async Task R04_JobQueryService_DisplaysCalendarIntervalTrigger()
+    {
+        var request = CreateIntervalRequest("R04CalQuery");
+        request.Triggers = new List<TriggerDto>
+        {
+            new()
+            {
+                TriggerName = "R04CalTrigger",
+                TriggerGroup = "ApiTests",
+                StartAt = DateTimeOffset.UtcNow.AddDays(1),
+                CronExpression = "0 30 8 * * ?",
+                DailyInterval = 3,
+                UiTabType = "Daily"
+            }
+        };
+        (await _client.PostAsJsonAsync("/api/jobs", request)).EnsureSuccessStatusCode();
+
+        // 模擬無 OriginalTriggers 的純 live CalendarIntervalTrigger 查詢
+        var scheduler = await _services.GetRequiredService<ISchedulerFactory>().GetScheduler();
+        var detail = await scheduler.GetJobDetail(new JobKey(request.JobName, request.JobGroup));
+        detail!.JobDataMap.Remove("OriginalTriggers");
+        await scheduler.AddJob(detail, replace: true, storeNonDurableWhileAwaitingScheduling: true);
+
+        var jobs = await _client.GetFromJsonAsync<List<JobInfo>>("/api/jobs");
+        var job = Assert.Single(jobs!, j => j.JobName == request.JobName);
+        var t = Assert.Single(job.Triggers);
+        Assert.Equal(3, t.DailyInterval);
+        Assert.NotNull(t.CronExpression);
+        Assert.Contains("每隔 3 天", t.HumanDescription);
+    }
+
     private async Task<JobLogEntry?> WaitForFinalEventAsync(string group, string name, int timeoutSeconds = 8)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();

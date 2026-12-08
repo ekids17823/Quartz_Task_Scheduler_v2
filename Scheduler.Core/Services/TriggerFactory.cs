@@ -100,7 +100,31 @@ public class TriggerFactory : ITriggerFactory
             tb.UsingJobData("WeeklyAnchorDate", anchorSunday.ToString("yyyy-MM-dd"));
         }
 
+        if (triggerDto.DailyInterval.HasValue && triggerDto.DailyInterval.Value > 1)
+        {
+            tb.UsingJobData("DailyInterval", triggerDto.DailyInterval.Value.ToString());
+        }
+
         return tb;
+    }
+
+    private static int ResolveDailyInterval(TriggerDto triggerDto)
+    {
+        if (triggerDto.DailyInterval.HasValue && triggerDto.DailyInterval.Value > 1)
+        {
+            return triggerDto.DailyInterval.Value;
+        }
+
+        if (!string.IsNullOrWhiteSpace(triggerDto.CronExpression))
+        {
+            var parts = triggerDto.CronExpression.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length >= 4 && parts[3].StartsWith("1/") && int.TryParse(parts[3].Substring(2), out int parsed) && parsed > 1)
+            {
+                return parsed;
+            }
+        }
+
+        return 1;
     }
 
     private static bool ApplySchedule(
@@ -113,8 +137,34 @@ public class TriggerFactory : ITriggerFactory
         DateTimeOffset now,
         int misfireGraceMinutes)
     {
-        if (!string.IsNullOrWhiteSpace(triggerDto.CronExpression))
+        if (!string.IsNullOrWhiteSpace(triggerDto.CronExpression) || (triggerDto.DailyInterval.HasValue && triggerDto.DailyInterval.Value > 1))
         {
+            int dailyInterval = ResolveDailyInterval(triggerDto);
+            if (dailyInterval > 1 && repVal <= 0)
+            {
+                var baseStart = (triggerDto.StartAt ?? now).ToLocalTime();
+                if (!string.IsNullOrWhiteSpace(triggerDto.CronExpression))
+                {
+                    var parts = triggerDto.CronExpression.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length >= 3
+                        && int.TryParse(parts[0], out int sec)
+                        && int.TryParse(parts[1], out int min)
+                        && int.TryParse(parts[2], out int hour))
+                    {
+                        baseStart = new DateTimeOffset(baseStart.Date.AddHours(hour).AddMinutes(min).AddSeconds(sec), baseStart.Offset);
+                    }
+                }
+
+                tb.StartAt(baseStart);
+                tb.WithCalendarIntervalSchedule(x =>
+                {
+                    x.WithIntervalInDays(dailyInterval);
+                    if (misfireActionFireAndProceed) x.WithMisfireHandlingInstructionFireAndProceed();
+                    else x.WithMisfireHandlingInstructionDoNothing();
+                });
+                return true;
+            }
+
             ApplyCronOrDailySchedule(tb, triggerDto, repVal, repUnit, misfireActionFireAndProceed);
             return true;
         }

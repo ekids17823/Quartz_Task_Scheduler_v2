@@ -304,6 +304,11 @@ public class JobsController : ControllerBase
                 throw new ArgumentException("每週間隔必須大於 0。");
             }
 
+            if (trigger.DailyInterval.HasValue && trigger.DailyInterval.Value <= 0)
+            {
+                throw new ArgumentException("每天間隔天數必須大於 0。");
+            }
+
             if (trigger.RepeatDuration.HasValue && trigger.RepeatDuration.Value <= 0)
             {
                 throw new ArgumentException("重複持續時間必須大於 0。");
@@ -359,7 +364,7 @@ public class JobsController : ControllerBase
                     bool hasSpecificMonth = mon != "*" && mon != "?";
                     bool hasNthOrLastDow = dow.Contains('#') || (dow.Contains('L') && dow.Length > 1);
 
-                    if (hasSpecificDom || hasSpecificMonth || hasNthOrLastDow)
+                    if (hasSpecificDom || hasSpecificMonth || hasNthOrLastDow || (trigger.DailyInterval.HasValue && trigger.DailyInterval.Value > 1))
                     {
                         throw new ArgumentException("每月排程與「每隔 N 天」排程目前不支援「重複工作每隔」，請改用多個觸發程序。");
                     }

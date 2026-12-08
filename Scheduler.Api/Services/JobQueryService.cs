@@ -192,6 +192,7 @@ public class JobQueryService : IJobQueryService
                 RepeatInterval = GetRepeatInterval(trigger),
                 RepeatIntervalUnit = GetRepeatIntervalUnit(trigger),
                 WeeklyInterval = GetWeeklyInterval(trigger),
+                DailyInterval = GetDailyInterval(trigger),
                 State = ToDisplayState(state)
             });
         }
@@ -216,6 +217,12 @@ public class JobQueryService : IJobQueryService
         if (trigger is ICronTrigger cronTrigger)
         {
             return cronTrigger.CronExpressionString;
+        }
+
+        if (trigger is ICalendarIntervalTrigger calTrigger)
+        {
+            var local = calTrigger.StartTimeUtc.ToLocalTime();
+            return $"{local.Second} {local.Minute} {local.Hour} * * ?";
         }
 
         if (trigger is not IDailyTimeIntervalTrigger dailyTrigger)
@@ -280,6 +287,19 @@ public class JobQueryService : IJobQueryService
         return trigger.JobDataMap.ContainsKey("WeeklyInterval")
             && int.TryParse(trigger.JobDataMap.GetString("WeeklyInterval"), out var weeklyInterval)
                 ? weeklyInterval
+                : null;
+    }
+
+    private static int? GetDailyInterval(ITrigger trigger)
+    {
+        if (trigger is ICalendarIntervalTrigger calTrigger && calTrigger.RepeatIntervalUnit == IntervalUnit.Day && calTrigger.RepeatInterval > 1)
+        {
+            return calTrigger.RepeatInterval;
+        }
+
+        return trigger.JobDataMap.ContainsKey("DailyInterval")
+            && int.TryParse(trigger.JobDataMap.GetString("DailyInterval"), out var dailyInterval)
+                ? dailyInterval
                 : null;
     }
 

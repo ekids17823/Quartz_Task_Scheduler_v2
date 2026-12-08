@@ -289,6 +289,56 @@ public class TriggerFactoryTests
     }
 
     [Fact]
+    public void R04_DailyInterval3Days_CrossesMonthBoundaryWithoutReset()
+    {
+        var now = new DateTimeOffset(2026, 1, 29, 8, 0, 0, TimeSpan.FromHours(8));
+        var startAt = new DateTimeOffset(2026, 1, 30, 9, 0, 0, TimeSpan.FromHours(8));
+        var dto = new TriggerDto
+        {
+            TriggerName = "Every3Days",
+            TriggerGroup = "TestGroup",
+            StartAt = startAt,
+            CronExpression = "0 0 9 * * ?",
+            DailyInterval = 3,
+            UiTabType = "Daily"
+        };
+
+        var trigger = _factory.BuildForCreate(_jobKey, dto, misfireActionFireAndProceed: false, now: now);
+        var calTrigger = Assert.IsAssignableFrom<ICalendarIntervalTrigger>(trigger);
+        Assert.Equal(IntervalUnit.Day, calTrigger.RepeatIntervalUnit);
+        Assert.Equal(3, calTrigger.RepeatInterval);
+
+        var operable = Assert.IsAssignableFrom<Quartz.Spi.IOperableTrigger>(trigger);
+        var fireTimes = TriggerUtils.ComputeFireTimes(operable, null, 3);
+        Assert.Equal(new DateTime(2026, 1, 30, 9, 0, 0), fireTimes[0].ToLocalTime().DateTime);
+        Assert.Equal(new DateTime(2026, 2, 2, 9, 0, 0), fireTimes[1].ToLocalTime().DateTime);
+        Assert.Equal(new DateTime(2026, 2, 5, 9, 0, 0), fireTimes[2].ToLocalTime().DateTime);
+    }
+
+    [Fact]
+    public void R04_Legacy1SlashNCron_ParsedAndDisplayedAsDailyInterval()
+    {
+        var legacyDto = new TriggerDto
+        {
+            TriggerName = "Legacy1Slash3",
+            TriggerGroup = "TestGroup",
+            StartAt = new DateTimeOffset(2026, 1, 30, 9, 0, 0, TimeSpan.FromHours(8)),
+            CronExpression = "0 0 9 1/3 * ?"
+        };
+
+        Assert.Contains("每隔 3 天", legacyDto.HumanDescription);
+
+        var vm = new Scheduler.Ui.ViewModels.EditTriggerViewModel(legacyDto);
+        Assert.True(vm.IsDaily);
+        Assert.Equal(3, vm.DailyInterval);
+
+        var upgraded = vm.ToDto();
+        Assert.Equal(3, upgraded.DailyInterval);
+        Assert.Equal("0 0 9 * * ?", upgraded.CronExpression);
+        Assert.DoesNotContain("1/3", upgraded.CronExpression);
+    }
+
+    [Fact]
     public void R09_IsActiveWeek_UsesScheduledFireTimeAcrossMidnightBoundary()
     {
         var anchorSunday = new DateTime(2026, 11, 29); // 11/29(日)~12/5(六) 為執行週

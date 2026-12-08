@@ -230,6 +230,10 @@ public partial class EditTriggerViewModel : ObservableObject
             {
                 WeeklyInterval = existing.WeeklyInterval.Value;
             }
+            if (existing.DailyInterval.HasValue && existing.DailyInterval.Value > 1)
+            {
+                DailyInterval = existing.DailyInterval.Value;
+            }
             int repVal = existing.RepeatInterval ?? existing.RepeatIntervalMinutes ?? 0;
             if (repVal > 0)
             {
@@ -334,7 +338,7 @@ public partial class EditTriggerViewModel : ObservableObject
             else if ((dom == "*" || dom == "?") && (dow == "*" || dow == "?") && (mon == "*" || mon == "?"))
             {
                 IsDaily = true;
-                DailyInterval = 1;
+                if (DailyInterval < 1) DailyInterval = 1;
             }
             else if (dow != "*" && dow != "?" && !dow.Contains("#") && !dow.EndsWith("L"))
             {
@@ -389,8 +393,7 @@ public partial class EditTriggerViewModel : ObservableObject
 
         if (IsDaily)
         {
-            int dInt = Math.Max(1, DailyInterval);
-            return dInt == 1 ? $"{sec} {min} {hour} * * ?" : $"{sec} {min} {hour} 1/{dInt} * ?";
+            return $"{sec} {min} {hour} * * ?";
         }
         if (IsWeekly)
         {
@@ -486,6 +489,7 @@ public partial class EditTriggerViewModel : ObservableObject
             RepeatDuration = HasRepeatDuration ? Math.Max(1, RepeatDuration) : null,
             RepeatDurationUnit = HasRepeatDuration ? (RepeatDurationUnitIndex == 0 ? "Minute" : (RepeatDurationUnitIndex == 1 ? "Hour" : "Day")) : null,
             WeeklyInterval = IsWeekly && WeeklyInterval > 1 ? WeeklyInterval : null,
+            DailyInterval = IsDaily && DailyInterval > 1 ? DailyInterval : null,
             CronExpression = string.IsNullOrWhiteSpace(finalCron) ? null : finalCron.Trim(),
             State = _original.State,
             UiTabType = IsDaily ? "Daily"
