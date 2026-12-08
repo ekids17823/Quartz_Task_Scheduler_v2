@@ -59,6 +59,24 @@ public class ProcessRunnerJob : IJob
         var triggerReason = dataMap.GetStringOrDefault("TriggerReason");
         bool isManual = triggerReason == "Manual";
         bool isRetry = triggerReason == "Retry";
+        if (isRetry && dataMap.GetBoolOrDefault("IsDisabled", false))
+        {
+            var disabledMsg = $"排程已停用，取消第 {retryAttempt} 次重試（原 CorrelationId={correlationId}）";
+            _logger.LogInformation("Job {JobKey} retry attempt {Attempt} skipped because job is disabled.", jobKey, retryAttempt);
+            await SaveLog(
+                SchedulerEventIds.SkippedByDisabled,
+                correlationId,
+                jobKey.Name,
+                jobKey.Group,
+                DateTime.UtcNow,
+                0,
+                false,
+                null,
+                null,
+                null,
+                disabledMsg);
+            return;
+        }
         DateTimeOffset originalMissedUtc = default;
         bool hasOriginalMissed = _misfireOriginalTimeStore?.TryConsume(context.Trigger.Key, out originalMissedUtc) == true;
 
@@ -435,7 +453,7 @@ public class ProcessRunnerJob : IJob
     {
         var eventName = GetEventName(eventId);
         var logMessage = "排程事件 {EventName}({EventId}) Job={JobGroup}/{JobName} CorrelationId={CorrelationId} RunTimeMs={RunTimeMs} Success={IsSuccess} ExitCode={ExitCode}";
-        if (!isSuccess || eventId is SchedulerEventIds.ActionFailed or SchedulerEventIds.ActionStopped or SchedulerEventIds.SkippedByConcurrency or SchedulerEventIds.SkippedByWeeklyInterval or SchedulerEventIds.ScheduleMissed or SchedulerEventIds.SkippedByMisfireGrace)
+        if (!isSuccess || eventId is SchedulerEventIds.ActionFailed or SchedulerEventIds.ActionStopped or SchedulerEventIds.SkippedByConcurrency or SchedulerEventIds.SkippedByWeeklyInterval or SchedulerEventIds.ScheduleMissed or SchedulerEventIds.SkippedByMisfireGrace or SchedulerEventIds.SkippedByDisabled)
         {
             _logger.LogWarning(logMessage, eventName, eventId, group, name, correlation, runTime, isSuccess, exitCode);
         }
@@ -478,6 +496,7 @@ public class ProcessRunnerJob : IJob
             SchedulerEventIds.ActionStopped => nameof(SchedulerEventIds.ActionStopped),
             SchedulerEventIds.ScheduleMissed => nameof(SchedulerEventIds.ScheduleMissed),
             SchedulerEventIds.SkippedByMisfireGrace => nameof(SchedulerEventIds.SkippedByMisfireGrace),
+            SchedulerEventIds.SkippedByDisabled => nameof(SchedulerEventIds.SkippedByDisabled),
             _ => "Unknown"
         };
     }

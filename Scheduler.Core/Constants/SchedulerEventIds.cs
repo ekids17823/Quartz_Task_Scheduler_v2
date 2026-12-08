@@ -14,6 +14,7 @@ public static class SchedulerEventIds
     public const int ActionStopped = 328;
     public const int ScheduleMissed = 330;
     public const int SkippedByMisfireGrace = 331;
+    public const int SkippedByDisabled = 332;
 
     public const int JobCreated = 106;
     public const int JobUpdated = 140;

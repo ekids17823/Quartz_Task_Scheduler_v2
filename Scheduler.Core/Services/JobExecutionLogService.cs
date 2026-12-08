@@ -154,5 +154,6 @@ public class JobExecutionLogService : IJobExecutionLogService
             or SchedulerEventIds.SkippedByWeeklyInterval
             or SchedulerEventIds.ActionStopped
             or SchedulerEventIds.ScheduleMissed
-            or SchedulerEventIds.SkippedByMisfireGrace;
+            or SchedulerEventIds.SkippedByMisfireGrace
+            or SchedulerEventIds.SkippedByDisabled;
 }

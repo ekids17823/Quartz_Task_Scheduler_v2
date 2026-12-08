@@ -454,6 +454,18 @@ public class JobsController : ControllerBase
         }
 
         await scheduler.PauseJob(jobKey);
+
+        // m-3: 移除已排入的失敗重試觸發器，避免停用後仍於延遲到期時觸發重試
+        var allTriggers = await scheduler.GetTriggersOfJob(jobKey);
+        var pendingRetryKeys = allTriggers
+            .Where(t => string.Equals(t.Key.Group, "SystemRetry", StringComparison.Ordinal))
+            .Select(t => t.Key)
+            .ToList();
+        if (pendingRetryKeys.Count > 0)
+        {
+            await scheduler.UnscheduleJobs(pendingRetryKeys);
+        }
+
         await _auditLogService.SaveAsync(SchedulerEventIds.JobPaused, name, group, "停用了排程任務。");
         return Ok(new { Message = "排程已暫停" });
     }

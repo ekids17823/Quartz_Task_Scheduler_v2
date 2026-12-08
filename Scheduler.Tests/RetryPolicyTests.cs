@@ -1,7 +1,14 @@
 using System.Net.Http.Json;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Quartz;
+using Quartz.Impl;
+using Quartz.Spi;
+using Scheduler.Core.Constants;
+using Scheduler.Core.Jobs;
 using Scheduler.Core.Models;
+using Scheduler.Core.Services;
 using Xunit;
 
 namespace Scheduler.Tests;
@@ -149,5 +156,81 @@ public sealed class RetryPolicyTests
         await Task.Delay(2000);
         var logs = await _client.GetFromJsonAsync<List<JobLogEntry>>($"/api/jobs/{request.JobGroup}/{request.JobName}/logs");
         Assert.Single(logs!, l => l.EventId == 203);
+    }
+
+    [Fact]
+    public async Task M3_PauseJob_RemovesPendingRetryTriggers_AndRetrySkipsWhenJobIsDisabled()
+    {
+        var request = new ScheduleRequest
+        {
+            JobName = "M3DisabledRetry",
+            JobGroup = "RTTests",
+            FileName = "cmd.exe",
+            Arguments = "/c exit 1",
+            IsHidden = true,
+            RetryCount = 2,
+            RetryDelaySeconds = 60,
+            Triggers = new()
+            {
+                new TriggerDto
+                {
+                    TriggerName = "M3_T",
+                    TriggerGroup = "RTTests",
+                    StartAt = DateTimeOffset.UtcNow.AddHours(1),
+                    UiTabType = "OneTime"
+                }
+            }
+        };
+        (await _client.PostAsJsonAsync("/api/jobs", request)).EnsureSuccessStatusCode();
+
+        // 1. 模擬既有待執行的 SystemRetry 觸發器，呼叫停用 API 後應被移除
+        var scheduler = await _services.GetRequiredService<ISchedulerFactory>().GetScheduler();
+        var jobKey = new JobKey(request.JobName, request.JobGroup);
+        var pendingRetryTrigger = TriggerBuilder.Create()
+            .WithIdentity($"Retry_{request.JobGroup}_{request.JobName}_Pending", "SystemRetry")
+            .ForJob(jobKey)
+            .StartAt(DateTimeOffset.UtcNow.AddSeconds(30))
+            .UsingJobData("TriggerReason", "Retry")
+            .UsingJobData("RetryAttempt", "1")
+            .UsingJobData("OriginalCorrelationId", "orig_corr_m3")
+            .WithSimpleSchedule(x => x.WithRepeatCount(0))
+            .Build();
+        await scheduler.ScheduleJob(pendingRetryTrigger);
+
+        (await _client.PostAsync($"/api/jobs/{request.JobGroup}/{request.JobName}/pause", null)).EnsureSuccessStatusCode();
+
+        var remainingTriggers = await scheduler.GetTriggersOfJob(jobKey);
+        Assert.DoesNotContain(remainingTriggers, t => t.Key.Group == "SystemRetry");
+
+        // 2. 模擬停用後仍有重試觸發器進入 Execute -> 應寫入 EventId 332 略過且不執行程序
+        var detail = await scheduler.GetJobDetail(jobKey);
+        Assert.NotNull(detail);
+        var retryOpTrigger = (IOperableTrigger)TriggerBuilder.Create()
+            .WithIdentity("Retry_BypassCheck", "SystemRetry")
+            .ForJob(jobKey)
+            .StartNow()
+            .UsingJobData("TriggerReason", "Retry")
+            .UsingJobData("RetryAttempt", "1")
+            .UsingJobData("OriginalCorrelationId", "orig_corr_m3")
+            .Build();
+        retryOpTrigger.FireInstanceId = Guid.NewGuid().ToString("N");
+
+        var now = DateTimeOffset.UtcNow;
+        var bundle = new TriggerFiredBundle(detail!, retryOpTrigger, null, false, now, now, null, null);
+        var context = new JobExecutionContextImpl(scheduler, bundle, null!);
+
+        using var scope = _services.CreateScope();
+        var runner = new ProcessRunnerJob(
+            NullLogger<ProcessRunnerJob>.Instance,
+            scope.ServiceProvider.GetRequiredService<IJobExecutionLogService>(),
+            scope.ServiceProvider.GetRequiredService<IConfiguration>(),
+            scope.ServiceProvider.GetRequiredService<JobConcurrencyGate>());
+        await runner.Execute(context);
+
+        var logs = await _client.GetFromJsonAsync<List<JobLogEntry>>($"/api/jobs/{request.JobGroup}/{request.JobName}/logs");
+        var skipped = Assert.Single(logs!, l => l.EventId == SchedulerEventIds.SkippedByDisabled);
+        Assert.False(skipped.IsSuccess);
+        Assert.Contains("排程已停用，取消第 1 次重試", skipped.ErrorMessage);
+        Assert.DoesNotContain(logs!, l => l.EventId is 100 or 201 or 203);
     }
 }
