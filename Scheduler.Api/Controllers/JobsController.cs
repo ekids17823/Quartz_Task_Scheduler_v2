@@ -235,6 +235,45 @@ public class JobsController : ControllerBase
             {
                 throw new ArgumentException("觸發器群組不可空白。");
             }
+
+            int repVal = trigger.RepeatInterval ?? trigger.RepeatIntervalMinutes ?? 0;
+            if (repVal > 0 && !string.IsNullOrWhiteSpace(trigger.CronExpression))
+            {
+                var parts = trigger.CronExpression.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length >= 6)
+                {
+                    string dom = parts[3];
+                    string mon = parts[4];
+                    string dow = parts[5];
+                    bool hasSpecificDom = dom != "*" && dom != "?";
+                    bool hasSpecificMonth = mon != "*" && mon != "?";
+                    bool hasNthOrLastDow = dow.Contains('#') || (dow.Contains('L') && dow.Length > 1);
+
+                    if (hasSpecificDom || hasSpecificMonth || hasNthOrLastDow)
+                    {
+                        throw new ArgumentException("每月排程與「每隔 N 天」排程目前不支援「重複工作每隔」，請改用多個觸發程序。");
+                    }
+
+                    if (trigger.RepeatDuration.HasValue && trigger.RepeatDuration.Value > 0
+                        && int.TryParse(parts[0], out int sec)
+                        && int.TryParse(parts[1], out int min)
+                        && int.TryParse(parts[2], out int hour))
+                    {
+                        var startTimeOfDay = new TimeSpan(hour, min, sec);
+                        var duration = trigger.RepeatDurationUnit switch
+                        {
+                            "Hour" => TimeSpan.FromHours(trigger.RepeatDuration.Value),
+                            "Day" => TimeSpan.FromDays(trigger.RepeatDuration.Value),
+                            _ => TimeSpan.FromMinutes(trigger.RepeatDuration.Value)
+                        };
+
+                        if (startTimeOfDay + duration > TimeSpan.FromHours(24))
+                        {
+                            throw new ArgumentException("每日重複的持續時間不可跨越午夜。");
+                        }
+                    }
+                }
+            }
         }
 
         var duplicateTrigger = request.Triggers

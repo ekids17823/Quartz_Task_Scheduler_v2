@@ -194,7 +194,7 @@
             <StackPanel>
                 <!-- 每隔多久重複 -->
                 <StackPanel Orientation="Horizontal" Margin="0,5,0,10">
-                    <CheckBox Content="重複工作每隔(P): " IsChecked="{Binding IsRepeating}" VerticalAlignment="Center" Width="180"/>
+                    <CheckBox Content="重複工作每隔(P): " IsChecked="{Binding IsRepeating}" IsEnabled="{Binding CanUseAdvancedRepeat}" VerticalAlignment="Center" Width="180"/>
                     <TextBox Text="{Binding RepeatInterval, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsRepeating}" Width="50" Margin="0,0,5,0"/>
                     <ComboBox SelectedIndex="{Binding RepeatIntervalUnitIndex}" IsEnabled="{Binding IsRepeating}" Width="80">
                         <ComboBoxItem Content="分鐘"/>

@@ -80,9 +80,11 @@ public partial class EditTriggerViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotInterval))]
+    [NotifyPropertyChangedFor(nameof(CanUseAdvancedRepeat))]
     private bool _isInterval;
 
     public bool IsNotInterval => !IsInterval;
+    public bool CanUseAdvancedRepeat => !IsInterval && !IsMonthly && !(IsDaily && DailyInterval > 1);
 
     [ObservableProperty]
     private int _intervalValue = 5;
@@ -91,14 +93,31 @@ public partial class EditTriggerViewModel : ObservableObject
     private int _intervalUnitIndex = 0; // 0=分鐘, 1=小時, 2=天
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanUseAdvancedRepeat))]
     private bool _isDaily;
     [ObservableProperty]
     private bool _isWeekly;
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanUseAdvancedRepeat))]
     private bool _isMonthly;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanUseAdvancedRepeat))]
     private int _dailyInterval = 1;
+
+    partial void OnIsIntervalChanged(bool value) => ClearAdvancedRepeatIfUnsupported();
+    partial void OnIsDailyChanged(bool value) => ClearAdvancedRepeatIfUnsupported();
+    partial void OnIsMonthlyChanged(bool value) => ClearAdvancedRepeatIfUnsupported();
+    partial void OnDailyIntervalChanged(int value) => ClearAdvancedRepeatIfUnsupported();
+
+    private void ClearAdvancedRepeatIfUnsupported()
+    {
+        if (!CanUseAdvancedRepeat)
+        {
+            IsRepeating = false;
+            HasRepeatDuration = false;
+        }
+    }
     [ObservableProperty]
     private int _weeklyInterval = 1;
     

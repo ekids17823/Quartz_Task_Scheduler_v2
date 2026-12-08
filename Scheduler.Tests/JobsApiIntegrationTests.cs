@@ -292,6 +292,44 @@ public class JobsApiIntegrationTests : IClassFixture<JobsApiIntegrationFixture>
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData("0 0 9 15 * ?")]
+    [InlineData("0 0 9 ? 1,6 *")]
+    [InlineData("0 0 9 ? * MON#1")]
+    [InlineData("0 0 9 1/3 * ?")]
+    public async Task R04_MonthlyOrNthDayWithRepeat_Returns400(string cron)
+    {
+        var request = CreateIntervalRequest("R04InvalidCombo");
+        request.Triggers[0].CronExpression = cron;
+        request.Triggers[0].RepeatInterval = 30;
+        request.Triggers[0].RepeatIntervalUnit = "Minute";
+        request.Triggers[0].UiTabType = "Monthly";
+
+        var response = await _client.PostAsJsonAsync("/api/jobs", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var message = await response.Content.ReadAsStringAsync();
+        Assert.Contains("不支援「重複工作每隔」", message);
+    }
+
+    [Fact]
+    public async Task R04_RepeatDurationCrossingMidnight_Returns400()
+    {
+        var request = CreateIntervalRequest("R04CrossMidnight");
+        request.Triggers[0].CronExpression = "0 0 22 * * ?";
+        request.Triggers[0].RepeatInterval = 15;
+        request.Triggers[0].RepeatIntervalUnit = "Minute";
+        request.Triggers[0].RepeatDuration = 4;
+        request.Triggers[0].RepeatDurationUnit = "Hour";
+        request.Triggers[0].UiTabType = "Daily";
+
+        var response = await _client.PostAsJsonAsync("/api/jobs", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var message = await response.Content.ReadAsStringAsync();
+        Assert.Contains("跨越午夜", message);
+    }
+
     private static ScheduleRequest CreateIntervalRequest(string jobName)
     {
         return new ScheduleRequest
