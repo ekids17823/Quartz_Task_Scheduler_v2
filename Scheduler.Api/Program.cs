@@ -6,12 +6,41 @@ using Scheduler.Core.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
+var earlyDb = new SchedulerDatabase(builder.Environment.ContentRootPath);
+var configuredLogDir = builder.Configuration["ScheduleExecutionFileLog:Directory"];
+var earlyLogDir = Path.GetFullPath(Path.Combine(
+    builder.Environment.ContentRootPath,
+    string.IsNullOrWhiteSpace(configuredLogDir) ? "logs/schedules" : configuredLogDir));
+
+SingleInstanceGuard? instanceGuard = null;
+if (!builder.Environment.IsEnvironment("Testing"))
+{
+    instanceGuard = SingleInstanceGuard.TryAcquire(earlyDb.DbPath, earlyLogDir);
+    if (instanceGuard == null)
+    {
+        if (OperatingSystem.IsWindows() && Environment.UserInteractive)
+        {
+            System.Windows.Forms.MessageBox.Show(
+                "已有執行個體在執行中。",
+                "Quartz Task Scheduler API",
+                System.Windows.Forms.MessageBoxButtons.OK,
+                System.Windows.Forms.MessageBoxIcon.Information);
+        }
+
+        Environment.ExitCode = 1;
+        return;
+    }
+}
+
+using var guardRegistration = instanceGuard;
+
 // Add services to the container.
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
+builder.Services.AddSingleton<ShutdownReasonTracker>();
 builder.Services.AddSingleton<ITriggerFactory, TriggerFactory>();
-var schedulerDatabase = new SchedulerDatabase(builder.Environment.ContentRootPath);
+var schedulerDatabase = earlyDb;
 builder.Services.AddSingleton<ISchedulerDatabase>(schedulerDatabase);
 builder.Services.AddSingleton<IJobExecutionLogService, JobExecutionLogService>();
 builder.Services.AddSingleton<IAuditLogService, AuditLogService>();
@@ -131,12 +160,13 @@ using (var connection = new SqliteConnection(connString))
 }
 
 // 2. 註冊 Quartz
+var configuredMaxConcurrency = builder.Configuration.GetValue<int?>("Quartz:ThreadPool:MaxConcurrency") ?? 50;
+var configuredMisfireThresholdSeconds = Math.Max(1, builder.Configuration.GetValue<int?>("Quartz:MisfireThresholdSeconds") ?? 60);
 builder.Services.AddQuartz(q =>
 {
-    var maxConcurrency = builder.Configuration.GetValue<int?>("Quartz:ThreadPool:MaxConcurrency") ?? 50;
     q.UseDefaultThreadPool(threadPool =>
     {
-        threadPool.MaxConcurrency = maxConcurrency;
+        threadPool.MaxConcurrency = configuredMaxConcurrency;
     });
 
     // 如果想要確保我們能在 DI 容器中拿到 Job，可以設定 Concurrent / Scoped
@@ -171,6 +201,46 @@ builder.Services.AddQuartzHostedService(opt =>
 });
 
 var app = builder.Build();
+
+var lifecycleLogger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Scheduler.Api.Lifecycle");
+var shutdownTracker = app.Services.GetRequiredService<ShutdownReasonTracker>();
+if (OperatingSystem.IsWindows())
+{
+    Microsoft.Win32.SystemEvents.SessionEnding += (_, _) => shutdownTracker.SetReason("系統關機");
+}
+
+app.Lifetime.ApplicationStarted.Register(() =>
+{
+    lifecycleLogger.LogInformation(
+        "API 啟動：Time={StartupTime}, PID={ProcessId}, ContentRoot={ContentRoot}, DbPath={DbPath}, MaxConcurrency={MaxConcurrency}, MisfireThresholdSeconds={MisfireThresholdSeconds}",
+        DateTimeOffset.Now.ToString("yyyy/MM/dd HH:mm:ss"),
+        Environment.ProcessId,
+        app.Environment.ContentRootPath,
+        dbPath,
+        configuredMaxConcurrency,
+        configuredMisfireThresholdSeconds);
+});
+
+app.Lifetime.ApplicationStopping.Register(() =>
+{
+    try
+    {
+        var scheduler = app.Services.GetRequiredService<ISchedulerFactory>().GetScheduler().GetAwaiter().GetResult();
+        var running = scheduler.GetCurrentlyExecutingJobs().GetAwaiter().GetResult()
+            .Select(x => $"{x.JobDetail.Key.Group}/{x.JobDetail.Key.Name}")
+            .Distinct()
+            .ToList();
+        var runningText = running.Count == 0 ? "無" : string.Join(", ", running);
+        lifecycleLogger.LogInformation(
+            "API 正常結束：Reason={Reason}, RunningJobs={RunningJobs}",
+            shutdownTracker.Reason,
+            runningText);
+    }
+    catch (Exception ex)
+    {
+        lifecycleLogger.LogWarning(ex, "API 正常結束：Reason={Reason}, RunningJobs=無法讀取", shutdownTracker.Reason);
+    }
+});
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

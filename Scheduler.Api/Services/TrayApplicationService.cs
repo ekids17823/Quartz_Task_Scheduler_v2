@@ -17,6 +17,7 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
     private readonly IHostApplicationLifetime _applicationLifetime;
     private readonly ISchedulerFactory _schedulerFactory;
     private readonly ILogger<TrayApplicationService> _logger;
+    private readonly ShutdownReasonTracker? _shutdownReasonTracker;
     private readonly object _trayStateLock = new();
     private readonly TaskCompletionSource _trayStopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Thread? _trayThread;
@@ -31,11 +32,13 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
     public TrayApplicationService(
         IHostApplicationLifetime applicationLifetime,
         ISchedulerFactory schedulerFactory,
-        ILogger<TrayApplicationService> logger)
+        ILogger<TrayApplicationService> logger,
+        ShutdownReasonTracker? shutdownReasonTracker = null)
     {
         _applicationLifetime = applicationLifetime;
         _schedulerFactory = schedulerFactory;
         _logger = logger;
+        _shutdownReasonTracker = shutdownReasonTracker;
     }
 
     public Task StartAsync(CancellationToken cancellationToken)
@@ -156,6 +159,7 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
             if (executingJobs.Count == 0 || ConfirmExitWhileJobsAreRunning(executingJobs))
             {
                 _isExitRequested = true;
+                _shutdownReasonTracker?.SetReason("Tray 選單結束");
                 DisposeTrayIconOnTrayThread();
                 _applicationLifetime.StopApplication();
             }
@@ -174,6 +178,7 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
             if (result == DialogResult.Yes)
             {
                 _isExitRequested = true;
+                _shutdownReasonTracker?.SetReason("Tray 選單結束");
                 DisposeTrayIconOnTrayThread();
                 _applicationLifetime.StopApplication();
             }
