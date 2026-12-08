@@ -204,4 +204,27 @@ public class TriggerFactoryTests
 
         Assert.Contains("每 2 天", dto.HumanDescription);
     }
+
+    [Fact]
+    public void R10_OneTimeWithoutMisfire_UpdateAfterMisfire_ReturnsNullNextFireTime()
+    {
+        var futureStart = DateTimeOffset.UtcNow.AddHours(1);
+        var triggerDto = new TriggerDto
+        {
+            TriggerName = "OneTimeNoMisfire",
+            TriggerGroup = "TestGroup",
+            StartAt = futureStart,
+            UiTabType = "OneTime"
+        };
+
+        // 模擬當初在過去時間建立好了（假設 now 在未來一小時前），現在模擬錯過 1 小時後觸發 misfire 更新
+        var built = _factory.BuildForCreate(_jobKey, triggerDto, misfireActionFireAndProceed: false, now: futureStart.AddMinutes(-10));
+        var operable = Assert.IsAssignableFrom<Quartz.Spi.IOperableTrigger>(built);
+        operable.StartTimeUtc = DateTimeOffset.UtcNow.AddHours(-1);
+        operable.SetNextFireTimeUtc(DateTimeOffset.UtcNow.AddHours(-1));
+
+        operable.UpdateAfterMisfire(null);
+
+        Assert.Null(operable.GetNextFireTimeUtc());
+    }
 }

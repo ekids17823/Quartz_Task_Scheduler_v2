@@ -139,6 +139,7 @@ public class TriggerFactory : ITriggerFactory
         {
             x.WithRepeatCount(0);
             if (misfireActionFireAndProceed) x.WithMisfireHandlingInstructionFireNow();
+            else x.WithMisfireHandlingInstructionNextWithRemainingCount();
         });
         return true;
     }
