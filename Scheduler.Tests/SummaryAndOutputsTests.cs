@@ -274,6 +274,45 @@ public sealed class SummaryAndOutputsTests
         }
     }
 
+    [Fact]
+    public async Task M4_SummaryTable_LateWrittenEarlier330DoesNotOverwriteNewer201()
+    {
+        var request = new ScheduleRequest
+        {
+            JobName = "M4SummaryOrderJob",
+            JobGroup = "M4Tests",
+            FileName = "cmd.exe",
+            Arguments = "/c echo ok",
+            IsHidden = true,
+            Triggers = new List<TriggerDto>
+            {
+                new()
+                {
+                    TriggerName = "M4SumTrigger",
+                    TriggerGroup = "M4Tests",
+                    StartAt = DateTimeOffset.UtcNow.AddHours(1),
+                    UiTabType = "OneTime"
+                }
+            }
+        };
+        (await _client.PostAsJsonAsync("/api/jobs", request)).EnsureSuccessStatusCode();
+
+        var logService = _services.GetRequiredService<IJobExecutionLogService>();
+        var t201 = new DateTime(2026, 12, 10, 8, 0, 10, DateTimeKind.Utc);
+        await logService.SaveAsync(201, "corr-201", request.JobName, request.JobGroup, t201, 500, true, 0, null, null, null);
+        await logService.SaveAsync(330, "corr-330-old", request.JobName, request.JobGroup, t201.AddSeconds(-5), 0, false, null, null, null, "偵測到錯過排程：較早時間");
+
+        var jobsAfterOld330 = await _client.GetFromJsonAsync<List<JobInfo>>("/api/jobs");
+        var jobAfterOld330 = Assert.Single(jobsAfterOld330!, j => j.JobName == request.JobName && j.JobGroup == request.JobGroup);
+        Assert.Equal("成功執行 (0)", jobAfterOld330.LastRunResult);
+
+        await logService.SaveAsync(330, "corr-330-new", request.JobName, request.JobGroup, t201.AddSeconds(10), 0, false, null, null, null, "偵測到錯過排程：較晚時間");
+
+        var jobsAfterNew330 = await _client.GetFromJsonAsync<List<JobInfo>>("/api/jobs");
+        var jobAfterNew330 = Assert.Single(jobsAfterNew330!, j => j.JobName == request.JobName && j.JobGroup == request.JobGroup);
+        Assert.NotEqual("成功執行 (0)", jobAfterNew330.LastRunResult);
+    }
+
     private sealed class BrokenDatabaseStub : ISchedulerDatabase
     {
         public BrokenDatabaseStub(string path)

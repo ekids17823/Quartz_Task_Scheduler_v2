@@ -96,7 +96,9 @@ public class JobExecutionLogService : IJobExecutionLogService
                         LastResultTimeUtc = excluded.LastResultTimeUtc,
                         LastIsSuccess = excluded.LastIsSuccess,
                         LastExitCode = excluded.LastExitCode,
-                        LastErrorMessage = excluded.LastErrorMessage;";
+                        LastErrorMessage = excluded.LastErrorMessage
+                    WHERE JobRunSummary.LastResultTimeUtc IS NULL
+                       OR excluded.LastResultTimeUtc >= JobRunSummary.LastResultTimeUtc;";
                 sumCmd.Parameters.AddWithValue("@Group", group);
                 sumCmd.Parameters.AddWithValue("@Name", name);
                 sumCmd.Parameters.AddWithValue("@EventId", eventId);
