@@ -6,6 +6,10 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>
+    <!-- 根因（B-9）：Microsoft.NET.Sdk.Web 預設啟用 Server GC，在多核心主機上為每顆邏輯 CPU 建立獨立 heap 且 Gen 0 配額極大（實測達 ~2 GB），
+         導致短生命週期之 Process/WaitHandle 等可回收物件長期滯留未觸發 GC 與 finalizer 釋放；改採 Workstation GC（並行模式）維持記憶體與 handle 穩定。 -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
   </PropertyGroup>
 
   <ItemGroup>
