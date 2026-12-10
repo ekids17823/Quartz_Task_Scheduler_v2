@@ -62,7 +62,8 @@ public sealed class MisfireRecorderListener : TriggerListenerSupport, IDisposabl
             }
 
             var scheduledTimeUtc = trigger.GetNextFireTimeUtc();
-            if (scheduledTimeUtc.HasValue)
+            bool? explicitWillReplay = TryResolveWillReplayWithoutDb(trigger);
+            if (scheduledTimeUtc.HasValue && explicitWillReplay != false)
             {
                 _originalTimeStore?.Record(trigger.Key, scheduledTimeUtc.Value);
             }
@@ -71,7 +72,6 @@ public sealed class MisfireRecorderListener : TriggerListenerSupport, IDisposabl
                 ? scheduledTimeUtc.Value.ToLocalTime().ToString("yyyy/MM/dd HH:mm:ss")
                 : "未知";
 
-            bool? explicitWillReplay = TryResolveWillReplayWithoutDb(trigger);
             _channel.Writer.TryWrite(new MisfireQueueEntry(
                 jobKey,
                 trigger.MisfireInstruction,

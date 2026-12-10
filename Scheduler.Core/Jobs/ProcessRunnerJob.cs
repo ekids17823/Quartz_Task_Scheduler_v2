@@ -80,23 +80,27 @@ public class ProcessRunnerJob : IJob
         DateTimeOffset originalMissedUtc = default;
         bool hasOriginalMissed = _misfireOriginalTimeStore?.TryConsume(context.Trigger.Key, out originalMissedUtc) == true;
 
-        // 補跑時間窗檢查（最開頭：週規則之前、寫 107 之前；排除手動、重試與重複型 SimpleTrigger）
+        // 補跑時間窗檢查（僅套用於 MisfireRecorderListener 記錄到錯過後補跑之情況；排除手動、重試與重複型 SimpleTrigger）
         bool misfireFireAndProceed = dataMap.GetBoolOrDefault("MisfireActionFireAndProceed", true);
         int graceMinutes = dataMap.GetIntOrDefault("MisfireGraceMinutes", 10);
         bool isRepeatingSimple = context.Trigger is ISimpleTrigger simpleT && simpleT.RepeatCount != 0;
 
-        if (!isManual && !isRetry && misfireFireAndProceed && !isRepeatingSimple && graceMinutes > 0)
+        if (hasOriginalMissed && !isManual && !isRetry && misfireFireAndProceed && !isRepeatingSimple && graceMinutes > 0)
         {
             var nowUtc = _timeProvider.GetUtcNow();
             var graceWindow = TimeSpan.FromMinutes(graceMinutes);
-            var checkPoint = nowUtc - graceWindow - TimeSpan.FromMilliseconds(1);
-            var candidateFire = context.Trigger!.GetFireTimeAfter(checkPoint);
-            if (!candidateFire.HasValue || candidateFire.Value > nowUtc)
+            bool withinGrace = nowUtc - originalMissedUtc <= graceWindow;
+            if (!withinGrace && context.Trigger is not ISimpleTrigger)
             {
-                var missedAt = hasOriginalMissed
-                    ? originalMissedUtc
-                    : (context.ScheduledFireTimeUtc ?? context.FireTimeUtc);
-                var msg = $"錯過排程超過補跑時間窗：原排定時間 {missedAt.ToLocalTime():yyyy/MM/dd HH:mm:ss}，時間窗 {graceMinutes} 分鐘，未執行。";
+                // 週期型觸發器停機期間可能連續錯過多次；這類觸發器的 GetFireTimeAfter 不受 TimesTriggered 影響，
+                // 只要時間窗內還有排定時間點，就視為在時間窗內
+                var candidateFire = context.Trigger.GetFireTimeAfter(nowUtc - graceWindow - TimeSpan.FromMilliseconds(1));
+                withinGrace = candidateFire.HasValue && candidateFire.Value <= nowUtc;
+            }
+
+            if (!withinGrace)
+            {
+                var msg = $"錯過排程超過補跑時間窗：原排定時間 {originalMissedUtc.ToLocalTime():yyyy/MM/dd HH:mm:ss}，時間窗 {graceMinutes} 分鐘，未執行。";
                 _logger.LogWarning("Job {JobKey} skipped due to misfire grace window ({Grace}m).", jobKey, graceMinutes);
                 await SaveLog(
                     SchedulerEventIds.SkippedByMisfireGrace,
