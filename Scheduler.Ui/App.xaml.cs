@@ -20,6 +20,18 @@ public partial class App : Application
         base.OnStartup(e);
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+
+        try
+        {
+            var mainWindow = new MainWindow();
+            MainWindow = mainWindow;
+            mainWindow.Show();
+        }
+        catch (Exception ex)
+        {
+            RecordUnhandledException("StartupFailed", ex);
+            Shutdown(1);
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -31,6 +43,13 @@ public partial class App : Application
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         RecordUnhandledException("DispatcherUnhandledException", e.Exception);
+        if (MainWindow == null || !MainWindow.IsLoaded)
+        {
+            e.Handled = true;
+            Shutdown(1);
+            return;
+        }
+
         MessageBox.Show($"操作失敗: {e.Exception.Message}", "錯誤", MessageBoxButton.OK, MessageBoxImage.Error);
         e.Handled = true;
     }

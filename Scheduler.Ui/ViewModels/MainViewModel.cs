@@ -56,6 +56,10 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     public SchedulerApiService ApiService => _apiService;
 
+    public MainViewModel() : this(null)
+    {
+    }
+
     public MainViewModel(SchedulerApiService? apiService = null)
     {
         _apiService = apiService ?? App.GetSharedApiService();

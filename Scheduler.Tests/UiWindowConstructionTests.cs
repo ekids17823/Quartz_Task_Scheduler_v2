@@ -1,0 +1,128 @@
+using System.Windows;
+using System.Windows.Threading;
+using Scheduler.Ui;
+using Scheduler.Ui.ViewModels;
+using Xunit;
+
+namespace Scheduler.Tests;
+
+public sealed class UiWindowConstructionTests
+{
+    private static readonly Lazy<Dispatcher> StaDispatcher = new(StartStaDispatcher, isThreadSafe: true);
+
+    private static Dispatcher StartStaDispatcher()
+    {
+        Dispatcher? dispatcher = null;
+        Exception? startupError = null;
+        using var ready = new ManualResetEventSlim(false);
+
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                if (Application.Current == null)
+                {
+                    var app = new App();
+                    app.InitializeComponent();
+                    app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                }
+
+                dispatcher = Dispatcher.CurrentDispatcher;
+                ready.Set();
+                Dispatcher.Run();
+            }
+            catch (Exception ex)
+            {
+                startupError = ex;
+                ready.Set();
+            }
+        });
+
+        thread.IsBackground = true;
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+
+        ready.Wait();
+        if (startupError != null)
+        {
+            throw new InvalidOperationException("無法啟動 WPF STA 測試主機", startupError);
+        }
+
+        return dispatcher!;
+    }
+
+    private static Task RunOnStaAsync(Func<Task> action)
+    {
+        return StaDispatcher.Value.InvokeAsync(action).Task.Unwrap();
+    }
+
+    private static void RunOnSta(Action action)
+    {
+        StaDispatcher.Value.Invoke(action);
+    }
+
+    [Fact]
+    public void B7_MainViewModel_HasPublicParameterlessConstructor()
+    {
+        var ctor = typeof(MainViewModel).GetConstructor(Type.EmptyTypes);
+        Assert.NotNull(ctor);
+    }
+
+    [Fact]
+    public async Task B7_MainWindow_ConstructsOnSta_WithMainViewModelDataContext()
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var window = new MainWindow();
+            try
+            {
+                var vm = Assert.IsType<MainViewModel>(window.DataContext);
+                await vm.DisposeAsync();
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void B7_AddJobWindow_ConstructsOnSta()
+    {
+        RunOnSta(() =>
+        {
+            var window = new AddJobWindow();
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public void B7_EditTriggerWindow_ConstructsOnSta()
+    {
+        RunOnSta(() =>
+        {
+            var window = new EditTriggerWindow(new EditTriggerViewModel());
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public void B7_LogViewerWindow_ConstructsOnSta()
+    {
+        RunOnSta(() =>
+        {
+            var window = new LogViewerWindow("G", "N");
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public void B7_SystemLogViewerWindow_ConstructsOnSta()
+    {
+        RunOnSta(() =>
+        {
+            var window = new SystemLogViewerWindow();
+            window.Close();
+        });
+    }
+}
