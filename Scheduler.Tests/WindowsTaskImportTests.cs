@@ -1,9 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging.Abstractions;
 using Quartz;
 using Quartz.Spi;
+using Scheduler.Api.Services;
 using Scheduler.Core.Models;
 using Scheduler.Core.Services;
 using Scheduler.Ui.ViewModels;
@@ -351,6 +356,173 @@ public sealed class WindowsTaskImportTests
 
         var remaining = await _fixture.Client.GetFromJsonAsync<List<JobInfo>>("/api/jobs");
         Assert.DoesNotContain(remaining!, j => j.JobGroup == group && j.JobName == name);
+    }
+
+    private sealed class FakeWindowsTaskSource : IWindowsTaskSource
+    {
+        private readonly string _sampleXml;
+
+        public FakeWindowsTaskSource(string sampleXml)
+        {
+            _sampleXml = sampleXml;
+        }
+
+        public LocalWindowsTasksResponse ListTasks(bool includeMicrosoft)
+        {
+            var resp = new LocalWindowsTasksResponse
+            {
+                SkippedFolders = { "\\Restricted" },
+                Tasks =
+                {
+                    new LocalWindowsTaskSummary
+                    {
+                        Path = "\\公司\\FakeDaily",
+                        Name = "FakeDaily",
+                        State = "就緒"
+                    }
+                }
+            };
+
+            if (includeMicrosoft)
+            {
+                resp.Tasks.Add(new LocalWindowsTaskSummary
+                {
+                    Path = "\\Microsoft\\Windows\\Demo",
+                    Name = "Demo",
+                    State = "就緒"
+                });
+            }
+
+            return resp;
+        }
+
+        public IReadOnlyList<(string Path, string? Xml, string? Error)> ReadTasksXml(IReadOnlyList<string> paths)
+        {
+            return paths.Select(p =>
+                p == "\\Missing\\Task"
+                    ? (p, (string?)null, (string?)"找不到工作")
+                    : (p, (string?)_sampleXml, (string?)null)).ToList();
+        }
+    }
+
+    [Fact]
+    public async Task F6_LocalTasksApi_WithFakeSource_ListsAndConvertsWithoutWriting()
+    {
+        var sampleXml = await File.ReadAllTextAsync(Path.Combine(ResolveSampleDir(), "02_daily.xml"));
+        string tempDir = Path.Combine(Path.GetTempPath(), "F6LocalApiTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        File.Copy(ResolveTablesSqlitePath(), Path.Combine(tempDir, "tables_sqlite.sql"));
+
+        var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseEnvironment("Testing");
+                builder.UseContentRoot(tempDir);
+                builder.UseSetting("Kestrel:Endpoints:Http:Url", "http://localhost:0");
+                builder.ConfigureServices(services =>
+                {
+                    services.RemoveAll<IWindowsTaskSource>();
+                    services.AddSingleton<IWindowsTaskSource>(new FakeWindowsTaskSource(sampleXml));
+                    var eventLogDescriptors = services
+                        .Where(d => d.ServiceType == typeof(Microsoft.Extensions.Logging.ILoggerProvider)
+                            && d.ImplementationType?.FullName?.Contains("EventLogLoggerProvider", StringComparison.Ordinal) == true)
+                        .ToList();
+                    foreach (var descriptor in eventLogDescriptors)
+                    {
+                        services.Remove(descriptor);
+                    }
+                });
+            });
+
+        try
+        {
+            var client = factory.CreateClient();
+            var listDefault = await client.GetFromJsonAsync<LocalWindowsTasksResponse>("/api/windows-tasks?includeMicrosoft=false");
+            Assert.NotNull(listDefault);
+            Assert.Single(listDefault!.Tasks);
+            Assert.Equal("\\公司\\FakeDaily", listDefault.Tasks[0].Path);
+            Assert.Contains("\\Restricted", listDefault.SkippedFolders);
+
+            var listAll = await client.GetFromJsonAsync<LocalWindowsTasksResponse>("/api/windows-tasks?includeMicrosoft=true");
+            Assert.Equal(2, listAll!.Tasks.Count);
+
+            var convertResp = await client.PostAsJsonAsync("/api/windows-tasks/convert-local", new ConvertLocalWindowsTasksRequest
+            {
+                Paths = new List<string> { "\\公司\\FakeDaily", "\\Missing\\Task" }
+            });
+            convertResp.EnsureSuccessStatusCode();
+            var converted = await convertResp.Content.ReadFromJsonAsync<List<WindowsTaskConversion>>();
+            Assert.NotNull(converted);
+            Assert.Equal(2, converted!.Count);
+            Assert.Equal("Full", converted[0].Status);
+            Assert.NotNull(converted[0].Request);
+            Assert.Equal("公司", converted[0].Request!.JobGroup);
+            Assert.Equal("FakeDaily", converted[0].Request.JobName);
+            Assert.Equal("Unsupported", converted[1].Status);
+
+            // 確認沒有寫入任何排程到系統資料庫
+            var jobs = await client.GetFromJsonAsync<List<JobInfo>>("/api/jobs");
+            Assert.Empty(jobs!);
+        }
+        finally
+        {
+            try
+            {
+                var schedulerFactory = factory.Services.GetService<ISchedulerFactory>();
+                if (schedulerFactory != null)
+                {
+                    var scheduler = await schedulerFactory.GetScheduler();
+                    if (!scheduler.IsShutdown)
+                    {
+                        await scheduler.Shutdown(waitForJobsToComplete: false);
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            await factory.DisposeAsync();
+            Quartz.Logging.LogContext.SetCurrentLogProvider(NullLoggerFactory.Instance);
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    [Trait("Category", "Local")]
+    public void F6_ComWindowsTaskSource_ReadsLocalTasksReadOnly()
+    {
+        var source = new ComWindowsTaskSource();
+        var listed = source.ListTasks(includeMicrosoft: false);
+        Assert.NotNull(listed);
+        Assert.DoesNotContain(listed.Tasks, t =>
+            t.Path.StartsWith("\\Microsoft\\", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(t.Path, "\\Microsoft", StringComparison.OrdinalIgnoreCase));
+
+        if (listed.Tasks.Count > 0)
+        {
+            var first = listed.Tasks[0];
+            var read = source.ReadTasksXml(new[] { first.Path });
+            var item = Assert.Single(read);
+            Assert.Null(item.Error);
+            Assert.False(string.IsNullOrWhiteSpace(item.Xml));
+        }
+    }
+
+    private static string ResolveTablesSqlitePath()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null)
+        {
+            var candidate = Path.Combine(dir.FullName, "Scheduler.Api", "tables_sqlite.sql");
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+            dir = dir.Parent;
+        }
+        throw new FileNotFoundException("找不到 Scheduler.Api/tables_sqlite.sql");
     }
 
     private static List<DateTimeOffset> VerifyFireTimesAndUiRoundTrip(TriggerFactory factory, ScheduleRequest req, int expectedCount)

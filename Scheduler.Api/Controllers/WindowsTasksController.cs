@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.AspNetCore.Mvc;
+using Scheduler.Api.Services;
 using Scheduler.Core.Helpers;
 using Scheduler.Core.Models;
 using Scheduler.Core.Services;
@@ -12,6 +13,19 @@ public sealed class WindowsTasksController : ControllerBase
 {
     public const int MaxConvertItems = 500;
     public const int MaxXmlBytes = 1024 * 1024; // 1 MB
+
+    private readonly IWindowsTaskSource _taskSource;
+
+    public WindowsTasksController(IWindowsTaskSource taskSource)
+    {
+        _taskSource = taskSource;
+    }
+
+    [HttpGet]
+    public ActionResult<LocalWindowsTasksResponse> GetLocalTasks([FromQuery] bool includeMicrosoft = false)
+    {
+        return Ok(_taskSource.ListTasks(includeMicrosoft));
+    }
 
     [HttpPost("convert")]
     public ActionResult<List<WindowsTaskConversion>> ConvertXmlTasks([FromBody] List<WindowsTaskConvertItem>? items)
@@ -36,6 +50,53 @@ public sealed class WindowsTasksController : ControllerBase
         }
 
         var results = items.Select(item => ConvertAndValidate(item.Path, item.Xml)).ToList();
+        return Ok(results);
+    }
+
+    [HttpPost("convert-local")]
+    public ActionResult<List<WindowsTaskConversion>> ConvertLocalTasks([FromBody] ConvertLocalWindowsTasksRequest? request)
+    {
+        if (request?.Paths == null || request.Paths.Count == 0)
+        {
+            return BadRequest("請提供至少一個本機工作路徑。");
+        }
+
+        if (request.Paths.Count > MaxConvertItems)
+        {
+            return BadRequest($"單次最多只能轉換 {MaxConvertItems} 筆工作，目前送出 {request.Paths.Count} 筆。");
+        }
+
+        var readResults = _taskSource.ReadTasksXml(request.Paths);
+        var results = new List<WindowsTaskConversion>(readResults.Count);
+
+        foreach (var (path, xml, error) in readResults)
+        {
+            if (!string.IsNullOrWhiteSpace(error) || xml == null)
+            {
+                results.Add(new WindowsTaskConversion
+                {
+                    SourcePath = path,
+                    Status = "Unsupported",
+                    Notes = { error ?? "無法讀取工作 XML" }
+                });
+                continue;
+            }
+
+            var xmlBytes = Encoding.UTF8.GetByteCount(xml);
+            if (xmlBytes > MaxXmlBytes)
+            {
+                results.Add(new WindowsTaskConversion
+                {
+                    SourcePath = path,
+                    Status = "Unsupported",
+                    Notes = { $"XML 大小為 {xmlBytes} 位元組，超過單份 1 MB 上限。" }
+                });
+                continue;
+            }
+
+            results.Add(ConvertAndValidate(path, xml));
+        }
+
         return Ok(results);
     }
 
