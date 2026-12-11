@@ -490,6 +490,41 @@ public sealed class UiWindowConstructionTests
         }
     }
 
+    [Fact]
+    public async Task B4_MainWindow_SearchBox_HasExpectedPlaceholderText_OnSta()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"B4_MainWin_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            await RunOnStaAsync(async () =>
+            {
+                var win = new MainWindow(store);
+                try
+                {
+                    var searchBox = win.FindName("SearchTextBox") as Wpf.Ui.Controls.TextBox;
+                    Assert.NotNull(searchBox);
+                    Assert.Equal("搜尋名稱、群組、描述、執行檔或引數", searchBox!.PlaceholderText);
+
+                    if (win.DataContext is MainViewModel vm)
+                    {
+                        await vm.DisposeAsync();
+                    }
+                }
+                finally
+                {
+                    win.Close();
+                }
+            });
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))
