@@ -12,28 +12,41 @@ public class SchedulerApiService : IDisposable
 {
     private readonly HttpClient _httpClient;
     public string BaseUrl => _httpClient.BaseAddress?.ToString() ?? "Unknown";
-    
-    public SchedulerApiService()
+    public bool IsLocalApi => LocalApiUrlHelper.IsLocalAddress(BaseUrl);
+
+    public SchedulerApiService() : this(null)
+    {
+    }
+
+    public SchedulerApiService(string? baseUrlOverride)
     {
         string url = "http://127.0.0.1:5196/";
-        var jsonPath = System.IO.Path.Combine(System.AppDomain.CurrentDomain.BaseDirectory, "appsettings.json");
-        if (System.IO.File.Exists(jsonPath))
+        if (!string.IsNullOrWhiteSpace(baseUrlOverride))
         {
-            try 
+            url = baseUrlOverride.Trim();
+            if (!url.EndsWith("/")) url += "/";
+        }
+        else
+        {
+            var jsonPath = System.IO.Path.Combine(System.AppDomain.CurrentDomain.BaseDirectory, "appsettings.json");
+            if (System.IO.File.Exists(jsonPath))
             {
-                var json = System.IO.File.ReadAllText(jsonPath);
-                using var doc = System.Text.Json.JsonDocument.Parse(json);
-                if (doc.RootElement.TryGetProperty("SchedulerApi", out var apiEl) && apiEl.TryGetProperty("BaseUrl", out var urlEl)) 
+                try
                 {
-                    string? parsedUrl = urlEl.GetString();
-                    if (!string.IsNullOrWhiteSpace(parsedUrl)) 
+                    var json = System.IO.File.ReadAllText(jsonPath);
+                    using var doc = System.Text.Json.JsonDocument.Parse(json);
+                    if (doc.RootElement.TryGetProperty("SchedulerApi", out var apiEl) && apiEl.TryGetProperty("BaseUrl", out var urlEl))
                     {
-                        url = parsedUrl;
-                        if (!url.EndsWith("/")) url += "/";
+                        string? parsedUrl = urlEl.GetString();
+                        if (!string.IsNullOrWhiteSpace(parsedUrl))
+                        {
+                            url = parsedUrl;
+                            if (!url.EndsWith("/")) url += "/";
+                        }
                     }
                 }
-            } 
-            catch { } // fallback to default
+                catch { } // fallback to default
+            }
         }
 
         var handler = new HttpClientHandler { UseProxy = false };

@@ -853,6 +853,97 @@ public sealed class UiWindowConstructionTests
         }
     }
 
+    [Theory]
+    [InlineData("http://127.0.0.1:5196/", true)]
+    [InlineData("http://localhost:5196/", true)]
+    [InlineData("http://[::1]:5196/", true)]
+    [InlineData("http://MY-HOST:5196/", true)]
+    [InlineData("http://192.168.1.50:5196/", false)]
+    [InlineData("https://scheduler.example.com/", false)]
+    public void B1_LocalApiUrlHelper_IdentifiesLocalAndRemoteHosts(string url, bool expected)
+    {
+        Assert.Equal(expected, LocalApiUrlHelper.IsLocalAddress(url, "MY-HOST"));
+    }
+
+    [Fact]
+    public void B1_AddJobViewModel_BrowseInitialDirectoryAndRemoteVisibility()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"B1_Browse_{Guid.NewGuid():N}");
+        var subDir = Path.Combine(tempDir, "sub");
+        Directory.CreateDirectory(subDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            var localApi = new SchedulerApiService("http://127.0.0.1:5196/");
+            var remoteApi = new SchedulerApiService("http://10.20.30.40:5196/");
+
+            var localVm = new AddJobViewModel(null, localApi, store);
+            var remoteVm = new AddJobViewModel(null, remoteApi, store);
+
+            Assert.True(localVm.CanBrowseLocalFiles);
+            Assert.False(remoteVm.CanBrowseLocalFiles);
+
+            // 目前欄位為空時使用上次瀏覽目錄
+            localVm.UpdateLastBrowseDirectory(tempDir);
+            Assert.Equal(tempDir, localVm.ResolveInitialBrowseDirectory("", isFilePath: true));
+            Assert.Equal(tempDir, localVm.ResolveInitialBrowseDirectory("", isFilePath: false));
+
+            // 欄位已有有效路徑時優先使用欄位資料夾
+            var exePath = Path.Combine(subDir, "tool.exe");
+            Assert.Equal(subDir, localVm.ResolveInitialBrowseDirectory(exePath, isFilePath: true));
+            Assert.Equal(subDir, localVm.ResolveInitialBrowseDirectory(subDir, isFilePath: false));
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void B1_AddJobWindow_BrowseButtonsHiddenWhenRemote_OnSta()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"B1_Win_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            RunOnSta(() =>
+            {
+                var remoteApi = new SchedulerApiService("http://remote-server:5196/");
+                var vm = new AddJobViewModel(null, remoteApi, store);
+                var win = new AddJobWindow(vm, store);
+                try
+                {
+                    win.ApplyTemplate();
+                    if (win.Content is FrameworkElement content)
+                    {
+                        content.Measure(new Size(900, 780));
+                        content.Arrange(new Rect(0, 0, 900, 780));
+                        content.UpdateLayout();
+                    }
+
+                    var browseFileBtn = (Wpf.Ui.Controls.Button)win.FindName("BrowseFileButton");
+                    var browseDirBtn = (Wpf.Ui.Controls.Button)win.FindName("BrowseWorkingDirButton");
+                    System.Windows.Data.BindingOperations.GetBindingExpression(browseFileBtn, UIElement.VisibilityProperty)?.UpdateTarget();
+                    System.Windows.Data.BindingOperations.GetBindingExpression(browseDirBtn, UIElement.VisibilityProperty)?.UpdateTarget();
+
+                    Assert.Equal(Visibility.Collapsed, browseFileBtn.Visibility);
+                    Assert.Equal(Visibility.Collapsed, browseDirBtn.Visibility);
+                }
+                finally
+                {
+                    win.Close();
+                }
+            });
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))

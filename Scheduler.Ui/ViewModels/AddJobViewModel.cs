@@ -1,6 +1,8 @@
+using System.IO;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Win32;
 using Scheduler.Core.Constants;
 using Scheduler.Core.Helpers;
 using Scheduler.Core.Models;
@@ -59,7 +61,10 @@ public class JobLogEntryViewModel
 public partial class AddJobViewModel : ObservableObject
 {
     private readonly SchedulerApiService _apiService;
+    private readonly UiSettingsStore _settingsStore;
     private string _initialFormSnapshot = string.Empty;
+
+    public bool CanBrowseLocalFiles => _apiService.IsLocalApi;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsHistoryTabSelected))]
@@ -185,8 +190,14 @@ public partial class AddJobViewModel : ObservableObject
     public SchedulerApiService ApiService => _apiService;
 
     public AddJobViewModel(JobItemViewModel? existingJob = null, SchedulerApiService? apiService = null)
+        : this(existingJob, apiService, null)
+    {
+    }
+
+    internal AddJobViewModel(JobItemViewModel? existingJob, SchedulerApiService? apiService, UiSettingsStore? settingsStore)
     {
         _apiService = apiService ?? App.GetSharedApiService();
+        _settingsStore = settingsStore ?? UiSettingsStore.Default;
 
         if (existingJob != null)
         {
@@ -432,6 +443,98 @@ public partial class AddJobViewModel : ObservableObject
         }
 
         Clipboard.SetText(sb.ToString());
+    }
+
+    public string ResolveInitialBrowseDirectory(string? fieldValue, bool isFilePath)
+    {
+        if (!string.IsNullOrWhiteSpace(fieldValue))
+        {
+            try
+            {
+                var candidate = isFilePath ? Path.GetDirectoryName(fieldValue.Trim()) : fieldValue.Trim();
+                if (!string.IsNullOrWhiteSpace(candidate) && Directory.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        var lastDir = _settingsStore.Load().LastBrowseDirectory;
+        if (!string.IsNullOrWhiteSpace(lastDir) && Directory.Exists(lastDir))
+        {
+            return lastDir;
+        }
+
+        return string.Empty;
+    }
+
+    public void UpdateLastBrowseDirectory(string? directoryPath)
+    {
+        if (string.IsNullOrWhiteSpace(directoryPath) || !Directory.Exists(directoryPath))
+        {
+            return;
+        }
+
+        _settingsStore.Update(data => data.LastBrowseDirectory = directoryPath);
+    }
+
+    [RelayCommand]
+    private void BrowseFileName()
+    {
+        if (!CanBrowseLocalFiles)
+        {
+            return;
+        }
+
+        var dialog = new OpenFileDialog
+        {
+            Title = "選擇執行檔或腳本",
+            Filter = "程式與腳本 (*.exe;*.bat;*.cmd;*.ps1;*.py)|*.exe;*.bat;*.cmd;*.ps1;*.py|所有檔案 (*.*)|*.*",
+            CheckFileExists = true
+        };
+
+        var initialDir = ResolveInitialBrowseDirectory(FileName, isFilePath: true);
+        if (!string.IsNullOrWhiteSpace(initialDir))
+        {
+            dialog.InitialDirectory = initialDir;
+        }
+
+        if (dialog.ShowDialog() == true)
+        {
+            var selectedPath = dialog.FileName;
+            var dir = Path.GetDirectoryName(selectedPath);
+            UpdateLastBrowseDirectory(dir);
+            FileName = selectedPath;
+        }
+    }
+
+    [RelayCommand]
+    private void BrowseWorkingDirectory()
+    {
+        if (!CanBrowseLocalFiles)
+        {
+            return;
+        }
+
+        var dialog = new OpenFolderDialog
+        {
+            Title = "選擇工作目錄"
+        };
+
+        var initialDir = ResolveInitialBrowseDirectory(WorkingDirectory, isFilePath: false);
+        if (!string.IsNullOrWhiteSpace(initialDir))
+        {
+            dialog.InitialDirectory = initialDir;
+        }
+
+        if (dialog.ShowDialog() == true)
+        {
+            WorkingDirectory = dialog.FolderName;
+            UpdateLastBrowseDirectory(dialog.FolderName);
+        }
     }
 
     [RelayCommand]

@@ -80,13 +80,29 @@
                 <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Margin="0,10,0,0" Padding="20">
                     <StackPanel>
                     <TextBlock Text="執行檔路徑 (例如: cmd.exe 或 C:\script.bat)" FontWeight="Bold"/>
-                    <TextBox Text="{Binding FileName, UpdateSourceTrigger=PropertyChanged}" Margin="0,5,0,15"/>
+                    <Grid Margin="0,5,0,15">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox Grid.Column="0" Text="{Binding FileName, UpdateSourceTrigger=PropertyChanged}"/>
+                        <ui:Button x:Name="BrowseFileButton" Grid.Column="1" Content="瀏覽…" Command="{Binding BrowseFileNameCommand}"
+                                   Visibility="{Binding CanBrowseLocalFiles, Converter={StaticResource BoolToVis}}" Margin="8,0,0,0"/>
+                    </Grid>
                     
                     <TextBlock Text="新增引數 (例如: /c echo Hello)" FontWeight="Bold"/>
                     <TextBox Text="{Binding Arguments, UpdateSourceTrigger=PropertyChanged}" Margin="0,5,0,15"/>
                     
                     <TextBlock Text="開始於 (選填工作目錄)" FontWeight="Bold"/>
-                    <TextBox Text="{Binding WorkingDirectory, UpdateSourceTrigger=PropertyChanged}" Margin="0,5,0,15"/>
+                    <Grid Margin="0,5,0,15">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox Grid.Column="0" Text="{Binding WorkingDirectory, UpdateSourceTrigger=PropertyChanged}"/>
+                        <ui:Button x:Name="BrowseWorkingDirButton" Grid.Column="1" Content="瀏覽…" Command="{Binding BrowseWorkingDirectoryCommand}"
+                                   Visibility="{Binding CanBrowseLocalFiles, Converter={StaticResource BoolToVis}}" Margin="8,0,0,0"/>
+                    </Grid>
                     </StackPanel>
                 </Border>
             </TabItem>
