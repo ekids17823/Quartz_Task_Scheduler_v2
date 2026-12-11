@@ -130,6 +130,38 @@ public static class GroupTreeBuilder
         return segments.Length == 0 ? string.Empty : string.Join("\\", segments);
     }
 
+    public static void SelectByPath(ObservableCollection<GroupTreeNodeViewModel> roots, string? targetPath)
+    {
+        foreach (var node in roots)
+        {
+            SelectRecursive(node, targetPath);
+        }
+    }
+
+    private static bool SelectRecursive(GroupTreeNodeViewModel node, string? targetPath)
+    {
+        bool matchSelf = targetPath == null
+            ? node.FullPath == null
+            : string.Equals(node.FullPath, targetPath, StringComparison.OrdinalIgnoreCase);
+
+        bool childMatched = false;
+        foreach (var child in node.Children)
+        {
+            if (SelectRecursive(child, targetPath))
+            {
+                childMatched = true;
+            }
+        }
+
+        node.IsSelected = matchSelf;
+        if (childMatched)
+        {
+            node.IsExpanded = true;
+        }
+
+        return matchSelf || childMatched;
+    }
+
     private static string[] SplitGroupPath(string? rawGroup)
     {
         if (string.IsNullOrWhiteSpace(rawGroup))

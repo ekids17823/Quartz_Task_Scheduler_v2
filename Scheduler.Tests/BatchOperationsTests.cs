@@ -200,6 +200,41 @@ public sealed class BatchOperationsTests
         Assert.Contains("Existing", lastBody);
         Assert.DoesNotContain("Invalid", lastBody);
     }
+
+    [Fact]
+    public async Task B10_RevealJob_ClearsHidingFiltersSelectsGroupAndScrollsToTarget()
+    {
+        await using var vm = new MainViewModel(new SchedulerApiService());
+        vm.ApplyJobsSnapshot(new[]
+        {
+            new JobInfo { JobGroup = "OtherGroup", JobName = "OtherJob", State = "就緒" }
+        });
+
+        // 先套用會隱藏新排程的篩選條件
+        vm.SelectGroupNode(vm.GroupTreeRoots[0].Children.First(n => n.FullPath == "OtherGroup"));
+        vm.SearchText = "SomeKeywordThatDoesNotMatch";
+        vm.ApplyFilterImmediate();
+        vm.SelectedStatusFilter = "已停用";
+
+        JobItemViewModel? revealed = null;
+        vm.RevealJobRequested += item => revealed = item;
+
+        // 模擬新增/複製/改名/單筆匯入後發出自動選取請求
+        vm.RequestRevealJob("Target\\Sub", "BrandNewJob");
+        vm.ApplyJobsSnapshot(new[]
+        {
+            new JobInfo { JobGroup = "OtherGroup", JobName = "OtherJob", State = "就緒" },
+            new JobInfo { JobGroup = "Target\\Sub", JobName = "BrandNewJob", State = "就緒" }
+        });
+
+        Assert.NotNull(revealed);
+        Assert.Equal("BrandNewJob", revealed!.JobName);
+        Assert.Same(revealed, vm.SelectedJob);
+        Assert.Equal("Target\\Sub", vm.SelectedGroupPath);
+        Assert.Equal("全部", vm.SelectedStatusFilter);
+        Assert.Equal(string.Empty, vm.SearchText);
+        Assert.Contains(revealed, vm.JobsView.Cast<JobItemViewModel>());
+    }
 }
 
 [Collection("ApiIntegration")]

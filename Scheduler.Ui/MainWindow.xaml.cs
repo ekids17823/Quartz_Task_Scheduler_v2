@@ -41,6 +41,7 @@ namespace Scheduler.Ui
                 vm.PropertyChanged += MainViewModel_PropertyChanged;
                 vm.FocusSearchRequested += MainViewModel_FocusSearchRequested;
                 vm.RestoreMultiSelectionRequested += MainViewModel_RestoreMultiSelectionRequested;
+                vm.RevealJobRequested += MainViewModel_RevealJobRequested;
                 SyncGroupColumnWidth(vm.IsGroupPaneVisible);
             }
 
@@ -52,9 +53,16 @@ namespace Scheduler.Ui
                     viewModel.PropertyChanged -= MainViewModel_PropertyChanged;
                     viewModel.FocusSearchRequested -= MainViewModel_FocusSearchRequested;
                     viewModel.RestoreMultiSelectionRequested -= MainViewModel_RestoreMultiSelectionRequested;
+                    viewModel.RevealJobRequested -= MainViewModel_RevealJobRequested;
                     await viewModel.DisposeAsync();
                 }
             };
+        }
+
+        private void MainViewModel_RevealJobRequested(JobItemViewModel target)
+        {
+            JobsDataGrid.SelectedItem = target;
+            JobsDataGrid.ScrollIntoView(target);
         }
 
         private void MainViewModel_RestoreMultiSelectionRequested(System.Collections.Generic.IReadOnlyList<JobItemViewModel> items)

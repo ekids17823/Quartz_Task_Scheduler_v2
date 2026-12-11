@@ -36,6 +36,9 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     public ObservableCollection<GroupTreeNodeViewModel> GroupTreeRoots { get; } = new();
 
     public event Action<IReadOnlyList<JobItemViewModel>>? RestoreMultiSelectionRequested;
+    public event Action<JobItemViewModel>? RevealJobRequested;
+
+    private (string Group, string Name)? _pendingRevealTarget;
 
     [ObservableProperty]
     private bool _isBatchRunning;
@@ -358,11 +361,68 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             SelectedGroupPath = nextGroupPath;
             RefreshFilterPreservingSelection();
+            TryRevealPendingJob();
             return;
         }
 
         UpdateFilterCount();
         NotifySelectionCommands();
+        TryRevealPendingJob();
+    }
+
+    public void RequestRevealJob(string jobGroup, string jobName)
+    {
+        if (string.IsNullOrWhiteSpace(jobName))
+        {
+            return;
+        }
+
+        _pendingRevealTarget = (jobGroup ?? string.Empty, jobName);
+    }
+
+    private void TryRevealPendingJob()
+    {
+        if (!_pendingRevealTarget.HasValue)
+        {
+            return;
+        }
+
+        var (targetGroup, targetName) = _pendingRevealTarget.Value;
+        var target = Jobs.FirstOrDefault(j =>
+            string.Equals(j.JobGroup, targetGroup, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(j.JobName, targetName, StringComparison.OrdinalIgnoreCase));
+        if (target == null)
+        {
+            return;
+        }
+
+        _pendingRevealTarget = null;
+
+        // 切換群組樹到該排程的群組
+        var normalizedGroup = GroupTreeBuilder.NormalizeGroupPath(target.JobGroup);
+        if (!string.Equals(SelectedGroupPath, normalizedGroup, StringComparison.OrdinalIgnoreCase))
+        {
+            SelectedGroupPath = normalizedGroup;
+            GroupTreeBuilder.SelectByPath(GroupTreeRoots, normalizedGroup);
+        }
+
+        // 清除會讓該排程被隱藏的篩選條件
+        if (!MatchesStatusFilter(target, SelectedStatusFilter))
+        {
+            SelectedStatusFilter = "全部";
+        }
+
+        if (!string.IsNullOrWhiteSpace(_appliedSearchText) && !MatchesSearchFilter(target, _appliedSearchText))
+        {
+            _searchDebounceTimer.Stop();
+            _appliedSearchText = string.Empty;
+            SearchText = string.Empty;
+        }
+
+        SelectedJob = target;
+        SetSelectedJobs(new[] { target });
+        RefreshFilterPreservingSelection();
+        RevealJobRequested?.Invoke(target);
     }
 
     [RelayCommand]
@@ -490,21 +550,27 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             return false;
         }
 
-        if (!string.IsNullOrWhiteSpace(_appliedSearchText))
+        if (!MatchesSearchFilter(job, _appliedSearchText))
         {
-            var keyword = _appliedSearchText.Trim();
-            bool matched = ContainsIgnoreCase(job.JobName, keyword)
-                || ContainsIgnoreCase(job.JobGroup, keyword)
-                || ContainsIgnoreCase(job.Description, keyword)
-                || ContainsIgnoreCase(job.FileName, keyword)
-                || ContainsIgnoreCase(job.Arguments, keyword);
-            if (!matched)
-            {
-                return false;
-            }
+            return false;
         }
 
         return true;
+    }
+
+    private static bool MatchesSearchFilter(JobItemViewModel job, string searchText)
+    {
+        if (string.IsNullOrWhiteSpace(searchText))
+        {
+            return true;
+        }
+
+        var keyword = searchText.Trim();
+        return ContainsIgnoreCase(job.JobName, keyword)
+            || ContainsIgnoreCase(job.JobGroup, keyword)
+            || ContainsIgnoreCase(job.Description, keyword)
+            || ContainsIgnoreCase(job.FileName, keyword)
+            || ContainsIgnoreCase(job.Arguments, keyword);
     }
 
     private static bool MatchesGroupFilter(JobItemViewModel job, string? selectedGroupPath)
@@ -621,10 +687,15 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     [RelayCommand(CanExecute = nameof(CanStartNewAction))]
     private void OpenAddJob()
     {
-        var window = new AddJobWindow(apiService: _apiService);
+        var vm = new AddJobViewModel(null, _apiService);
+        var window = new AddJobWindow(vm);
         if (window.ShowDialog() == true)
         {
-            _ = LoadJobsAsync(); // Reload jobs after addition
+            if (vm.ResultRequest != null)
+            {
+                RequestRevealJob(vm.ResultRequest.JobGroup, vm.ResultRequest.JobName);
+            }
+            _ = LoadJobsAsync();
         }
     }
 
@@ -632,10 +703,15 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     private void EditJob()
     {
         if (SelectedJob == null) return;
-        var window = new AddJobWindow(SelectedJob, _apiService);
+        var vm = new AddJobViewModel(SelectedJob, _apiService);
+        var window = new AddJobWindow(vm);
         if (window.ShowDialog() == true)
         {
-            _ = LoadJobsAsync(); // Reload jobs after addition
+            if (vm.ResultRequest != null)
+            {
+                RequestRevealJob(vm.ResultRequest.JobGroup, vm.ResultRequest.JobName);
+            }
+            _ = LoadJobsAsync();
         }
     }
 
@@ -651,6 +727,10 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         var window = new AddJobWindow(vm);
         if (window.ShowDialog() == true)
         {
+            if (vm.ResultRequest != null)
+            {
+                RequestRevealJob(vm.ResultRequest.JobGroup, vm.ResultRequest.JobName);
+            }
             _ = LoadJobsAsync();
         }
     }
@@ -1043,6 +1123,11 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             }
 
             var result = window.ViewModel.FinalResult;
+            if (result.ImportedCount == 1 && window.ViewModel.ImportedItemsSnapshot.Count == 1)
+            {
+                var imported = window.ViewModel.ImportedItemsSnapshot[0];
+                RequestRevealJob(imported.JobGroup, imported.JobName);
+            }
             await LoadJobsAsync();
 
             var detailLines = result.Details
