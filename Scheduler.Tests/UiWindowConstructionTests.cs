@@ -564,6 +564,36 @@ public sealed class UiWindowConstructionTests
         }
     }
 
+    [Fact]
+    public void B6_TruncatedTextToolTipBehavior_ShowsToolTipOnlyWhenTruncated_OnSta()
+    {
+        RunOnSta(() =>
+        {
+            var shortBlock = new TextBlock
+            {
+                Text = "短文字",
+                FontSize = 14,
+                Width = 300
+            };
+            Scheduler.Ui.Controls.TruncatedTextToolTipBehavior.SetAutoToolTipWhenTruncated(shortBlock, true);
+            shortBlock.Measure(new Size(300, 30));
+            shortBlock.Arrange(new Rect(0, 0, 300, 30));
+            Assert.False(Scheduler.Ui.Controls.TruncatedTextToolTipBehavior.IsTextTruncated(shortBlock));
+
+            var longBlock = new TextBlock
+            {
+                Text = "這是一段非常長的排程名稱或描述文字，用來驗證寬度不足時確實被截斷並顯示完整內容 ToolTip",
+                FontSize = 14,
+                Width = 80
+            };
+            Scheduler.Ui.Controls.TruncatedTextToolTipBehavior.SetAutoToolTipWhenTruncated(longBlock, true);
+            longBlock.Measure(new Size(80, 30));
+            longBlock.Arrange(new Rect(0, 0, 80, 30));
+            Assert.True(Scheduler.Ui.Controls.TruncatedTextToolTipBehavior.IsTextTruncated(longBlock));
+            Assert.Equal(TextTrimming.CharacterEllipsis, longBlock.TextTrimming);
+        });
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))
