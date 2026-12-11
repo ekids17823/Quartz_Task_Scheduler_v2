@@ -234,6 +234,61 @@ public sealed class UiWindowConstructionTests
     }
 
     [Fact]
+    public void B10_WindowsImportWindow_LocalTaskCheckbox_TogglesSelectionWithSingleClick()
+    {
+        RunOnSta(() =>
+        {
+            var window = new WindowsImportWindow();
+            var vm = Assert.IsType<WindowsImportViewModel>(window.DataContext);
+            vm.LocalTasks.Add(new LocalWindowsTaskItemViewModel(new Scheduler.Core.Models.LocalWindowsTaskSummary
+            {
+                Path = "\\驗收\\Task1",
+                Name = "Task1",
+                State = "就緒"
+            }));
+
+            var root = (FrameworkElement)window.Content;
+            root.Measure(new Size(1280, 880));
+            root.Arrange(new Rect(0, 0, 1280, 880));
+            root.UpdateLayout();
+
+            var grid = FindDescendants<System.Windows.Controls.DataGrid>(root)
+                .First(g => ReferenceEquals(g.ItemsSource, vm.LocalTasks));
+            var checkBox = FindDescendants<System.Windows.Controls.CheckBox>(grid).First();
+
+            Assert.True(checkBox.IsHitTestVisible);
+            Assert.True(checkBox.IsEnabled);
+
+            var peer = new System.Windows.Automation.Peers.CheckBoxAutomationPeer(checkBox);
+            ((System.Windows.Automation.Provider.IToggleProvider)peer).Toggle();
+            Assert.True(vm.LocalTasks[0].IsSelected);
+
+            ((System.Windows.Automation.Provider.IToggleProvider)peer).Toggle();
+            Assert.False(vm.LocalTasks[0].IsSelected);
+
+            window.Close();
+        });
+    }
+
+    private static IEnumerable<T> FindDescendants<T>(DependencyObject parent) where T : DependencyObject
+    {
+        int count = System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent);
+        for (int i = 0; i < count; i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
+            if (child is T match)
+            {
+                yield return match;
+            }
+
+            foreach (var nested in FindDescendants<T>(child))
+            {
+                yield return nested;
+            }
+        }
+    }
+
+    [Fact]
     public void F6_AddJobWindow_ImportPreviewMode_ConstructsOnSta()
     {
         RunOnSta(() =>
