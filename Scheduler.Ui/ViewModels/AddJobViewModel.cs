@@ -63,6 +63,8 @@ public partial class AddJobViewModel : ObservableObject
     private readonly SchedulerApiService _apiService;
     private readonly UiSettingsStore _settingsStore;
     private string _initialFormSnapshot = string.Empty;
+    private string _originalJobGroup = string.Empty;
+    private string _originalJobName = string.Empty;
     private bool _suppressAdvancedPrefSave;
     private bool _suppressTemplatePrompt;
 
@@ -125,7 +127,7 @@ public partial class AddJobViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(WindowTitle))]
     private bool _isImportPreviewMode;
 
-    public bool CanEditIdentity => IsCreationMode || IsImportPreviewMode;
+    public bool CanEditIdentity => true;
     public bool ShowHistoryTab => !IsImportPreviewMode;
     public string PrimaryActionText => IsImportPreviewMode ? "確定" : "儲存設定";
     public ScheduleRequest? ResultRequest { get; private set; }
@@ -241,6 +243,8 @@ public partial class AddJobViewModel : ObservableObject
         if (existingJob != null)
         {
             IsEditMode = true;
+            _originalJobGroup = existingJob.JobGroup;
+            _originalJobName = existingJob.JobName;
             CopyFromJobItem(existingJob, generateNewTriggerNames: false);
             if (HasNonDefaultAdvancedSettings())
             {
@@ -847,6 +851,17 @@ public partial class AddJobViewModel : ObservableObject
 
         try
         {
+            if (IsEditMode && !IsImportPreviewMode
+                && (!string.Equals(JobName.Trim(), _originalJobName, StringComparison.Ordinal)
+                    || !string.Equals(JobGroup.Trim(), _originalJobGroup, StringComparison.Ordinal)))
+            {
+                await _apiService.RenameJobAsync(_originalJobGroup, _originalJobName, JobGroup.Trim(), JobName.Trim());
+                _originalJobGroup = JobGroup.Trim();
+                _originalJobName = JobName.Trim();
+            }
+
+            request.JobName = request.JobName.Trim();
+            request.JobGroup = request.JobGroup.Trim();
             await _apiService.CreateJobAsync(request, IsCreationMode);
             ResultRequest = request;
             MarkCleanSnapshot();

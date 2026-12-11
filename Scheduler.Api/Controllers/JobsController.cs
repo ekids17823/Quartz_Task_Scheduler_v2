@@ -24,6 +24,7 @@ public class JobsController : ControllerBase
     private readonly IAuditLogQueryService _auditLogQueryService;
     private readonly IJobExecutionLogService _jobExecutionLogService;
     private readonly JobConcurrencyGate _concurrencyGate;
+    private readonly IJobRenameService _jobRenameService;
 
     public JobsController(
         ISchedulerFactory schedulerFactory,
@@ -33,7 +34,8 @@ public class JobsController : ControllerBase
         IJobLogQueryService jobLogQueryService,
         IAuditLogQueryService auditLogQueryService,
         IJobExecutionLogService jobExecutionLogService,
-        JobConcurrencyGate concurrencyGate)
+        JobConcurrencyGate concurrencyGate,
+        IJobRenameService jobRenameService)
     {
         _schedulerFactory = schedulerFactory;
         _triggerFactory = triggerFactory;
@@ -43,6 +45,7 @@ public class JobsController : ControllerBase
         _auditLogQueryService = auditLogQueryService;
         _jobExecutionLogService = jobExecutionLogService;
         _concurrencyGate = concurrencyGate;
+        _jobRenameService = jobRenameService;
     }
 
     [HttpGet]
@@ -339,6 +342,56 @@ public class JobsController : ControllerBase
             {
                 throw new ArgumentException($"觸發器識別已被其他排程使用：{triggerDto.TriggerGroup}/{triggerDto.TriggerName}。請更換觸發器名稱或群組。");
             }
+        }
+    }
+
+    [HttpPost("{group}/{name}/rename")]
+    public async Task<IActionResult> RenameJob(string group, string name, [FromBody] RenameJobRequest request, CancellationToken cancellationToken = default)
+    {
+        if (request == null)
+        {
+            return BadRequest("請提供新的群組與名稱。");
+        }
+
+        try
+        {
+            var updated = await _jobRenameService.RenameJobAsync(group, name, request.NewGroup, request.NewName, cancellationToken);
+            return Ok(updated);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(ex.Message);
+        }
+        catch (JobRenameConflictException ex)
+        {
+            return Conflict(ex.Message);
+        }
+    }
+
+    [HttpPost("groups/rename")]
+    public async Task<IActionResult> RenameGroup([FromBody] RenameGroupRequest request, CancellationToken cancellationToken = default)
+    {
+        if (request == null)
+        {
+            return BadRequest("請提供來源與目標群組名稱。");
+        }
+
+        try
+        {
+            var result = await _jobRenameService.RenameGroupAsync(request.OldGroup, request.NewGroup, request.DryRun, cancellationToken);
+            return Ok(result);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+        catch (GroupRenameRejectedException ex)
+        {
+            return StatusCode(ex.StatusCode, ex.Response);
         }
     }
 

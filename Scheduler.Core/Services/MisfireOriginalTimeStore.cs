@@ -19,4 +19,9 @@ public sealed class MisfireOriginalTimeStore
     {
         return _missedTimes.TryRemove(triggerKey, out originalScheduledTimeUtc);
     }
+
+    public void Remove(TriggerKey triggerKey)
+    {
+        _missedTimes.TryRemove(triggerKey, out _);
+    }
 }

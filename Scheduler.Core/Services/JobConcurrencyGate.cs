@@ -186,5 +186,22 @@ public sealed class JobConcurrencyGate
         });
     }
 
+    public void RemoveIfIdle(JobKey jobKey)
+    {
+        if (!_slots.TryGetValue(jobKey, out var slot))
+        {
+            return;
+        }
+
+        lock (slot.Sync)
+        {
+            if (slot.Active.Count == 0)
+            {
+                slot.Disposed = true;
+                _slots.TryRemove(new KeyValuePair<JobKey, JobSlot>(jobKey, slot));
+            }
+        }
+    }
+
     public int TrackedSlotCount => _slots.Count;
 }

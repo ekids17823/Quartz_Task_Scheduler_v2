@@ -1362,6 +1362,39 @@ public sealed class UiWindowConstructionTests
         }
     }
 
+    [Fact]
+    public void A1_AddJobWindow_EditModeAllowsEditingIdentity_OnSta()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"A1_Win_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            RunOnSta(() =>
+            {
+                var existing = new JobItemViewModel();
+                existing.UpdateFromInfo(new JobInfo { JobName = "OldName", JobGroup = "OldGroup", FileName = "cmd.exe" });
+                var vm = new AddJobViewModel(existing, null, store);
+                var win = new AddJobWindow(vm, store);
+
+                try
+                {
+                    Assert.True(vm.IsEditMode);
+                    Assert.True(vm.CanEditIdentity);
+                }
+                finally
+                {
+                    win.Close();
+                }
+            });
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))

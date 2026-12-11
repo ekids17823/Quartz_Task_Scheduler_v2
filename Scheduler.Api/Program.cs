@@ -65,6 +65,7 @@ builder.Services.AddSingleton<IJobExecutionLogService, JobExecutionLogService>()
 builder.Services.AddSingleton<IAuditLogService, AuditLogService>();
 builder.Services.AddSingleton<IWindowsTaskSource, ComWindowsTaskSource>();
 builder.Services.AddScoped<IJobQueryService, JobQueryService>();
+builder.Services.AddScoped<IJobRenameService, JobRenameService>();
 builder.Services.AddScoped<IJobLogQueryService, JobLogQueryService>();
 builder.Services.AddScoped<IAuditLogQueryService, AuditLogQueryService>();
 if (OperatingSystem.IsWindows() && !isTestHost && !builder.Environment.IsEnvironment("Testing"))

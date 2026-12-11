@@ -89,6 +89,41 @@ public class SchedulerApiService : IDisposable
         await EnsureSuccessAsync(response);
     }
 
+    public async Task<JobInfo> RenameJobAsync(string oldGroup, string oldName, string newGroup, string newName)
+    {
+        using var response = await _httpClient.PostAsJsonAsync(
+            $"{BuildJobPath(oldGroup, oldName)}/rename",
+            new RenameJobRequest { NewGroup = newGroup, NewName = newName });
+        await EnsureSuccessAsync(response);
+        return await response.Content.ReadFromJsonAsync<JobInfo>()
+            ?? throw new HttpRequestException("API rename response was empty.");
+    }
+
+    public async Task<RenameGroupResponse> RenameGroupAsync(string oldGroup, string newGroup, bool dryRun)
+    {
+        using var response = await _httpClient.PostAsJsonAsync(
+            "api/jobs/groups/rename",
+            new RenameGroupRequest { OldGroup = oldGroup, NewGroup = newGroup, DryRun = dryRun });
+
+        if (response.StatusCode == System.Net.HttpStatusCode.Conflict || response.StatusCode == System.Net.HttpStatusCode.BadRequest)
+        {
+            try
+            {
+                var body = await response.Content.ReadFromJsonAsync<RenameGroupResponse>();
+                if (body != null && body.Failed.Count > 0)
+                {
+                    return body;
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        await EnsureSuccessAsync(response);
+        return await response.Content.ReadFromJsonAsync<RenameGroupResponse>() ?? new RenameGroupResponse();
+    }
+
     public async Task TriggerJobAsync(string group, string name)
     {
         var response = await _httpClient.PostAsync($"{BuildJobPath(group, name)}/trigger", null);
