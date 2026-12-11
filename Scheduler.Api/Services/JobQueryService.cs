@@ -8,6 +8,7 @@ namespace Scheduler.Api.Services;
 public interface IJobQueryService
 {
     Task<List<JobInfo>> GetAllJobsAsync(CancellationToken cancellationToken = default);
+    Task<JobInfo?> GetJobAsync(string group, string name, CancellationToken cancellationToken = default);
 }
 
 public class JobQueryService : IJobQueryService
@@ -66,6 +67,40 @@ public class JobQueryService : IJobQueryService
         }
 
         return jobs;
+    }
+
+    public async Task<JobInfo?> GetJobAsync(string group, string name, CancellationToken cancellationToken = default)
+    {
+        var scheduler = await _schedulerFactory.GetScheduler(cancellationToken);
+        var jobKey = new JobKey(name, group);
+        if (SystemJobs.IsSystemJob(jobKey))
+        {
+            return null;
+        }
+
+        var detail = await scheduler.GetJobDetail(jobKey, cancellationToken);
+        if (detail == null)
+        {
+            return null;
+        }
+
+        var executingJobs = await scheduler.GetCurrentlyExecutingJobs(cancellationToken);
+        var triggers = await scheduler.GetTriggersOfJob(jobKey, cancellationToken);
+        bool isRunning = executingJobs.Any(x => x.JobDetail.Key.Equals(jobKey));
+        bool isDisabled = detail.JobDataMap.GetBoolOrDefault("IsDisabled", false);
+
+        var jobInfo = CreateJobInfo(jobKey, detail, isRunning, isDisabled);
+        var originalTriggers = ReadOriginalTriggers(detail);
+        if (originalTriggers.Count > 0)
+        {
+            await AddOriginalTriggersAsync(scheduler, triggers, jobInfo, originalTriggers, null, isDisabled, cancellationToken);
+        }
+        else
+        {
+            await AddLiveTriggersAsync(scheduler, triggers, jobInfo, null, cancellationToken);
+        }
+
+        return jobInfo;
     }
 
     private static JobInfo CreateJobInfo(JobKey jobKey, IJobDetail detail, bool isRunning, bool isDisabled)

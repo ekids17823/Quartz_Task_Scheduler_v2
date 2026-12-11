@@ -202,6 +202,7 @@ public class JobsController : ControllerBase
         bool isUpdate = false;
         bool disabled = disabledOverride ?? false;
         string? createdAtIso = null;
+        JobInfo? beforeInfo = null;
         var oldDetail = await scheduler.GetJobDetail(jobKey);
         if (requireNotExists && oldDetail != null)
         {
@@ -211,6 +212,11 @@ public class JobsController : ControllerBase
         if (oldDetail != null)
         {
             isUpdate = true;
+            if (!disabledOverride.HasValue)
+            {
+                beforeInfo = await _jobQueryService.GetJobAsync(request.JobGroup, request.JobName);
+            }
+
             if (disabledOverride == null)
             {
                 disabled = oldDetail.JobDataMap.GetBoolOrDefault("IsDisabled", false);
@@ -316,15 +322,37 @@ public class JobsController : ControllerBase
             }
         }
 
-        var description = disabledOverride.HasValue
-            ? "匯入了排程任務的設定與觸發條件。"
-            : isUpdate ? "更新了排程任務的設定與觸發條件。" : "建立了新的排程任務。";
+        if (disabledOverride.HasValue)
+        {
+            await _auditLogService.SaveAsync(
+                isUpdate ? SchedulerEventIds.JobUpdated : SchedulerEventIds.JobCreated,
+                request.JobName,
+                request.JobGroup,
+                "匯入了排程任務的設定與觸發條件。");
+        }
+        else if (isUpdate)
+        {
+            var diffDescription = beforeInfo != null
+                ? JobChangeDescriber.Describe(beforeInfo, request)
+                : "更新了排程任務的設定與觸發條件。";
 
-        await _auditLogService.SaveAsync(
-            isUpdate ? SchedulerEventIds.JobUpdated : SchedulerEventIds.JobCreated,
-            request.JobName,
-            request.JobGroup,
-            description);
+            if (!string.IsNullOrWhiteSpace(diffDescription))
+            {
+                await _auditLogService.SaveAsync(
+                    SchedulerEventIds.JobUpdated,
+                    request.JobName,
+                    request.JobGroup,
+                    diffDescription);
+            }
+        }
+        else
+        {
+            await _auditLogService.SaveAsync(
+                SchedulerEventIds.JobCreated,
+                request.JobName,
+                request.JobGroup,
+                "建立了新的排程任務。");
+        }
     }
 
     private static void ValidateScheduleRequest(ScheduleRequest request)
