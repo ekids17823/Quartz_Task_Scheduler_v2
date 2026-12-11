@@ -10,6 +10,13 @@ class Program
 {
     static void Main(string[] args)
     {
+        if (args.Contains("--read-line", StringComparer.OrdinalIgnoreCase))
+        {
+            var line = Console.ReadLine();
+            Console.WriteLine(line == null ? "READLINE_NULL" : $"READLINE:{line}");
+            return;
+        }
+
         Console.WriteLine("==================================================");
         Console.WriteLine("    Quartz.NET 排程發動時機模擬測試工具 (Simulator)   ");
         Console.WriteLine("==================================================\n");

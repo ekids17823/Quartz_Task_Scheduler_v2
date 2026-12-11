@@ -239,6 +239,7 @@ public class ProcessRunnerJob : IJob
                 {
                     processStartInfo.UseShellExecute = false;
                     processStartInfo.CreateNoWindow = true;
+                    processStartInfo.RedirectStandardInput = true;
                     processStartInfo.RedirectStandardOutput = true;
                     processStartInfo.RedirectStandardError = true;
 
@@ -279,6 +280,17 @@ public class ProcessRunnerJob : IJob
                 }
 
                 process.Start();
+                if (isHidden)
+                {
+                    // 隱藏模式下立即關閉標準輸入，使讀取鍵盤輸入的子程序立即收到輸入結束而不會卡住
+                    try
+                    {
+                        process.StandardInput.Close();
+                    }
+                    catch
+                    {
+                    }
+                }
                 
                 // [100] 工作已開始
                 await SaveLog(SchedulerEventIds.WorkStarted, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, stopwatch.ElapsedMilliseconds, true, null, null, null, null);
