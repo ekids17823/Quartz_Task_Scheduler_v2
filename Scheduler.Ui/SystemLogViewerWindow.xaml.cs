@@ -10,12 +10,21 @@ namespace Scheduler.Ui;
 public partial class SystemLogViewerWindow : FluentWindow
 {
     private readonly SchedulerApiService _apiService;
+    private readonly UiSettingsStore _settingsStore;
 
     public SystemLogViewerWindow(SchedulerApiService? apiService = null)
+        : this(apiService, null)
     {
+    }
+
+    internal SystemLogViewerWindow(SchedulerApiService? apiService, UiSettingsStore? settingsStore)
+    {
+        _settingsStore = settingsStore ?? UiSettingsStore.Default;
         ApplicationThemeManager.Apply(ApplicationTheme.Light);
         InitializeComponent();
         _apiService = apiService ?? App.GetSharedApiService();
+        UiSettingsStore.ApplyWindowSize(this, _settingsStore, "SystemLogViewerWindow");
+        Closed += (_, _) => UiSettingsStore.SaveWindowSize(this, _settingsStore, "SystemLogViewerWindow");
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)

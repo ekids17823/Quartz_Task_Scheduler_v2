@@ -1,6 +1,11 @@
+using System.ComponentModel;
+using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Threading;
+using Scheduler.Core.Models;
 using Scheduler.Ui;
+using Scheduler.Ui.Services;
 using Scheduler.Ui.ViewModels;
 using Xunit;
 
@@ -400,6 +405,89 @@ public sealed class UiWindowConstructionTests
         int descIndex = headers.IndexOf("說明");
         Assert.True(eventIndex >= 0, $"找不到欄位 {eventIdHeader}");
         Assert.Equal(eventIndex + 1, descIndex);
+    }
+
+    [Fact]
+    public async Task B7_MainWindow_RestoresColumnsSortVisibilityAndGroupWidth_OnSta()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"B7_MainWin_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var settingsPath = Path.Combine(tempDir, "ui-settings.json");
+
+        try
+        {
+            await RunOnStaAsync(async () =>
+            {
+                var store = new UiSettingsStore(settingsPath);
+                store.Save(new UiSettingsData
+                {
+                    MainWindow = new MainWindowLayoutSetting
+                    {
+                        Left = 40,
+                        Top = 40,
+                        Width = 1180,
+                        Height = 720,
+                        Maximized = false,
+                        GroupPaneWidth = 265,
+                        SortColumn = "名稱",
+                        SortDirection = "Descending",
+                        Columns =
+                        {
+                            new ColumnLayoutSetting { Header = "名稱", Width = 210, DisplayIndex = 0, Visible = true },
+                            new ColumnLayoutSetting { Header = "作者", Width = 140, DisplayIndex = 1, Visible = false }
+                        }
+                    }
+                });
+
+                var win = new MainWindow(store);
+                try
+                {
+                    var grid = (DataGrid)win.FindName("JobsDataGrid");
+                    var groupCol = (ColumnDefinition)win.FindName("GroupColumn");
+                    var vm = Assert.IsType<MainViewModel>(win.DataContext);
+
+                    Assert.Equal(1180, win.Width);
+                    Assert.Equal(720, win.Height);
+                    Assert.Equal(265, groupCol.Width.Value);
+
+                    var nameCol = grid.Columns.First(c => c.Header?.ToString() == "名稱");
+                    var authorCol = grid.Columns.First(c => c.Header?.ToString() == "作者");
+                    Assert.Equal(210, nameCol.Width.Value);
+                    Assert.Equal(Visibility.Visible, nameCol.Visibility);
+                    Assert.Equal(Visibility.Collapsed, authorCol.Visibility);
+                    Assert.Equal(1, authorCol.DisplayIndex);
+
+                    Assert.Single(vm.JobsView.SortDescriptions);
+                    Assert.Equal("JobName", vm.JobsView.SortDescriptions[0].PropertyName);
+                    Assert.Equal(ListSortDirection.Descending, vm.JobsView.SortDescriptions[0].Direction);
+
+                    // 模擬每 2.5 秒自動刷新後仍保持排序與選取
+                    vm.ApplyJobsSnapshot(new[]
+                    {
+                        new JobInfo { JobName = "Alpha", JobGroup = "G1", State = "就緒" },
+                        new JobInfo { JobName = "Zeta", JobGroup = "G1", State = "就緒" }
+                    });
+                    Assert.Single(vm.JobsView.SortDescriptions);
+                    var ordered = vm.JobsView.Cast<JobItemViewModel>().Select(x => x.JobName).ToList();
+                    Assert.Equal(new[] { "Zeta", "Alpha" }, ordered);
+
+                    await vm.DisposeAsync();
+                }
+                finally
+                {
+                    win.Close();
+                }
+
+                // 關閉後設定應保留
+                var saved = store.Load();
+                Assert.Equal("名稱", saved.MainWindow.SortColumn);
+                Assert.Equal("Descending", saved.MainWindow.SortDirection);
+            });
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
     }
 
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject

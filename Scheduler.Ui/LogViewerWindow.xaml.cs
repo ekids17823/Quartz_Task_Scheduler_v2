@@ -13,15 +13,24 @@ public partial class LogViewerWindow : FluentWindow
     private readonly string _jobGroup;
     private readonly string _jobName;
     private readonly SchedulerApiService _apiService;
+    private readonly UiSettingsStore _settingsStore;
 
     public LogViewerWindow(string group, string name, SchedulerApiService? apiService = null)
+        : this(group, name, apiService, null)
     {
+    }
+
+    internal LogViewerWindow(string group, string name, SchedulerApiService? apiService, UiSettingsStore? settingsStore)
+    {
+        _settingsStore = settingsStore ?? UiSettingsStore.Default;
         ApplicationThemeManager.Apply(ApplicationTheme.Light);
         InitializeComponent();
         _jobGroup = group;
         _jobName = name;
         _apiService = apiService ?? App.GetSharedApiService();
         Title = $"排程執行紀錄: {_jobGroup}.{_jobName}";
+        UiSettingsStore.ApplyWindowSize(this, _settingsStore, "LogViewerWindow");
+        Closed += (_, _) => UiSettingsStore.SaveWindowSize(this, _settingsStore, "LogViewerWindow");
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)

@@ -9,16 +9,26 @@ namespace Scheduler.Ui;
 
 public partial class AddJobWindow : FluentWindow
 {
+    private readonly UiSettingsStore _settingsStore;
+
     public AddJobWindow(JobItemViewModel? existingJob = null, SchedulerApiService? apiService = null)
-        : this(new AddJobViewModel(existingJob, apiService))
+        : this(new AddJobViewModel(existingJob, apiService), null)
     {
     }
 
     public AddJobWindow(AddJobViewModel viewModel)
+        : this(viewModel, null)
     {
+    }
+
+    internal AddJobWindow(AddJobViewModel viewModel, UiSettingsStore? settingsStore)
+    {
+        _settingsStore = settingsStore ?? UiSettingsStore.Default;
         InitializeComponent();
         ApplicationThemeManager.Apply(ApplicationTheme.Light);
         DataContext = viewModel;
+        UiSettingsStore.ApplyWindowSize(this, _settingsStore, "AddJobWindow");
+        Closed += (_, _) => UiSettingsStore.SaveWindowSize(this, _settingsStore, "AddJobWindow");
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e)

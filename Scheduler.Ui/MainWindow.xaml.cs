@@ -1,24 +1,261 @@
+using System;
+using System.ComponentModel;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using Scheduler.Ui.Services;
 using Scheduler.Ui.ViewModels;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
-using System.Windows;
-using System.Windows.Input;
 
 namespace Scheduler.Ui
 {
     public partial class MainWindow : FluentWindow
     {
-        public MainWindow()
+        private readonly UiSettingsStore _settingsStore;
+        private double _savedGroupPaneWidth = 220;
+        private string? _sortColumnHeader;
+        private ListSortDirection? _sortDirection;
+        private Rect _normalBounds;
+
+        public MainWindow() : this(null)
         {
+        }
+
+        internal MainWindow(UiSettingsStore? settingsStore)
+        {
+            _settingsStore = settingsStore ?? UiSettingsStore.Default;
             ApplicationThemeManager.Apply(ApplicationTheme.Light);
             InitializeComponent();
+            ApplyPersistedSettings();
+            InitializeColumnHeaderContextMenu();
+
+            LocationChanged += (_, _) => TrackNormalBounds();
+            SizeChanged += (_, _) => TrackNormalBounds();
+
+            if (DataContext is MainViewModel vm)
+            {
+                vm.PropertyChanged += MainViewModel_PropertyChanged;
+                SyncGroupColumnWidth(vm.IsGroupPaneVisible);
+            }
+
             Closed += async (_, _) =>
             {
+                SavePersistedSettings();
                 if (DataContext is MainViewModel viewModel)
                 {
+                    viewModel.PropertyChanged -= MainViewModel_PropertyChanged;
                     await viewModel.DisposeAsync();
                 }
             };
+        }
+
+        private void TrackNormalBounds()
+        {
+            if (WindowState == WindowState.Normal && Width > 0 && Height > 0)
+            {
+                _normalBounds = new Rect(Left, Top, Width, Height);
+            }
+        }
+
+        private void MainViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(MainViewModel.IsGroupPaneVisible) && DataContext is MainViewModel vm)
+            {
+                SyncGroupColumnWidth(vm.IsGroupPaneVisible);
+            }
+        }
+
+        private void SyncGroupColumnWidth(bool visible)
+        {
+            if (visible)
+            {
+                GroupColumn.MinWidth = 140;
+                GroupColumn.Width = new GridLength(Math.Max(140, _savedGroupPaneWidth));
+            }
+            else
+            {
+                if (GroupColumn.ActualWidth >= 140)
+                {
+                    _savedGroupPaneWidth = GroupColumn.ActualWidth;
+                }
+                else if (GroupColumn.Width.IsAbsolute && GroupColumn.Width.Value >= 140)
+                {
+                    _savedGroupPaneWidth = GroupColumn.Width.Value;
+                }
+
+                GroupColumn.MinWidth = 0;
+                GroupColumn.Width = new GridLength(0);
+            }
+        }
+
+        private void ApplyPersistedSettings()
+        {
+            var data = _settingsStore.Load();
+            var layout = data.MainWindow;
+
+            _savedGroupPaneWidth = Math.Max(140, layout.GroupPaneWidth);
+            GroupColumn.Width = new GridLength(_savedGroupPaneWidth);
+
+            Rect? desired = (layout.Left.HasValue && layout.Top.HasValue)
+                ? new Rect(layout.Left.Value, layout.Top.Value, layout.Width, layout.Height)
+                : new Rect(0, 0, layout.Width, layout.Height);
+
+            var areas = WindowPlacementHelper.GetMonitorWorkAreas(this);
+            Rect resolved = layout.Left.HasValue && layout.Top.HasValue
+                ? WindowPlacementHelper.ResolvePlacement(desired, areas, SystemParameters.WorkArea)
+                : WindowPlacementHelper.ResolvePlacement(null, areas, SystemParameters.WorkArea);
+
+            Left = resolved.Left;
+            Top = resolved.Top;
+            Width = resolved.Width;
+            Height = resolved.Height;
+            _normalBounds = resolved;
+
+            if (layout.Maximized)
+            {
+                WindowState = WindowState.Maximized;
+            }
+
+            UiSettingsStore.ApplyColumns(JobsDataGrid, layout.Columns, nonHideableHeader: "名稱");
+
+            if (!string.IsNullOrWhiteSpace(layout.SortColumn) &&
+                Enum.TryParse<ListSortDirection>(layout.SortDirection, true, out var dir))
+            {
+                ApplySort(layout.SortColumn, dir);
+            }
+        }
+
+        internal void ApplySort(string columnHeader, ListSortDirection direction)
+        {
+            var col = JobsDataGrid.Columns.FirstOrDefault(c =>
+                string.Equals(c.Header?.ToString(), columnHeader, StringComparison.Ordinal));
+            if (col == null)
+            {
+                return;
+            }
+
+            var memberPath = col.SortMemberPath;
+            if (string.IsNullOrWhiteSpace(memberPath) && col is DataGridBoundColumn boundCol &&
+                boundCol.Binding is System.Windows.Data.Binding binding)
+            {
+                memberPath = binding.Path?.Path;
+            }
+
+            if (string.IsNullOrWhiteSpace(memberPath))
+            {
+                return;
+            }
+
+            foreach (var c in JobsDataGrid.Columns)
+            {
+                c.SortDirection = null;
+            }
+
+            col.SortDirection = direction;
+            _sortColumnHeader = columnHeader;
+            _sortDirection = direction;
+
+            if (DataContext is MainViewModel vm)
+            {
+                vm.JobsView.SortDescriptions.Clear();
+                vm.JobsView.SortDescriptions.Add(new SortDescription(memberPath, direction));
+            }
+        }
+
+        private void JobsDataGrid_Sorting(object sender, DataGridSortingEventArgs e)
+        {
+            var nextDirection = e.Column.SortDirection != ListSortDirection.Ascending
+                ? ListSortDirection.Ascending
+                : ListSortDirection.Descending;
+
+            _sortColumnHeader = e.Column.Header?.ToString();
+            _sortDirection = nextDirection;
+        }
+
+        private void InitializeColumnHeaderContextMenu()
+        {
+            var contextMenu = new ContextMenu();
+            contextMenu.Opened += (_, _) => RebuildColumnVisibilityMenu(contextMenu);
+
+            var headerStyle = new Style(typeof(DataGridColumnHeader));
+            var baseStyle = TryFindResource(typeof(DataGridColumnHeader)) as Style;
+            if (baseStyle != null)
+            {
+                headerStyle.BasedOn = baseStyle;
+            }
+
+            headerStyle.Setters.Add(new Setter(ContextMenuProperty, contextMenu));
+            JobsDataGrid.ColumnHeaderStyle = headerStyle;
+        }
+
+        private void RebuildColumnVisibilityMenu(ContextMenu menu)
+        {
+            menu.Items.Clear();
+            foreach (var col in JobsDataGrid.Columns)
+            {
+                var header = col.Header?.ToString();
+                if (string.IsNullOrWhiteSpace(header))
+                {
+                    continue;
+                }
+
+                bool isNameColumn = string.Equals(header, "名稱", StringComparison.Ordinal);
+                var item = new System.Windows.Controls.MenuItem
+                {
+                    Header = header,
+                    IsCheckable = true,
+                    IsChecked = col.Visibility == Visibility.Visible,
+                    IsEnabled = !isNameColumn
+                };
+                item.Click += (_, _) =>
+                {
+                    if (!isNameColumn)
+                    {
+                        col.Visibility = item.IsChecked ? Visibility.Visible : Visibility.Collapsed;
+                    }
+                };
+                menu.Items.Add(item);
+            }
+        }
+
+        internal void SavePersistedSettings()
+        {
+            if (DataContext is MainViewModel vm && vm.IsGroupPaneVisible)
+            {
+                if (GroupColumn.ActualWidth >= 140)
+                {
+                    _savedGroupPaneWidth = GroupColumn.ActualWidth;
+                }
+                else if (GroupColumn.Width.IsAbsolute && GroupColumn.Width.Value >= 140)
+                {
+                    _savedGroupPaneWidth = GroupColumn.Width.Value;
+                }
+            }
+
+            var bounds = WindowState == WindowState.Normal && ActualWidth > 0 && ActualHeight > 0
+                ? new Rect(Left, Top, Width, Height)
+                : (_normalBounds.Width >= 300 ? _normalBounds : new Rect(Left, Top, Width, Height));
+
+            var sortedCol = JobsDataGrid.Columns.FirstOrDefault(c => c.SortDirection.HasValue);
+            var sortHeader = sortedCol?.Header?.ToString() ?? _sortColumnHeader;
+            var sortDir = (sortedCol?.SortDirection ?? _sortDirection)?.ToString();
+
+            _settingsStore.Update(data =>
+            {
+                data.MainWindow.Left = Math.Round(bounds.Left, 1);
+                data.MainWindow.Top = Math.Round(bounds.Top, 1);
+                data.MainWindow.Width = Math.Round(bounds.Width, 1);
+                data.MainWindow.Height = Math.Round(bounds.Height, 1);
+                data.MainWindow.Maximized = WindowState == WindowState.Maximized;
+                data.MainWindow.GroupPaneWidth = Math.Round(Math.Max(140, _savedGroupPaneWidth), 1);
+                data.MainWindow.SortColumn = sortHeader;
+                data.MainWindow.SortDirection = sortDir;
+                data.MainWindow.Columns ??= new();
+                UiSettingsStore.CaptureColumns(JobsDataGrid, data.MainWindow.Columns, allowHide: true);
+            });
         }
 
         private void DataGridRow_MouseDoubleClick(object sender, MouseButtonEventArgs e)

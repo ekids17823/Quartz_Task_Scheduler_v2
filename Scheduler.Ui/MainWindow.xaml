@@ -3,10 +3,10 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         xmlns:vm="clr-namespace:Scheduler.Ui.ViewModels"
-        Title="Quartz Task Scheduler" Height="768" Width="1400"
+        Title="Quartz Task Scheduler" Height="900" Width="1600"
         Icon="pack://application:,,,/Scheduler.Ui;component/Assets/scheduler-ui.ico"
-        WindowStartupLocation="CenterScreen"
-        ExtendsContentIntoTitleBar="True" WindowState="Maximized"
+        WindowStartupLocation="Manual"
+        ExtendsContentIntoTitleBar="True"
         WindowBackdropType="Mica"
         WindowCornerPreference="Round">
 
@@ -93,20 +93,7 @@
             <!-- Body: 左側群組樹 + 右側工具列/篩選列/排程清單 -->
             <Grid Grid.Row="1" VerticalAlignment="Stretch">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition>
-                        <ColumnDefinition.Style>
-                            <Style TargetType="ColumnDefinition">
-                                <Setter Property="Width" Value="220"/>
-                                <Setter Property="MinWidth" Value="140"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsGroupPaneVisible}" Value="False">
-                                        <Setter Property="Width" Value="0"/>
-                                        <Setter Property="MinWidth" Value="0"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </ColumnDefinition.Style>
-                    </ColumnDefinition>
+                    <ColumnDefinition x:Name="GroupColumn" Width="220" MinWidth="140"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
@@ -186,8 +173,9 @@
 
                     <!-- Grid Content -->
                     <Border Grid.Row="2" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="0">
-                        <DataGrid ItemsSource="{Binding JobsView}" SelectedItem="{Binding SelectedJob}" VerticalAlignment="Stretch"
+                        <DataGrid x:Name="JobsDataGrid" ItemsSource="{Binding JobsView}" SelectedItem="{Binding SelectedJob}" VerticalAlignment="Stretch"
                           AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
+                          Sorting="JobsDataGrid_Sorting"
                           RowHeight="35" FontSize="14" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True"
                           HeadersVisibility="Column" GridLinesVisibility="Horizontal" BorderThickness="0" Background="Transparent">
                     
