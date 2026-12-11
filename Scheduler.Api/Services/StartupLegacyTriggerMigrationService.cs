@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Quartz;
 using Quartz.Impl.Matchers;
+using Scheduler.Core.Constants;
 using Scheduler.Core.Helpers;
 using Scheduler.Core.Models;
 using Scheduler.Core.Services;
@@ -45,7 +46,7 @@ public sealed class StartupLegacyTriggerMigrationService : IHostedService
 
         foreach (var jobKey in jobKeys.OrderBy(k => k.Group).ThenBy(k => k.Name))
         {
-            if (jobKey.Name == "System_LogCleanup" && jobKey.Group == "System")
+            if (SystemJobs.IsSystemJob(jobKey))
             {
                 continue;
             }

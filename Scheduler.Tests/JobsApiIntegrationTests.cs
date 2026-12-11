@@ -1203,6 +1203,7 @@ public sealed class JobsApiIntegrationFixture : IDisposable
 
         Client.Dispose();
         _factory.Dispose();
+        Quartz.Logging.LogContext.SetCurrentLogProvider(Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
         Directory.SetCurrentDirectory(_originalCurrentDirectory);
         try
         {

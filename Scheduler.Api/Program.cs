@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Quartz;
 using Scheduler.Api.Services;
+using Scheduler.Core.Constants;
 using Scheduler.Core.Jobs;
 using Scheduler.Core.Services;
 
@@ -199,11 +200,10 @@ using (var connection = new SqliteConnection(connString))
     });
 
     // 註冊系統內部全自動的資料庫清理維護任務
-    var cleanupJobKey = new JobKey("System_LogCleanup", "System");
-    q.AddJob<LogCleanupJob>(opts => opts.WithIdentity(cleanupJobKey).WithDescription("系統內部每日維護任務：清除過期的歷程與壓縮釋放空間。").StoreDurably());
+    q.AddJob<LogCleanupJob>(opts => opts.WithIdentity(SystemJobs.LogCleanupJobKey).WithDescription("系統內部每日維護任務：清除過期的歷程與壓縮釋放空間。").StoreDurably());
     q.AddTrigger(opts => opts
-        .ForJob(cleanupJobKey)
-        .WithIdentity("System_LogCleanup_Trigger", "System")
+        .ForJob(SystemJobs.LogCleanupJobKey)
+        .WithIdentity(SystemJobs.LogCleanupTriggerName, SystemJobs.SystemGroup)
         // 預設為每天凌晨 3:00 自動進行掃描與清除
         .WithCronSchedule("0 0 3 * * ?", schedule => schedule.WithMisfireHandlingInstructionDoNothing())
     );

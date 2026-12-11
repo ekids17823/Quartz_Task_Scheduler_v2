@@ -1,4 +1,5 @@
 using Quartz;
+using Scheduler.Core.Constants;
 using Scheduler.Core.Helpers;
 using Scheduler.Core.Models;
 
@@ -30,7 +31,7 @@ public class JobQueryService : IJobQueryService
 
         foreach (var jobKey in jobKeys)
         {
-            if (jobKey.Name == "System_LogCleanup")
+            if (SystemJobs.IsSystemJob(jobKey))
             {
                 continue;
             }

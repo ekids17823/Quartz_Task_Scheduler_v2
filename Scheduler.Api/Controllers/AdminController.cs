@@ -42,7 +42,7 @@ public sealed class AdminController : ControllerBase
 
         foreach (var jobKey in jobKeys.OrderBy(k => k.Group).ThenBy(k => k.Name))
         {
-            if (jobKey.Name == "System_LogCleanup")
+            if (SystemJobs.IsSystemJob(jobKey))
             {
                 continue;
             }

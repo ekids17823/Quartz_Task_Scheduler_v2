@@ -56,7 +56,7 @@ public sealed class MisfireRecorderListener : TriggerListenerSupport, IDisposabl
         try
         {
             var jobKey = trigger.JobKey;
-            if (jobKey.Name == "System_LogCleanup" && jobKey.Group == "System")
+            if (SystemJobs.IsSystemJob(jobKey))
             {
                 return Task.CompletedTask;
             }

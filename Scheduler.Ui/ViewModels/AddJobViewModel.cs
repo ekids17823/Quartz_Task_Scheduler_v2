@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Scheduler.Core.Constants;
 using Scheduler.Core.Models;
 using Scheduler.Core.Services;
 using Scheduler.Ui.Services;
@@ -348,6 +349,18 @@ public partial class AddJobViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(JobName))
         {
             MessageBox.Show("任務名稱為必填欄位。");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(JobGroup))
+        {
+            MessageBox.Show("任務群組為必填欄位。");
+            return;
+        }
+
+        if (SystemJobs.IsSystemGroup(JobGroup))
+        {
+            MessageBox.Show("群組名稱 System 為系統保留。");
             return;
         }
 
