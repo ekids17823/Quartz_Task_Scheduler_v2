@@ -143,4 +143,25 @@ public sealed class UiWindowConstructionTests
             window.Close();
         });
     }
+
+    [Fact]
+    public async Task F2_MainWindow_WithFilterBar_ConstructsOnSta()
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var window = new MainWindow();
+            try
+            {
+                var vm = Assert.IsType<MainViewModel>(window.DataContext);
+                Assert.NotNull(vm.JobsView);
+                Assert.Equal(6, vm.StatusFilterOptions.Count);
+                Assert.Equal("顯示 0 / 共 0 筆", vm.FilterCountText);
+                await vm.DisposeAsync();
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
 }

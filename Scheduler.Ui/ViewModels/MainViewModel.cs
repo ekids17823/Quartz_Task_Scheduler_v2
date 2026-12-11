@@ -2,8 +2,10 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Scheduler.Ui.Services;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Windows.Data;
 using System.Windows.Threading;
 using System;
 using System.Text.Json;
@@ -29,6 +31,26 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     };
 
     public ObservableCollection<JobItemViewModel> Jobs { get; } = new();
+    public ICollectionView JobsView { get; }
+
+    public IReadOnlyList<string> StatusFilterOptions { get; } = new[]
+    {
+        "全部",
+        "就緒",
+        "執行中",
+        "已停用",
+        "上次失敗",
+        "上次錯過"
+    };
+
+    [ObservableProperty]
+    private string _searchText = string.Empty;
+
+    [ObservableProperty]
+    private string _selectedStatusFilter = "全部";
+
+    [ObservableProperty]
+    private string _filterCountText = "顯示 0 / 共 0 筆";
 
     [ObservableProperty]
     private JobItemViewModel? _selectedJob;
@@ -46,6 +68,8 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     private string _lastUpdatedText = string.Empty;
 
     private readonly DispatcherTimer _refreshTimer;
+    private readonly DispatcherTimer _searchDebounceTimer;
+    private string _appliedSearchText = string.Empty;
     private int _healthProbeInProgress;
     private int _jobsRefreshInProgress;
     private long _nextProbeId;
@@ -65,6 +89,31 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         _apiService = apiService ?? App.GetSharedApiService();
         _connectionLog = new ConnectionDiagnosticsLog();
         ApiHostName = _apiService.BaseUrl;
+
+        JobsView = CollectionViewSource.GetDefaultView(Jobs);
+        JobsView.Filter = FilterJob;
+        if (JobsView is ICollectionViewLiveShaping liveShaping && liveShaping.CanChangeLiveFiltering)
+        {
+            liveShaping.LiveFilteringProperties.Add(nameof(JobItemViewModel.State));
+            liveShaping.LiveFilteringProperties.Add(nameof(JobItemViewModel.LastRunResult));
+            liveShaping.LiveFilteringProperties.Add(nameof(JobItemViewModel.JobName));
+            liveShaping.LiveFilteringProperties.Add(nameof(JobItemViewModel.JobGroup));
+            liveShaping.LiveFilteringProperties.Add(nameof(JobItemViewModel.Description));
+            liveShaping.LiveFilteringProperties.Add(nameof(JobItemViewModel.FileName));
+            liveShaping.LiveFilteringProperties.Add(nameof(JobItemViewModel.Arguments));
+            liveShaping.IsLiveFiltering = true;
+        }
+
+        _searchDebounceTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(300)
+        };
+        _searchDebounceTimer.Tick += (_, _) =>
+        {
+            _searchDebounceTimer.Stop();
+            _appliedSearchText = SearchText ?? string.Empty;
+            RefreshFilterPreservingSelection();
+        };
 
         // 建立背景自動刷新機制
         _refreshTimer = new DispatcherTimer
@@ -210,25 +259,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             using var jobsCts = new CancellationTokenSource(JobsRefreshTimeout);
             var jobs = await _apiService.GetAllJobsAsync(jobsCts.Token);
-            var toRemove = Jobs.Where(old => !jobs.Any(n => n.JobName == old.JobName && n.JobGroup == old.JobGroup)).ToList();
-            foreach (var old in toRemove) Jobs.Remove(old);
-
-            foreach (var job in jobs)
-            {
-                var existing = Jobs.FirstOrDefault(old => old.JobName == job.JobName && old.JobGroup == job.JobGroup);
-                if (existing != null)
-                {
-                    existing.UpdateFromInfo(job);
-                }
-                else
-                {
-                    var vm = new JobItemViewModel();
-                    vm.UpdateFromInfo(job);
-                    Jobs.Add(vm);
-                }
-            }
-
-            NotifySelectionCommands();
+            ApplyJobsSnapshot(jobs);
             _connectionLog.RecordJobsRefresh(true);
             ApplyConnectionState(_connectionState.ApplyJobsRefreshSuccess(DateTimeOffset.Now));
         }
@@ -255,9 +286,138 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
+    public void ApplyJobsSnapshot(IReadOnlyList<JobInfo> jobs)
+    {
+        var previousSelected = SelectedJob;
+        var toRemove = Jobs.Where(old => !jobs.Any(n => n.JobName == old.JobName && n.JobGroup == old.JobGroup)).ToList();
+        foreach (var old in toRemove)
+        {
+            Jobs.Remove(old);
+        }
+
+        foreach (var job in jobs)
+        {
+            var existing = Jobs.FirstOrDefault(old => old.JobName == job.JobName && old.JobGroup == job.JobGroup);
+            if (existing != null)
+            {
+                existing.UpdateFromInfo(job);
+            }
+            else
+            {
+                var vm = new JobItemViewModel();
+                vm.UpdateFromInfo(job);
+                Jobs.Add(vm);
+            }
+        }
+
+        if (previousSelected != null && (!Jobs.Contains(previousSelected) || !FilterJob(previousSelected)))
+        {
+            SelectedJob = null;
+        }
+
+        UpdateFilterCount();
+        NotifySelectionCommands();
+    }
+
+    public void ApplyFilterImmediate()
+    {
+        _searchDebounceTimer.Stop();
+        _appliedSearchText = SearchText ?? string.Empty;
+        RefreshFilterPreservingSelection();
+    }
+
+    partial void OnSearchTextChanged(string value)
+    {
+        _searchDebounceTimer.Stop();
+        _searchDebounceTimer.Start();
+    }
+
+    partial void OnSelectedStatusFilterChanged(string value)
+    {
+        RefreshFilterPreservingSelection();
+    }
+
+    private void RefreshFilterPreservingSelection()
+    {
+        var previousSelected = SelectedJob;
+        JobsView.Refresh();
+
+        if (previousSelected != null && Jobs.Contains(previousSelected) && FilterJob(previousSelected))
+        {
+            if (!ReferenceEquals(SelectedJob, previousSelected))
+            {
+                SelectedJob = previousSelected;
+            }
+        }
+        else if (SelectedJob != null)
+        {
+            SelectedJob = null;
+        }
+
+        UpdateFilterCount();
+        NotifySelectionCommands();
+    }
+
+    private void UpdateFilterCount()
+    {
+        int total = Jobs.Count;
+        int visible = Jobs.Count(FilterJob);
+        FilterCountText = $"顯示 {visible} / 共 {total} 筆";
+    }
+
+    private bool FilterJob(object obj)
+    {
+        if (obj is not JobItemViewModel job)
+        {
+            return false;
+        }
+
+        if (!MatchesStatusFilter(job, SelectedStatusFilter))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_appliedSearchText))
+        {
+            var keyword = _appliedSearchText.Trim();
+            bool matched = ContainsIgnoreCase(job.JobName, keyword)
+                || ContainsIgnoreCase(job.JobGroup, keyword)
+                || ContainsIgnoreCase(job.Description, keyword)
+                || ContainsIgnoreCase(job.FileName, keyword)
+                || ContainsIgnoreCase(job.Arguments, keyword);
+            if (!matched)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool MatchesStatusFilter(JobItemViewModel job, string? statusFilter)
+    {
+        return statusFilter switch
+        {
+            null or "" or "全部" => true,
+            "就緒" or "執行中" or "已停用" => string.Equals(job.State, statusFilter, StringComparison.Ordinal),
+            "上次失敗" => !string.IsNullOrEmpty(job.LastRunResult)
+                && (job.LastRunResult.StartsWith("執行失敗", StringComparison.Ordinal)
+                    || string.Equals(job.LastRunResult, "已終止", StringComparison.Ordinal)),
+            "上次錯過" => string.Equals(job.LastRunResult, "錯過排程", StringComparison.Ordinal)
+                || (job.LastRunResult?.Contains("超過補跑時間窗", StringComparison.Ordinal) == true),
+            _ => true
+        };
+    }
+
+    private static bool ContainsIgnoreCase(string? source, string keyword)
+    {
+        return !string.IsNullOrEmpty(source) && source.Contains(keyword, StringComparison.OrdinalIgnoreCase);
+    }
+
     public async ValueTask DisposeAsync()
     {
         _refreshTimer.Stop();
+        _searchDebounceTimer.Stop();
         _apiService.Dispose();
         await _connectionLog.DisposeAsync();
     }
