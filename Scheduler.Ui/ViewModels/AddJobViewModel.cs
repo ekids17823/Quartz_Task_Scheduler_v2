@@ -1,3 +1,4 @@
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Scheduler.Core.Constants;
@@ -58,6 +59,15 @@ public class JobLogEntryViewModel
 public partial class AddJobViewModel : ObservableObject
 {
     private readonly SchedulerApiService _apiService;
+    private string _initialFormSnapshot = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsHistoryTabSelected))]
+    [NotifyPropertyChangedFor(nameof(ShowSaveCancelButtons))]
+    private int _selectedTabIndex;
+
+    public bool IsHistoryTabSelected => ShowHistoryTab && SelectedTabIndex == 4;
+    public bool ShowSaveCancelButtons => !IsHistoryTabSelected;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsCreationMode))]
@@ -188,6 +198,46 @@ public partial class AddJobViewModel : ObservableObject
         {
             Author = System.Environment.UserDomainName + "\\" + System.Environment.UserName;
         }
+
+        MarkCleanSnapshot();
+    }
+
+    public void MarkCleanSnapshot()
+    {
+        _initialFormSnapshot = JsonSerializer.Serialize(BuildScheduleRequest());
+    }
+
+    public bool HasUnsavedChanges =>
+        !string.Equals(_initialFormSnapshot, JsonSerializer.Serialize(BuildScheduleRequest()), StringComparison.Ordinal);
+
+    private ScheduleRequest BuildScheduleRequest()
+    {
+        return new ScheduleRequest
+        {
+            JobName = JobName,
+            JobGroup = JobGroup,
+            Description = Description,
+            FileName = FileName,
+            Arguments = Arguments,
+            WorkingDirectory = WorkingDirectory,
+            MaxRunTimeSeconds = ComputeMaxRunTimeSeconds(),
+            MisfireActionFireAndProceed = MisfireActionFireAndProceed,
+            MisfireGraceMinutes = MisfireGraceMinutes,
+            RetryCount = RetryCount,
+            RetryDelaySeconds = RetryDelaySeconds,
+            IsHidden = IsHidden,
+            MaxOutputKB = MaxOutputKB,
+            OutputEncoding = OutputEncoding,
+            SuccessExitCodes = string.IsNullOrWhiteSpace(SuccessExitCodes) ? "0" : SuccessExitCodes.Trim(),
+            Author = Author,
+            ConcurrencyRule = SelectedConcurrency switch
+            {
+                "不要啟動新執行個體" => "DoNotStart",
+                "停止現有的執行個體" => "StopExisting",
+                _ => "Parallel"
+            },
+            Triggers = Triggers.ToList()
+        };
     }
 
     public static AddJobViewModel CreateForDuplicate(
@@ -201,6 +251,7 @@ public partial class AddJobViewModel : ObservableObject
         };
         vm.CopyFromJobItem(source, generateNewTriggerNames: true);
         vm.JobName = suggestedName;
+        vm.MarkCleanSnapshot();
         return vm;
     }
 
@@ -238,6 +289,7 @@ public partial class AddJobViewModel : ObservableObject
         });
 
         vm.CopyFromJobItem(tempItem, generateNewTriggerNames: false);
+        vm.MarkCleanSnapshot();
         return vm;
     }
 
@@ -419,56 +471,36 @@ public partial class AddJobViewModel : ObservableObject
     [RelayCommand]
     private async Task CreateOrUpdateAsync(Window window)
     {
+        await TrySaveAsync(window);
+    }
+
+    public async Task<bool> TrySaveAsync(Window? window)
+    {
         if (string.IsNullOrWhiteSpace(JobName))
         {
             MessageBox.Show("任務名稱為必填欄位。");
-            return;
+            return false;
         }
 
         if (string.IsNullOrWhiteSpace(JobGroup))
         {
             MessageBox.Show("任務群組為必填欄位。");
-            return;
+            return false;
         }
 
         if (SystemJobs.IsSystemGroup(JobGroup))
         {
             MessageBox.Show("群組名稱 System 為系統保留。");
-            return;
+            return false;
         }
 
         if (string.IsNullOrWhiteSpace(FileName))
         {
             MessageBox.Show("執行檔路徑為必填欄位。");
-            return;
+            return false;
         }
 
-        var request = new ScheduleRequest
-        {
-            JobName = JobName,
-            JobGroup = JobGroup,
-            Description = Description,
-            FileName = FileName,
-            Arguments = Arguments,
-            WorkingDirectory = WorkingDirectory,
-            MaxRunTimeSeconds = ComputeMaxRunTimeSeconds(),
-            MisfireActionFireAndProceed = MisfireActionFireAndProceed,
-            MisfireGraceMinutes = MisfireGraceMinutes,
-            RetryCount = RetryCount,
-            RetryDelaySeconds = RetryDelaySeconds,
-            IsHidden = IsHidden,
-            MaxOutputKB = MaxOutputKB,
-            OutputEncoding = OutputEncoding,
-            SuccessExitCodes = string.IsNullOrWhiteSpace(SuccessExitCodes) ? "0" : SuccessExitCodes.Trim(),
-            Author = Author,
-            ConcurrencyRule = SelectedConcurrency switch
-            {
-                "不要啟動新執行個體" => "DoNotStart",
-                "停止現有的執行個體" => "StopExisting",
-                _ => "Parallel"
-            },
-            Triggers = Triggers.ToList()
-        };
+        var request = BuildScheduleRequest();
 
         try
         {
@@ -477,27 +509,36 @@ public partial class AddJobViewModel : ObservableObject
         catch (System.ArgumentException ex)
         {
             MessageBox.Show(ex.Message);
-            return;
+            return false;
         }
 
         if (IsImportPreviewMode)
         {
             ResultRequest = request;
-            window.DialogResult = true;
-            window.Close();
-            return;
+            if (window != null)
+            {
+                window.DialogResult = true;
+                window.Close();
+            }
+            return true;
         }
 
         try
         {
             await _apiService.CreateJobAsync(request, IsCreationMode);
             ResultRequest = request;
-            window.DialogResult = true;
-            window.Close();
+            MarkCleanSnapshot();
+            if (window != null)
+            {
+                window.DialogResult = true;
+                window.Close();
+            }
+            return true;
         }
         catch (System.Exception ex)
         {
             MessageBox.Show($"建立/更新失敗: {ex.Message}");
+            return false;
         }
     }
 

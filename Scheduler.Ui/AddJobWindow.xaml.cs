@@ -36,4 +36,77 @@ public partial class AddJobWindow : FluentWindow
         this.DialogResult = false;
         this.Close();
     }
+
+    private async void HistoryClose_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is AddJobViewModel vm && vm.HasUnsavedChanges)
+        {
+            var choice = PromptSaveChanges(this);
+            if (choice == System.Windows.MessageBoxResult.Cancel)
+            {
+                return;
+            }
+
+            if (choice == System.Windows.MessageBoxResult.Yes)
+            {
+                await vm.TrySaveAsync(this);
+                return;
+            }
+        }
+
+        this.DialogResult = false;
+        this.Close();
+    }
+
+    private static System.Windows.MessageBoxResult PromptSaveChanges(Window owner)
+    {
+        var result = System.Windows.MessageBoxResult.Cancel;
+        var prompt = new Window
+        {
+            Owner = owner,
+            Title = "儲存變更",
+            Width = 340,
+            Height = 150,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ResizeMode = ResizeMode.NoResize,
+            ShowInTaskbar = false
+        };
+
+        var root = new System.Windows.Controls.Grid { Margin = new Thickness(18) };
+        root.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = GridLength.Auto });
+
+        var text = new System.Windows.Controls.TextBlock
+        {
+            Text = "是否儲存變更？",
+            FontSize = 14,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        root.Children.Add(text);
+
+        var buttons = new System.Windows.Controls.StackPanel
+        {
+            Orientation = System.Windows.Controls.Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        System.Windows.Controls.Grid.SetRow(buttons, 1);
+
+        var saveBtn = new Wpf.Ui.Controls.Button { Content = "儲存", Appearance = ControlAppearance.Primary, Width = 76, Margin = new Thickness(0, 0, 8, 0) };
+        saveBtn.Click += (_, _) => { result = System.Windows.MessageBoxResult.Yes; prompt.Close(); };
+
+        var discardBtn = new Wpf.Ui.Controls.Button { Content = "不儲存", Width = 76, Margin = new Thickness(0, 0, 8, 0) };
+        discardBtn.Click += (_, _) => { result = System.Windows.MessageBoxResult.No; prompt.Close(); };
+
+        var cancelBtn = new Wpf.Ui.Controls.Button { Content = "取消", Width = 76 };
+        cancelBtn.Click += (_, _) => { result = System.Windows.MessageBoxResult.Cancel; prompt.Close(); };
+
+        buttons.Children.Add(saveBtn);
+        buttons.Children.Add(discardBtn);
+        buttons.Children.Add(cancelBtn);
+        root.Children.Add(buttons);
+
+        prompt.Content = root;
+        prompt.ShowDialog();
+        return result;
+    }
 }

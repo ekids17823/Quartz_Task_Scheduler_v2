@@ -23,7 +23,7 @@
             </ui:TitleBar.Icon>
         </ui:TitleBar>
         
-        <TabControl Grid.Row="1" Margin="20,0,20,10">
+        <TabControl x:Name="MainTabControl" Grid.Row="1" SelectedIndex="{Binding SelectedTabIndex}" Margin="20,0,20,10">
             <!-- 1. 一般 -->
             <TabItem Header="一般">
                 <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Margin="0,10,0,0" Padding="20">
@@ -229,8 +229,11 @@
         </TabControl>
         
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,20,20">
-            <ui:Button Appearance="Primary" Content="{Binding PrimaryActionText}" Command="{Binding CreateOrUpdateCommand}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}" Width="100" Margin="0,0,10,0"/>
-            <ui:Button Content="取消" Click="Cancel_Click" Width="80"/>
+            <StackPanel Orientation="Horizontal" Visibility="{Binding ShowSaveCancelButtons, Converter={StaticResource BoolToVis}}">
+                <ui:Button x:Name="SaveButton" Appearance="Primary" Content="{Binding PrimaryActionText}" Command="{Binding CreateOrUpdateCommand}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}" Width="100" Margin="0,0,10,0"/>
+                <ui:Button x:Name="CancelButton" Content="取消" Click="Cancel_Click" Width="80"/>
+            </StackPanel>
+            <ui:Button x:Name="HistoryCloseButton" Content="關閉" Click="HistoryClose_Click" Width="80" Visibility="{Binding IsHistoryTabSelected, Converter={StaticResource BoolToVis}}"/>
         </StackPanel>
     </Grid>
 </ui:FluentWindow>

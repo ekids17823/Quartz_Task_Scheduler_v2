@@ -764,6 +764,95 @@ public sealed class UiWindowConstructionTests
         }
     }
 
+    [Fact]
+    public void B14_AddJobViewModel_HistoryTabTogglesButtonsAndTracksDirtyState()
+    {
+        var jobItem = new JobItemViewModel();
+        jobItem.UpdateFromInfo(new JobInfo
+        {
+            JobName = "TestJob",
+            JobGroup = "Ops",
+            FileName = "cmd.exe",
+            Description = "Init"
+        });
+
+        var vm = new AddJobViewModel(jobItem);
+        Assert.False(vm.HasUnsavedChanges);
+        Assert.False(vm.IsHistoryTabSelected);
+        Assert.True(vm.ShowSaveCancelButtons);
+
+        vm.SelectedTabIndex = 4;
+        Assert.True(vm.IsHistoryTabSelected);
+        Assert.False(vm.ShowSaveCancelButtons);
+
+        vm.SelectedTabIndex = 0;
+        Assert.False(vm.IsHistoryTabSelected);
+        Assert.True(vm.ShowSaveCancelButtons);
+
+        vm.Description = "Changed";
+        Assert.True(vm.HasUnsavedChanges);
+
+        vm.Description = "Init";
+        Assert.False(vm.HasUnsavedChanges);
+    }
+
+    [Fact]
+    public void B14_AddJobWindow_HistoryTabButtonVisibility_OnSta()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"B14_Win_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            RunOnSta(() =>
+            {
+                var jobItem = new JobItemViewModel();
+                jobItem.UpdateFromInfo(new JobInfo { JobName = "HistTest", JobGroup = "Ops", FileName = "cmd.exe" });
+                var vm = new AddJobViewModel(jobItem);
+                var win = new AddJobWindow(vm, store);
+
+                try
+                {
+                    win.ApplyTemplate();
+                    if (win.Content is FrameworkElement content)
+                    {
+                        content.Measure(new Size(900, 780));
+                        content.Arrange(new Rect(0, 0, 900, 780));
+                        content.UpdateLayout();
+                    }
+
+                    var saveBtn = (Wpf.Ui.Controls.Button)win.FindName("SaveButton");
+                    var cancelBtn = (Wpf.Ui.Controls.Button)win.FindName("CancelButton");
+                    var closeBtn = (Wpf.Ui.Controls.Button)win.FindName("HistoryCloseButton");
+
+                    System.Windows.Data.BindingOperations.GetBindingExpression((FrameworkElement)saveBtn.Parent, UIElement.VisibilityProperty)?.UpdateTarget();
+                    System.Windows.Data.BindingOperations.GetBindingExpression(closeBtn, UIElement.VisibilityProperty)?.UpdateTarget();
+
+                    Assert.Equal(Visibility.Visible, ((FrameworkElement)saveBtn.Parent).Visibility);
+                    Assert.Equal(Visibility.Visible, cancelBtn.Visibility);
+                    Assert.Equal(Visibility.Collapsed, closeBtn.Visibility);
+
+                    vm.SelectedTabIndex = 4;
+                    Assert.Equal(Visibility.Collapsed, ((FrameworkElement)saveBtn.Parent).Visibility);
+                    Assert.Equal(Visibility.Visible, closeBtn.Visibility);
+
+                    vm.SelectedTabIndex = 1;
+                    Assert.Equal(Visibility.Visible, ((FrameworkElement)saveBtn.Parent).Visibility);
+                    Assert.Equal(Visibility.Collapsed, closeBtn.Visibility);
+                }
+                finally
+                {
+                    win.Close();
+                }
+            });
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))
