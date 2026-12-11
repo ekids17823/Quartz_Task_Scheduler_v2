@@ -1180,6 +1180,24 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
+    [RelayCommand]
+    private void OpenExecutionHistory()
+    {
+        // 將於第 6 批 A4 接上 ExecutionHistoryWindow
+    }
+
+    [RelayCommand]
+    private void OpenTimeline()
+    {
+        // 將於第 8 批 A14 接上 TimelineWindow
+    }
+
+    [RelayCommand]
+    private void OpenSystemStatus()
+    {
+        // 將於第 7 批 A13 接上 SystemStatusWindow
+    }
+
     public static List<JobItemViewModel> FilterJobsInGroupSubtree(IEnumerable<JobItemViewModel> jobs, string? groupPath)
     {
         if (groupPath == null)

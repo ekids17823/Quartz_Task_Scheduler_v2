@@ -38,6 +38,8 @@ namespace Scheduler.Ui
 
             if (DataContext is MainViewModel vm)
             {
+                AttachMenuDataContext(ImportExportMenu, vm);
+                AttachMenuDataContext(ViewMenu, vm);
                 vm.PropertyChanged += MainViewModel_PropertyChanged;
                 vm.FocusSearchRequested += MainViewModel_FocusSearchRequested;
                 vm.RestoreMultiSelectionRequested += MainViewModel_RestoreMultiSelectionRequested;
@@ -55,6 +57,23 @@ namespace Scheduler.Ui
                     viewModel.RestoreMultiSelectionRequested -= MainViewModel_RestoreMultiSelectionRequested;
                     viewModel.RevealJobRequested -= MainViewModel_RevealJobRequested;
                     await viewModel.DisposeAsync();
+                }
+            };
+        }
+
+        private static void AttachMenuDataContext(ContextMenu menu, object dataContext)
+        {
+            menu.DataContext = dataContext;
+            foreach (var item in menu.Items.OfType<System.Windows.Controls.MenuItem>())
+            {
+                item.DataContext = dataContext;
+            }
+            menu.Opened += (_, _) =>
+            {
+                menu.DataContext = dataContext;
+                foreach (var item in menu.Items.OfType<System.Windows.Controls.MenuItem>())
+                {
+                    item.DataContext = dataContext;
                 }
             };
         }

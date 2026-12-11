@@ -1529,6 +1529,61 @@ public sealed class UiWindowConstructionTests
         }
     }
 
+    [Fact]
+    public async Task A2_ToolbarDropdowns_AllMenuItemsHaveBoundCommands_OnSta()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"A2_Toolbar_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            await RunOnStaAsync(async () =>
+            {
+                var win = new MainWindow(store);
+                try
+                {
+                    var importExportMenu = (ContextMenu)win.FindName("ImportExportMenu");
+                    var viewMenu = (ContextMenu)win.FindName("ViewMenu");
+
+                    var vm = Assert.IsType<MainViewModel>(win.DataContext);
+
+                    var importItems = importExportMenu.Items.OfType<MenuItem>().ToList();
+                    Assert.Equal(4, importItems.Count);
+                    foreach (var item in importItems)
+                    {
+                        var binding = System.Windows.Data.BindingOperations.GetBinding(item, MenuItem.CommandProperty);
+                        Assert.NotNull(binding);
+                        var cmdProp = typeof(MainViewModel).GetProperty(binding!.Path.Path);
+                        Assert.NotNull(cmdProp);
+                        Assert.IsAssignableFrom<System.Windows.Input.ICommand>(cmdProp!.GetValue(vm));
+                    }
+
+                    var viewItems = viewMenu.Items.OfType<MenuItem>().ToList();
+                    Assert.Equal(4, viewItems.Count);
+                    foreach (var item in viewItems)
+                    {
+                        var binding = System.Windows.Data.BindingOperations.GetBinding(item, MenuItem.CommandProperty);
+                        Assert.NotNull(binding);
+                        var cmdProp = typeof(MainViewModel).GetProperty(binding!.Path.Path);
+                        Assert.NotNull(cmdProp);
+                        Assert.IsAssignableFrom<System.Windows.Input.ICommand>(cmdProp!.GetValue(vm));
+                    }
+
+                    await vm.DisposeAsync();
+                }
+                finally
+                {
+                    win.Close();
+                }
+            });
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))
