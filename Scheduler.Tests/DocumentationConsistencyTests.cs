@@ -1,0 +1,186 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using Xunit;
+
+namespace Scheduler.Tests;
+
+/// <summary>
+/// 驗證 F-8 文件同步更新與產品專案套件版本未變更的一致性測試。
+/// </summary>
+public class DocumentationConsistencyTests
+{
+    private static string FindRepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "QuartzTaskScheduler.slnx")))
+            {
+                return dir.FullName;
+            }
+
+            dir = dir.Parent;
+        }
+
+        throw new DirectoryNotFoundException("找不到包含 QuartzTaskScheduler.slnx 的專案根目錄。");
+    }
+
+    [Fact]
+    public void F8_ReleaseNotesAndUpdatedDocs_ExistWithExpectedSectionsAndNoDeprecatedClaims()
+    {
+        var root = FindRepoRoot();
+
+        // 1. 驗證 docs/09_版本更新說明.md 存在且七個規定章節齊全
+        var releaseNotesPath = Path.Combine(root, "docs", "09_版本更新說明.md");
+        Assert.True(File.Exists(releaseNotesPath), "docs/09_版本更新說明.md 必須存在。");
+        var releaseNotes = File.ReadAllText(releaseNotesPath);
+
+        string[] requiredHeadings =
+        {
+            "## 1. 更新總覽",
+            "## 2. 行為變更",
+            "## 3. 新功能操作說明",
+            "## 4. 設定檔變更",
+            "## 5. API 變更",
+            "## 6. 升級步驟",
+            "## 7. 目前不支援的項目"
+        };
+        foreach (var heading in requiredHeadings)
+        {
+            Assert.Contains(heading, releaseNotes);
+        }
+
+        // 2. 總覽表需涵蓋 06 R-01..R-22 / N-01..N-16 / MG / RT、07 B-1..B-9 / m-1..m-4、08 F-0..F-8
+        for (int r = 1; r <= 22; r++)
+        {
+            Assert.Contains($"R-{r:D2}", releaseNotes);
+        }
+        for (int n = 1; n <= 16; n++)
+        {
+            Assert.Contains($"N-{n:D2}", releaseNotes);
+        }
+        Assert.Contains("MG", releaseNotes);
+        Assert.Contains("RT", releaseNotes);
+        for (int b = 1; b <= 9; b++)
+        {
+            Assert.Contains($"B-{b}", releaseNotes);
+        }
+        for (int m = 1; m <= 4; m++)
+        {
+            Assert.Contains($"m-{m}", releaseNotes);
+        }
+        for (int f = 0; f <= 8; f++)
+        {
+            Assert.Contains($"F-{f}", releaseNotes);
+        }
+
+        // 3. appsettings.json 與 API 端點需與程式碼現況一致出現於文件
+        string[] expectedConfigAndRoutes =
+        {
+            "DefaultMaxCapturedKB",
+            "MaxFileSizeMB",
+            "MaxTotalSizeMB",
+            "MisfireThresholdSeconds",
+            "DatabaseBackup",
+            "KeepCount",
+            "/api/triggers/preview",
+            "/api/admin/rebuild-triggers",
+            "/api/admin/backup",
+            "/api/windows-tasks",
+            "convert-local",
+            "/output"
+        };
+        foreach (var token in expectedConfigAndRoutes)
+        {
+            Assert.Contains(token, releaseNotes);
+        }
+
+        // 4. 驗證 00～04、09、README.md 與 USER_MANUAL.md 皆具備 2026-12-11 版本日期且不含警語或過時敘述
+        string[] updatedDocPaths =
+        {
+            Path.Combine(root, "docs", "00_交接文件入口.md"),
+            Path.Combine(root, "docs", "01_前端使用者操作手冊.md"),
+            Path.Combine(root, "docs", "02_後端開發實作說明.md"),
+            Path.Combine(root, "docs", "03_部署維運與測試手冊.md"),
+            Path.Combine(root, "docs", "04_關鍵字索引.md"),
+            releaseNotesPath,
+            Path.Combine(root, "README.md"),
+            Path.Combine(root, "USER_MANUAL.md")
+        };
+
+        foreach (var docPath in updatedDocPaths)
+        {
+            Assert.True(File.Exists(docPath), $"文件不存在：{docPath}");
+            var content = File.ReadAllText(docPath);
+            Assert.Contains("文件版本：2026-12-11", content);
+            Assert.DoesNotContain("注意：", content);
+            Assert.DoesNotContain("⚠️", content);
+            Assert.DoesNotContain("🚨", content);
+            Assert.DoesNotContain("7 日強制過濾防護機制", content);
+            Assert.False(Regex.IsMatch(content, @"\b(325|329)\b"), $"文件 {Path.GetFileName(docPath)} 包含錯誤的 EventId 325/329。");
+        }
+
+        // 5. 抽驗各目標文件核心補充內容
+        var doc01 = File.ReadAllText(Path.Combine(root, "docs", "01_前端使用者操作手冊.md"));
+        Assert.Contains("Export-ScheduledTask", doc01);
+        Assert.Contains("API 啟動時", doc01);
+        Assert.Contains("匯入前檢視", doc01);
+
+        var doc02 = File.ReadAllText(Path.Combine(root, "docs", "02_後端開發實作說明.md"));
+        Assert.Contains("SystemJobs", doc02);
+        Assert.Contains("JobDataMapExtensions", doc02);
+        Assert.Contains("JobRunSummary", doc02);
+        Assert.Contains("JobExecutionOutputs", doc02);
+        Assert.Contains("Channel", doc02);
+
+        var doc03 = File.ReadAllText(Path.Combine(root, "docs", "03_部署維運與測試手冊.md"));
+        Assert.Contains("DefaultMaxCapturedKB", doc03);
+        Assert.Contains("DatabaseBackup", doc03);
+        Assert.Contains("seed-stress-data.ps1", doc03);
+    }
+
+    [Fact]
+    public void F8_ProductProjects_PackageReferencesUnchanged()
+    {
+        var root = FindRepoRoot();
+
+        AssertPackageSet(
+            Path.Combine(root, "Scheduler.Core", "Scheduler.Core.csproj"),
+            ("Microsoft.Data.Sqlite", "10.0.5"),
+            ("Microsoft.Extensions.Configuration.Abstractions", "10.0.5"),
+            ("Quartz", "3.16.1"));
+
+        AssertPackageSet(
+            Path.Combine(root, "Scheduler.Api", "Scheduler.Api.csproj"),
+            ("Microsoft.AspNetCore.OpenApi", "8.0.25"),
+            ("Microsoft.Data.Sqlite", "10.0.5"),
+            ("Quartz.AspNetCore", "3.16.1"),
+            ("Quartz.Serialization.Json", "3.16.1"),
+            ("Swashbuckle.AspNetCore", "6.6.2"));
+
+        AssertPackageSet(
+            Path.Combine(root, "Scheduler.Ui", "Scheduler.Ui.csproj"),
+            ("CommunityToolkit.Mvvm", "8.4.1"),
+            ("WPF-UI", "4.2.0"));
+    }
+
+    private static void AssertPackageSet(string csprojPath, params (string Id, string Version)[] expected)
+    {
+        var doc = XDocument.Load(csprojPath);
+        var actual = doc.Descendants("PackageReference")
+            .Select(e => (
+                Id: (string?)e.Attribute("Include") ?? string.Empty,
+                Version: (string?)e.Attribute("Version") ?? string.Empty))
+            .OrderBy(x => x.Id, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        var orderedExpected = expected
+            .OrderBy(x => x.Id, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        Assert.Equal(orderedExpected, actual);
+    }
+}
