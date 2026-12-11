@@ -64,6 +64,7 @@
                 <DataGridTextColumn Header="等級" Binding="{Binding LevelIcon}" Width="80" ElementStyle="{StaticResource CellTextStyle}"/>
                 <DataGridTextColumn Header="日期和時間" Binding="{Binding EventTime}" Width="190" ElementStyle="{StaticResource CellTextStyle}"/>
                 <DataGridTextColumn Header="事件識別碼" Binding="{Binding EventId}" Width="90" ElementStyle="{StaticResource CellTextStyle}"/>
+                <DataGridTextColumn Header="說明" Binding="{Binding EventTitle}" Width="140" ElementStyle="{StaticResource CellTextStyle}"/>
                 <DataGridTextColumn Header="工作類別" Binding="{Binding Category}" Width="320" ElementStyle="{StaticResource CellTextStyle}"/>
                 <DataGridTextColumn Header="相互關聯識別碼" Binding="{Binding CorrelationId}" Width="*" Foreground="Gray" ElementStyle="{StaticResource CellTextStyle}"/>
             </DataGrid.Columns>

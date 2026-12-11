@@ -32,6 +32,7 @@ public class JobLogEntryViewModel
     public string EventTime => Original.FireTimeUtc.ToLocalTime().ToString("yyyy/M/d tt hh:mm:ss");
     public string Duration => Original.RunTimeMs >= 1000 ? $"{Original.RunTimeMs / 1000.0:0.##} 秒" : $"{Original.RunTimeMs} 毫秒";
     public string EventId => Original.EventId.ToString();
+    public string EventTitle => SchedulerEventDescriptions.GetTitle(Original.EventId);
 
     public string Category
     {

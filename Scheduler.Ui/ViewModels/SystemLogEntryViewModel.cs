@@ -1,3 +1,4 @@
+using Scheduler.Core.Constants;
 using Scheduler.Core.Models;
 using System.Windows;
 using System;
@@ -12,13 +13,14 @@ public class SystemLogEntryViewModel
     public string EventTime => Original.EventTimeUtc.ToLocalTime().ToString("yyyy/M/d tt hh:mm:ss");
     
     public string Target => $"{Original.JobGroup}.{Original.JobName}";
+    public string EventTitle => SchedulerEventDescriptions.GetTitle(Original.EventId);
 
     public string LevelIcon 
     {
         get => Original.EventId switch
         {
             106 or 143 => "✅ 啟用/建立",
-            140 or 144 => "✏️ 更新",
+            140 or 144 or 145 => "✏️ 更新",
             141 or 142 => "⏸️ 刪除/停用",
             _ => "ℹ️ 資訊"
         };
@@ -34,6 +36,7 @@ public class SystemLogEntryViewModel
             142 => "排程任務已停用",
             143 => "排程任務已重新啟用",
             144 => "排程觸發器已重建",
+            145 => "排程任務已重新命名",
             _ => "系統管理事件"
         };
     }

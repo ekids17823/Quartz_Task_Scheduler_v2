@@ -60,6 +60,7 @@
                 <DataGridTextColumn Header="類型" Binding="{Binding LevelIcon}" Width="120" ElementStyle="{StaticResource CellTextStyle}"/>
                 <DataGridTextColumn Header="觸發時間" Binding="{Binding EventTime}" Width="190" ElementStyle="{StaticResource CellTextStyle}"/>
                 <DataGridTextColumn Header="事件 ID" Binding="{Binding Original.EventId}" Width="90" ElementStyle="{StaticResource CellTextStyle}"/>
+                <DataGridTextColumn Header="說明" Binding="{Binding EventTitle}" Width="140" ElementStyle="{StaticResource CellTextStyle}"/>
                 <DataGridTextColumn Header="操作分類" Binding="{Binding Category}" Width="220" ElementStyle="{StaticResource CellTextStyle}"/>
                 <DataGridTextColumn Header="影響目標 (群組.名稱)" Binding="{Binding Target}" Width="280" ElementStyle="{StaticResource CellTextStyle}"/>
                 <DataGridTextColumn Header="操作人員" Binding="{Binding Original.AccountName}" Width="*" Foreground="Gray" ElementStyle="{StaticResource CellTextStyle}"/>

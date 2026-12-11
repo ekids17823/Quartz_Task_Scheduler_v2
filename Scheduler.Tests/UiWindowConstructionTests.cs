@@ -361,6 +361,47 @@ public sealed class UiWindowConstructionTests
         });
     }
 
+    [Fact]
+    public void A7_EventListWindows_HaveDescriptionColumnRightOfEventId_OnSta()
+    {
+        RunOnSta(() =>
+        {
+            var addJobWindow = new AddJobWindow();
+            var logViewerWindow = new LogViewerWindow("G", "N");
+            var systemLogViewerWindow = new SystemLogViewerWindow();
+
+            try
+            {
+                var historyGrid = addJobWindow.FindName("HistoryLogsGrid") as System.Windows.Controls.DataGrid;
+                var logGrid = logViewerWindow.FindName("LogsGrid") as System.Windows.Controls.DataGrid;
+                var sysGrid = systemLogViewerWindow.FindName("LogsGrid") as System.Windows.Controls.DataGrid;
+
+                Assert.NotNull(historyGrid);
+                Assert.NotNull(logGrid);
+                Assert.NotNull(sysGrid);
+
+                AssertDescriptionRightOf(historyGrid!, "事件識別碼");
+                AssertDescriptionRightOf(logGrid!, "事件識別碼");
+                AssertDescriptionRightOf(sysGrid!, "事件 ID");
+            }
+            finally
+            {
+                addJobWindow.Close();
+                logViewerWindow.Close();
+                systemLogViewerWindow.Close();
+            }
+        });
+    }
+
+    private static void AssertDescriptionRightOf(System.Windows.Controls.DataGrid grid, string eventIdHeader)
+    {
+        var headers = grid.Columns.Select(c => c.Header?.ToString()).ToList();
+        int eventIndex = headers.IndexOf(eventIdHeader);
+        int descIndex = headers.IndexOf("說明");
+        Assert.True(eventIndex >= 0, $"找不到欄位 {eventIdHeader}");
+        Assert.Equal(eventIndex + 1, descIndex);
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))
