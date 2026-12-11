@@ -1,0 +1,233 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Scheduler.Core.Helpers;
+using Scheduler.Core.Models;
+using Scheduler.Ui.Services;
+
+namespace Scheduler.Ui.ViewModels;
+
+public partial class JsonImportItemViewModel : ObservableObject
+{
+    public JobExportItem Item { get; }
+
+    [ObservableProperty]
+    private bool _isSelected = true;
+
+    [ObservableProperty]
+    private bool _canSelect = true;
+
+    [ObservableProperty]
+    private string _previewStatus = "待預覽";
+
+    public string JobGroup => Item.JobGroup;
+    public string JobName => Item.JobName;
+    public string TriggerSummary { get; }
+
+    public JsonImportItemViewModel(JobExportItem item)
+    {
+        Item = item;
+        if (item.Triggers == null || item.Triggers.Count == 0)
+        {
+            TriggerSummary = "無排程 (僅手動)";
+        }
+        else if (item.Triggers.Count == 1)
+        {
+            TriggerSummary = TriggerDescriptionHelper.GetDescription(item.Triggers[0]);
+        }
+        else
+        {
+            TriggerSummary = "已定義多個觸發程序";
+        }
+    }
+}
+
+public partial class JsonImportViewModel : ObservableObject
+{
+    private readonly JobExportPackage _package;
+    private readonly SchedulerApiService _apiService;
+    private bool _suppressPreviewOnModeChange;
+
+    public const string ModeSkipExisting = "略過已存在";
+    public const string ModeOverwrite = "覆蓋";
+    public const string ModeCreateOnly = "僅新增";
+
+    public ObservableCollection<JsonImportItemViewModel> Items { get; } = new();
+
+    public IReadOnlyList<string> ConflictModeOptions { get; } = new[]
+    {
+        ModeSkipExisting,
+        ModeOverwrite,
+        ModeCreateOnly
+    };
+
+    [ObservableProperty]
+    private string _selectedConflictMode = ModeSkipExisting;
+
+    [ObservableProperty]
+    private bool _isBusy;
+
+    public JobImportResult? FinalResult { get; private set; }
+    public List<JobExportItem> ImportedItemsSnapshot { get; private set; } = new();
+
+    public JsonImportViewModel(JobExportPackage package, SchedulerApiService? apiService = null)
+    {
+        _package = package ?? new JobExportPackage();
+        _apiService = apiService ?? App.GetSharedApiService();
+
+        foreach (var job in _package.Jobs)
+        {
+            Items.Add(new JsonImportItemViewModel(job));
+        }
+    }
+
+    partial void OnSelectedConflictModeChanged(string value)
+    {
+        if (!_suppressPreviewOnModeChange)
+        {
+            _ = RefreshPreviewAsync();
+        }
+    }
+
+    public string ToApiMode() => SelectedConflictMode switch
+    {
+        ModeOverwrite => "overwrite",
+        ModeCreateOnly => "createOnly",
+        _ => "skipExisting"
+    };
+
+    public void SetConflictModeWithoutAutoRefresh(string modeDisplay)
+    {
+        _suppressPreviewOnModeChange = true;
+        try
+        {
+            SelectedConflictMode = modeDisplay;
+        }
+        finally
+        {
+            _suppressPreviewOnModeChange = false;
+        }
+    }
+
+    public async Task RefreshPreviewAsync()
+    {
+        if (Items.Count == 0)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var pkg = new JobExportPackage
+            {
+                Version = _package.Version,
+                ExportedAtUtc = _package.ExportedAtUtc,
+                Jobs = Items.Select(i => i.Item).ToList()
+            };
+
+            var preview = await _apiService.ImportJobsAsync(pkg, ToApiMode(), dryRun: true);
+            for (int i = 0; i < Items.Count; i++)
+            {
+                var row = Items[i];
+                var detail = i < preview.Details.Count ? preview.Details[i] : null;
+                if (detail == null)
+                {
+                    row.PreviewStatus = "未知";
+                    row.CanSelect = true;
+                    continue;
+                }
+
+                if (string.Equals(detail.Action, "驗證失敗", StringComparison.Ordinal))
+                {
+                    row.PreviewStatus = $"錯誤：{detail.Message}";
+                    row.CanSelect = false;
+                    row.IsSelected = false;
+                }
+                else if (string.Equals(detail.Action, "略過", StringComparison.Ordinal))
+                {
+                    row.PreviewStatus = "略過";
+                    row.CanSelect = true;
+                }
+                else
+                {
+                    row.PreviewStatus = detail.Action; // 新增 / 覆蓋
+                    row.CanSelect = true;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            foreach (var row in Items)
+            {
+                row.PreviewStatus = $"預覽失敗：{ex.Message}";
+            }
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private void SelectAll()
+    {
+        foreach (var item in Items.Where(i => i.CanSelect))
+        {
+            item.IsSelected = true;
+        }
+    }
+
+    [RelayCommand]
+    private void ClearSelection()
+    {
+        foreach (var item in Items)
+        {
+            item.IsSelected = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ExecuteImportAsync(Window? window)
+    {
+        var selectedItems = Items.Where(i => i.IsSelected).ToList();
+        if (selectedItems.Count == 0)
+        {
+            MessageBox.Show("請至少勾選一筆要匯入的排程。", "匯入排程");
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var pkg = new JobExportPackage
+            {
+                Version = _package.Version,
+                ExportedAtUtc = _package.ExportedAtUtc,
+                Jobs = selectedItems.Select(i => i.Item).ToList()
+            };
+
+            FinalResult = await _apiService.ImportJobsAsync(pkg, ToApiMode(), dryRun: false);
+            ImportedItemsSnapshot = selectedItems.Select(i => i.Item).ToList();
+
+            if (window != null)
+            {
+                window.DialogResult = true;
+                window.Close();
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"匯入失敗: {ex.Message}", "匯入失敗");
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+}

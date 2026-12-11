@@ -1,0 +1,76 @@
+<ui:FluentWindow x:Class="Scheduler.Ui.JsonImportWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        xmlns:controls="clr-namespace:Scheduler.Ui.Controls"
+        Title="匯入排程" Height="640" Width="960" MinHeight="480" MinWidth="720"
+        Icon="pack://application:,,,/Scheduler.Ui;component/Assets/scheduler-ui.ico"
+        WindowStartupLocation="CenterOwner" Loaded="Window_Loaded"
+        ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica" WindowCornerPreference="Round">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Grid.Row="0" Title="匯入排程">
+            <ui:TitleBar.Icon>
+                <ui:ImageIcon Source="pack://application:,,,/Scheduler.Ui;component/Assets/scheduler-ui.ico" Width="16" Height="16"/>
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
+
+        <Grid Grid.Row="1" Margin="20,0,20,10">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
+                <ui:Button Content="全選" Command="{Binding SelectAllCommand}" Margin="0,0,8,0"/>
+                <ui:Button Content="取消全選" Command="{Binding ClearSelectionCommand}" Margin="0,0,16,0"/>
+                <TextBlock Text="{Binding Items.Count, StringFormat=共 \{0\} 筆}" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+            </StackPanel>
+
+            <DataGrid x:Name="ImportPreviewGrid" Grid.Row="1" ItemsSource="{Binding Items}"
+                      AutoGenerateColumns="False" CanUserAddRows="False" SelectionMode="Single"
+                      RowHeight="30" HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+                <DataGrid.Resources>
+                    <Style x:Key="CellTextStyle" TargetType="TextBlock">
+                        <Setter Property="VerticalAlignment" Value="Center"/>
+                        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                        <Setter Property="TextAlignment" Value="Left"/>
+                        <Setter Property="Margin" Value="8,0,8,0"/>
+                        <Setter Property="controls:TruncatedTextToolTipBehavior.AutoToolTipWhenTruncated" Value="True"/>
+                    </Style>
+                </DataGrid.Resources>
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="匯入" Width="60">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                          IsEnabled="{Binding CanSelect}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="群組" Binding="{Binding JobGroup}" IsReadOnly="True" Width="160" ElementStyle="{StaticResource CellTextStyle}"/>
+                    <DataGridTextColumn Header="名稱" Binding="{Binding JobName}" IsReadOnly="True" Width="180" ElementStyle="{StaticResource CellTextStyle}"/>
+                    <DataGridTextColumn Header="觸發程序" Binding="{Binding TriggerSummary}" IsReadOnly="True" Width="280" ElementStyle="{StaticResource CellTextStyle}"/>
+                    <DataGridTextColumn Header="結果預覽" Binding="{Binding PreviewStatus}" IsReadOnly="True" Width="*" ElementStyle="{StaticResource CellTextStyle}"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,12,0,0">
+                <TextBlock Text="同名處理：" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <ComboBox x:Name="ConflictModeComboBox" ItemsSource="{Binding ConflictModeOptions}" SelectedItem="{Binding SelectedConflictMode}" Width="160"/>
+            </StackPanel>
+        </Grid>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,20,20">
+            <ui:Button x:Name="ImportConfirmButton" Appearance="Primary" Content="匯入" Command="{Binding ExecuteImportCommand}"
+                       CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}" Width="100" Margin="0,0,10,0"/>
+            <ui:Button Content="取消" Click="Cancel_Click" Width="80"/>
+        </StackPanel>
+    </Grid>
+</ui:FluentWindow>

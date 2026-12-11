@@ -135,4 +135,132 @@ public sealed class BatchOperationsTests
         Assert.Contains(vm.SelectedJobs, j => j.JobName == "Job1");
         Assert.Contains(vm.SelectedJobs, j => j.JobName == "Job2");
     }
+
+    [Fact]
+    public async Task A3_JsonImportViewModel_DefaultsSkipExisting_UpdatesPreviewAndRespectsSelection()
+    {
+        var recordedUrls = new List<string>();
+        string? lastBody = null;
+
+        var handler = new StubHandler(req =>
+        {
+            recordedUrls.Add(req.RequestUri!.PathAndQuery);
+            lastBody = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+
+            bool isDryRun = req.RequestUri.PathAndQuery.Contains("dryRun=true");
+            var mode = req.RequestUri.PathAndQuery.Contains("overwrite") ? "覆蓋"
+                : req.RequestUri.PathAndQuery.Contains("createOnly") ? "驗證失敗" : "略過";
+
+            var result = new JobImportResult
+            {
+                DryRun = isDryRun,
+                Details =
+                {
+                    new JobImportDetail { JobKey = "G/Existing", Action = mode, Message = mode == "驗證失敗" ? "排程已存在。" : "ok" },
+                    new JobImportDetail { JobKey = "G/Invalid", Action = "驗證失敗", Message = "執行檔路徑為必填欄位。" }
+                }
+            };
+            var json = System.Text.Json.JsonSerializer.Serialize(result);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json") };
+        });
+
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1:5196/") };
+        var api = new SchedulerApiService(http);
+
+        var package = new JobExportPackage
+        {
+            Jobs =
+            {
+                new JobExportItem { JobGroup = "G", JobName = "Existing", FileName = "cmd.exe" },
+                new JobExportItem { JobGroup = "G", JobName = "Invalid", FileName = "" }
+            }
+        };
+
+        var vm = new JsonImportViewModel(package, api);
+        Assert.Equal("略過已存在", vm.SelectedConflictMode);
+        Assert.Equal("skipExisting", vm.ToApiMode());
+
+        await vm.RefreshPreviewAsync();
+        Assert.Contains("mode=skipExisting&dryRun=true", recordedUrls[0]);
+        Assert.Equal("略過", vm.Items[0].PreviewStatus);
+        Assert.StartsWith("錯誤：", vm.Items[1].PreviewStatus);
+        Assert.False(vm.Items[1].CanSelect);
+        Assert.False(vm.Items[1].IsSelected);
+
+        // 切換同名處理為覆蓋並手動觸發預覽
+        vm.SetConflictModeWithoutAutoRefresh(JsonImportViewModel.ModeOverwrite);
+        await vm.RefreshPreviewAsync();
+        Assert.Contains("mode=overwrite&dryRun=true", recordedUrls[1]);
+        Assert.Equal("覆蓋", vm.Items[0].PreviewStatus);
+
+        // 執行正式匯入（dryRun=false）只送出有勾選的項目
+        await vm.ExecuteImportCommand.ExecuteAsync(null);
+        Assert.Contains("mode=overwrite&dryRun=false", recordedUrls[2]);
+        Assert.NotNull(lastBody);
+        Assert.Contains("Existing", lastBody);
+        Assert.DoesNotContain("Invalid", lastBody);
+    }
+}
+
+[Collection("ApiIntegration")]
+public sealed class JsonImportApiTests
+{
+    private readonly HttpClient _client;
+
+    public JsonImportApiTests(JobsApiIntegrationFixture fixture) => _client = fixture.Client;
+
+    [Fact]
+    public async Task A3_ImportApi_ThreeModesAndDryRun_WorkCorrectly()
+    {
+        string uid = Guid.NewGuid().ToString("N")[..8];
+        string group = $"A3Api_{uid}";
+        string existingName = "ExistJob";
+        string newName = "NewJob";
+
+        // 先建立既有排程
+        var initReq = new ScheduleRequest
+        {
+            JobGroup = group,
+            JobName = existingName,
+            FileName = "cmd.exe",
+            Arguments = "/c echo original",
+            IsHidden = true
+        };
+        (await System.Net.Http.Json.HttpClientJsonExtensions.PostAsJsonAsync(_client, "/api/jobs", initReq)).EnsureSuccessStatusCode();
+
+        var pkg = new JobExportPackage
+        {
+            Jobs =
+            {
+                new JobExportItem { JobGroup = group, JobName = existingName, FileName = "cmd.exe", Arguments = "/c echo updated", IsHidden = true },
+                new JobExportItem { JobGroup = group, JobName = newName, FileName = "cmd.exe", Arguments = "/c echo brandnew", IsHidden = true }
+            }
+        };
+
+        // 1. skipExisting + dryRun=true 不寫入資料庫
+        var dryResp = await System.Net.Http.Json.HttpClientJsonExtensions.PostAsJsonAsync(_client, "/api/jobs/import?mode=skipExisting&dryRun=true", pkg);
+        dryResp.EnsureSuccessStatusCode();
+        var dryRes = await System.Net.Http.Json.HttpContentJsonExtensions.ReadFromJsonAsync<JobImportResult>(dryResp.Content);
+        Assert.Equal(1, dryRes!.SkippedCount);
+        Assert.Equal(1, dryRes.ImportedCount);
+
+        var jobsAfterDry = await System.Net.Http.Json.HttpClientJsonExtensions.GetFromJsonAsync<List<JobInfo>>(_client, "/api/jobs");
+        Assert.DoesNotContain(jobsAfterDry!, j => j.JobGroup == group && j.JobName == newName);
+
+        // 2. createOnly -> Existing 失敗，New 成功
+        var createResp = await System.Net.Http.Json.HttpClientJsonExtensions.PostAsJsonAsync(_client, "/api/jobs/import?mode=createOnly&dryRun=false", pkg);
+        createResp.EnsureSuccessStatusCode();
+        var createRes = await System.Net.Http.Json.HttpContentJsonExtensions.ReadFromJsonAsync<JobImportResult>(createResp.Content);
+        Assert.Equal(1, createRes!.FailedCount);
+        Assert.Equal(1, createRes.ImportedCount);
+
+        // 3. overwrite -> Existing 被覆蓋
+        var overResp = await System.Net.Http.Json.HttpClientJsonExtensions.PostAsJsonAsync(_client, "/api/jobs/import?mode=overwrite&dryRun=false", pkg);
+        overResp.EnsureSuccessStatusCode();
+        var overRes = await System.Net.Http.Json.HttpContentJsonExtensions.ReadFromJsonAsync<JobImportResult>(overResp.Content);
+        Assert.Equal(2, overRes!.ImportedCount);
+        var jobsAfterOver = await System.Net.Http.Json.HttpClientJsonExtensions.GetFromJsonAsync<List<JobInfo>>(_client, "/api/jobs");
+        var updatedExist = Assert.Single(jobsAfterOver!, j => j.JobGroup == group && j.JobName == existingName);
+        Assert.Equal("/c echo updated", updatedExist.Arguments);
+    }
 }

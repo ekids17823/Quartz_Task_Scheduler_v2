@@ -1439,6 +1439,53 @@ public sealed class UiWindowConstructionTests
         }
     }
 
+    [Fact]
+    public void A3_JsonImportWindow_ConstructsOnSta()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"A3_Win_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            RunOnSta(() =>
+            {
+                var pkg = new JobExportPackage
+                {
+                    Jobs = { new JobExportItem { JobGroup = "G", JobName = "Demo", FileName = "cmd.exe" } }
+                };
+                var vm = new JsonImportViewModel(pkg);
+                var win = new JsonImportWindow(vm, store);
+
+                try
+                {
+                    win.ApplyTemplate();
+                    if (win.Content is FrameworkElement content)
+                    {
+                        content.Measure(new Size(960, 640));
+                        content.Arrange(new Rect(0, 0, 960, 640));
+                        content.UpdateLayout();
+                    }
+
+                    Assert.Equal("匯入排程", win.Title);
+                    Assert.Equal("略過已存在", vm.SelectedConflictMode);
+                    var combo = win.FindName("ConflictModeComboBox") as ComboBox;
+                    Assert.NotNull(combo);
+                    System.Windows.Data.BindingOperations.GetBindingExpression(combo!, ItemsControl.ItemsSourceProperty)?.UpdateTarget();
+                    Assert.Equal(3, combo!.Items.Count);
+                }
+                finally
+                {
+                    win.Close();
+                }
+            });
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))

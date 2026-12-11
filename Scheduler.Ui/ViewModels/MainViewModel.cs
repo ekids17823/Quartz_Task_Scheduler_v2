@@ -1036,23 +1036,30 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
                 return;
             }
 
-            var confirm = System.Windows.MessageBox.Show(
-                $"即將匯入 {package.Jobs.Count} 筆排程；若名稱與群組相同，會更新既有排程。是否繼續？",
-                "確認匯入",
-                System.Windows.MessageBoxButton.YesNo,
-                System.Windows.MessageBoxImage.Question);
-            if (confirm != System.Windows.MessageBoxResult.Yes)
+            var window = new JsonImportWindow(package, _apiService);
+            if (window.ShowDialog() != true || window.ViewModel.FinalResult == null)
             {
                 return;
             }
 
-            var result = await _apiService.ImportJobsAsync(package);
+            var result = window.ViewModel.FinalResult;
             await LoadJobsAsync();
 
-            var message = $"匯入完成：成功 {result.ImportedCount} 筆，失敗 {result.FailedCount} 筆。";
-            if (result.Errors.Count > 0)
+            var detailLines = result.Details
+                .Take(15)
+                .Select(d => string.IsNullOrWhiteSpace(d.Message)
+                    ? $"• {d.JobKey}：{d.Action}"
+                    : $"• {d.JobKey}：{d.Action}（{d.Message}）")
+                .ToList();
+            if (result.Details.Count > 15)
             {
-                message += $"{Environment.NewLine}{Environment.NewLine}{string.Join(Environment.NewLine, result.Errors.Take(5))}";
+                detailLines.Add($"…另有 {result.Details.Count - 15} 筆");
+            }
+
+            var message = $"匯入完成：成功 {result.ImportedCount} 筆、略過 {result.SkippedCount} 筆、失敗 {result.FailedCount} 筆。";
+            if (detailLines.Count > 0)
+            {
+                message += $"{Environment.NewLine}{Environment.NewLine}{string.Join(Environment.NewLine, detailLines)}";
             }
 
             System.Windows.MessageBox.Show(message, "匯入完成");
