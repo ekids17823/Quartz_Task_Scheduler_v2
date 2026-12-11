@@ -256,7 +256,7 @@ public static class WindowsTaskXmlConverter
         };
 
         var userId = ChildValue(principal, "UserId");
-        if (!string.IsNullOrWhiteSpace(userId))
+        if (!string.IsNullOrWhiteSpace(userId) && !IsCurrentProcessAccount(userId))
         {
             hasDropped = true;
             notes.Add($"指定執行帳號 (UserId={userId.Trim()})：捨棄（改由 API 執行帳號執行）");
@@ -270,6 +270,41 @@ public static class WindowsTaskXmlConverter
         }
 
         return isHidden;
+    }
+
+    /// <summary>
+    /// 判斷工作指定的執行帳號是否就是 API 目前的執行帳號（比對 SID、網域\帳號或帳號名稱，不分大小寫）。
+    /// 相同帳號時沒有任何設定被捨棄，因此不寫入 Notes、不影響轉換狀態。
+    /// </summary>
+    internal static bool IsCurrentProcessAccount(string userId)
+    {
+        var candidate = userId.Trim();
+        if (candidate.Length == 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+                if (string.Equals(candidate, identity.User?.Value, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(candidate, identity.Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+        catch
+        {
+        }
+
+        var domainAccount = $"{Environment.UserDomainName}\\{Environment.UserName}";
+        var machineAccount = $"{Environment.MachineName}\\{Environment.UserName}";
+        return string.Equals(candidate, domainAccount, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(candidate, machineAccount, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(candidate, Environment.UserName, StringComparison.OrdinalIgnoreCase);
     }
 
     private sealed record ParsedSettings(

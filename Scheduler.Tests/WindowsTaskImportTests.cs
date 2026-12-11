@@ -457,7 +457,7 @@ public sealed class WindowsTaskImportTests
             Assert.Equal("Full", converted[0].Status);
             Assert.NotNull(converted[0].Request);
             Assert.Equal("公司", converted[0].Request!.JobGroup);
-            Assert.Equal("FakeDaily", converted[0].Request.JobName);
+            Assert.Equal("FakeDaily", converted[0].Request!.JobName);
             Assert.Equal("Unsupported", converted[1].Status);
 
             // 確認沒有寫入任何排程到系統資料庫
@@ -659,5 +659,42 @@ public sealed class WindowsTaskImportTests
             dir = dir.Parent;
         }
         throw new DirectoryNotFoundException("找不到 Scheduler.Tests/TestData/WindowsTasks");
+    }
+
+    [Fact]
+    public void M5_PrincipalUserId_SameAsApiAccount_IsNotDropped_DifferentAccountIsDropped()
+    {
+        string BuildXml(string userId) => $"""
+            <?xml version="1.0" encoding="UTF-16"?>
+            <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+              <Triggers>
+                <CalendarTrigger>
+                  <StartBoundary>2030-01-01T08:00:00</StartBoundary>
+                  <ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay>
+                </CalendarTrigger>
+              </Triggers>
+              <Principals>
+                <Principal id="Author">
+                  <UserId>{userId}</UserId>
+                  <LogonType>InteractiveToken</LogonType>
+                </Principal>
+              </Principals>
+              <Actions Context="Author"><Exec><Command>C:\Tasks\daily.exe</Command></Exec></Actions>
+            </Task>
+            """;
+
+        var currentSid = System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value;
+        var currentName = $"{Environment.UserDomainName}\\{Environment.UserName}";
+
+        foreach (var sameAccount in new[] { currentSid, currentName, currentName.ToUpperInvariant() })
+        {
+            var conv = WindowsTaskXmlConverter.Convert(@"\M5\Same", BuildXml(sameAccount));
+            Assert.Equal("Full", conv.Status);
+            Assert.DoesNotContain(conv.Notes, n => n.Contains("指定執行帳號"));
+        }
+
+        var other = WindowsTaskXmlConverter.Convert(@"\M5\Other", BuildXml(@"DEMO\SomeoneElse"));
+        Assert.Equal("Partial", other.Status);
+        Assert.Contains(other.Notes, n => n.Contains("指定執行帳號"));
     }
 }
