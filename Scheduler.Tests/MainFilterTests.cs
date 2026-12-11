@@ -98,6 +98,33 @@ public sealed class MainFilterTests
         Assert.Equal("顯示 1 / 共 5 筆", vm.FilterCountText);
     }
 
+    [Theory]
+    [InlineData("成功執行 (0)", LastResultKind.Success)]
+    [InlineData("執行失敗 (1)", LastResultKind.Failed)]
+    [InlineData("執行失敗", LastResultKind.Failed)]
+    [InlineData("已終止", LastResultKind.Failed)]
+    [InlineData("錯過排程", LastResultKind.Missed)]
+    [InlineData("超過補跑時間窗略過", LastResultKind.Missed)]
+    [InlineData("依並發規則略過", LastResultKind.Skipped)]
+    [InlineData("依每週間隔規則略過", LastResultKind.Skipped)]
+    [InlineData("已停用略過", LastResultKind.Skipped)]
+    [InlineData("(從未執行)", LastResultKind.NeverRun)]
+    [InlineData(null, LastResultKind.NeverRun)]
+    public void B5_ClassifyLastRunResult_MatchesSpecAndStatusFilter(string? resultText, LastResultKind expected)
+    {
+        Assert.Equal(expected, JobItemViewModel.ClassifyLastRunResult(resultText));
+
+        var vm = new JobItemViewModel();
+        vm.UpdateFromInfo(new JobInfo
+        {
+            JobName = "TestJob",
+            JobGroup = "Default",
+            State = "就緒",
+            LastRunResult = resultText
+        });
+        Assert.Equal(expected, vm.LastResultKind);
+    }
+
     private static List<JobInfo> BuildSampleJobs()
     {
         return new List<JobInfo>

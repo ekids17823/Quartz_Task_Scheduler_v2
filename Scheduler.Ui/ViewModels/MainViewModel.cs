@@ -460,11 +460,8 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             null or "" or "全部" => true,
             "就緒" or "執行中" or "已停用" => string.Equals(job.State, statusFilter, StringComparison.Ordinal),
-            "上次失敗" => !string.IsNullOrEmpty(job.LastRunResult)
-                && (job.LastRunResult.StartsWith("執行失敗", StringComparison.Ordinal)
-                    || string.Equals(job.LastRunResult, "已終止", StringComparison.Ordinal)),
-            "上次錯過" => string.Equals(job.LastRunResult, "錯過排程", StringComparison.Ordinal)
-                || (job.LastRunResult?.Contains("超過補跑時間窗", StringComparison.Ordinal) == true),
+            "上次失敗" => JobItemViewModel.ClassifyLastRunResult(job.LastRunResult) == LastResultKind.Failed,
+            "上次錯過" => JobItemViewModel.ClassifyLastRunResult(job.LastRunResult) == LastResultKind.Missed,
             _ => true
         };
     }

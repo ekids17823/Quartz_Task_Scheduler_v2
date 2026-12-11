@@ -525,6 +525,45 @@ public sealed class UiWindowConstructionTests
         }
     }
 
+    [Fact]
+    public async Task B5_MainWindow_LastRunResultTemplateAndDisabledStyle_OnSta()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"B5_MainWin_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            await RunOnStaAsync(async () =>
+            {
+                var win = new MainWindow(store);
+                try
+                {
+                    var grid = (DataGrid)win.FindName("JobsDataGrid");
+                    var lastResultCol = grid.Columns.First(c => c.Header?.ToString() == "上次執行結果");
+                    var stateCol = Assert.IsType<DataGridTextColumn>(grid.Columns.First(c => c.Header?.ToString() == "狀態"));
+
+                    Assert.IsType<DataGridTemplateColumn>(lastResultCol);
+                    Assert.Equal("LastRunResult", lastResultCol.SortMemberPath);
+                    Assert.NotNull(stateCol.ElementStyle);
+
+                    if (win.DataContext is MainViewModel vm)
+                    {
+                        await vm.DisposeAsync();
+                    }
+                }
+                finally
+                {
+                    win.Close();
+                }
+            });
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))

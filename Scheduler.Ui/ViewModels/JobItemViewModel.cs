@@ -4,6 +4,15 @@ using System;
 
 namespace Scheduler.Ui.ViewModels;
 
+public enum LastResultKind
+{
+    NeverRun,
+    Success,
+    Failed,
+    Missed,
+    Skipped
+}
+
 public partial class JobItemViewModel : ObservableObject
 {
     [ObservableProperty]
@@ -78,7 +87,45 @@ public partial class JobItemViewModel : ObservableObject
     private string _successExitCodes = "0";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LastResultKind))]
     private string _lastRunResult = "(尚未讀取紀錄)";
+
+    public LastResultKind LastResultKind => ClassifyLastRunResult(LastRunResult);
+
+    public static LastResultKind ClassifyLastRunResult(string? lastRunResult)
+    {
+        if (string.IsNullOrWhiteSpace(lastRunResult)
+            || string.Equals(lastRunResult, "(從未執行)", StringComparison.Ordinal)
+            || string.Equals(lastRunResult, "(尚未讀取紀錄)", StringComparison.Ordinal))
+        {
+            return LastResultKind.NeverRun;
+        }
+
+        if (lastRunResult.StartsWith("成功執行", StringComparison.Ordinal))
+        {
+            return LastResultKind.Success;
+        }
+
+        if (lastRunResult.StartsWith("執行失敗", StringComparison.Ordinal)
+            || string.Equals(lastRunResult, "已終止", StringComparison.Ordinal))
+        {
+            return LastResultKind.Failed;
+        }
+
+        if (string.Equals(lastRunResult, "錯過排程", StringComparison.Ordinal)
+            || lastRunResult.Contains("超過補跑時間窗", StringComparison.Ordinal))
+        {
+            return LastResultKind.Missed;
+        }
+
+        if ((lastRunResult.StartsWith("依", StringComparison.Ordinal) && lastRunResult.Contains("略過", StringComparison.Ordinal))
+            || string.Equals(lastRunResult, "已停用略過", StringComparison.Ordinal))
+        {
+            return LastResultKind.Skipped;
+        }
+
+        return LastResultKind.NeverRun;
+    }
 
     [ObservableProperty]
     private string _author = string.Empty;

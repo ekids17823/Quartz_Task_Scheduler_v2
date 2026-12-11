@@ -223,16 +223,78 @@
                             <Setter Property="HorizontalAlignment" Value="Left"/>
                             <Setter Property="Margin" Value="10,0,10,0"/>
                         </Style>
+                        <Style x:Key="StateCellTextStyle" TargetType="TextBlock" BasedOn="{StaticResource CellTextStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsDisabledState}" Value="True">
+                                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
                     </DataGrid.Resources>
                     
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="名稱" Binding="{Binding JobName}" Width="150" ElementStyle="{StaticResource CellTextStyle}"/>
                         <DataGridTextColumn Header="群組" Binding="{Binding JobGroup}" Width="140" ElementStyle="{StaticResource CellTextStyle}"/>
-                        <DataGridTextColumn Header="狀態" Binding="{Binding State}" Width="80" ElementStyle="{StaticResource CellTextStyle}"/>
+                        <DataGridTextColumn Header="狀態" Binding="{Binding State}" Width="80" ElementStyle="{StaticResource StateCellTextStyle}"/>
                         <DataGridTextColumn Header="觸發程序" Binding="{Binding TriggerDescription}" Width="350" ElementStyle="{StaticResource CellTextStyle}"/>
                         <DataGridTextColumn Header="下次執行時間" Binding="{Binding NextFireTime, StringFormat=\{0:yyyy/MM/dd HH:mm:ss\}, TargetNullValue='無'}" Width="160" ElementStyle="{StaticResource CellTextStyle}"/>
                         <DataGridTextColumn Header="上次執行時間" Binding="{Binding PreviousFireTime, StringFormat=\{0:yyyy/MM/dd HH:mm:ss\}, TargetNullValue='無'}" Width="160" ElementStyle="{StaticResource CellTextStyle}"/>
-                        <DataGridTextColumn Header="上次執行結果" Binding="{Binding LastRunResult}" Width="200" ElementStyle="{StaticResource CellTextStyle}" />
+                        <DataGridTemplateColumn Header="上次執行結果" SortMemberPath="LastRunResult" Width="210">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate DataType="{x:Type vm:JobItemViewModel}">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,10,0">
+                                        <ui:SymbolIcon Width="16" Height="16" FontSize="16" VerticalAlignment="Center" Margin="0,0,6,0">
+                                            <ui:SymbolIcon.Style>
+                                                <Style TargetType="ui:SymbolIcon">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Setter Property="Symbol" Value="Info24"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding LastResultKind}" Value="{x:Static vm:LastResultKind.Success}">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                            <Setter Property="Symbol" Value="CheckmarkCircle24"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding LastResultKind}" Value="{x:Static vm:LastResultKind.Failed}">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                            <Setter Property="Symbol" Value="ErrorCircle24"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding LastResultKind}" Value="{x:Static vm:LastResultKind.Missed}">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                            <Setter Property="Symbol" Value="Clock24"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding LastResultKind}" Value="{x:Static vm:LastResultKind.Skipped}">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                            <Setter Property="Symbol" Value="ArrowForward24"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ui:SymbolIcon.Style>
+                                        </ui:SymbolIcon>
+                                        <TextBlock Text="{Binding LastRunResult}" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding LastResultKind}" Value="{x:Static vm:LastResultKind.Success}">
+                                                            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding LastResultKind}" Value="{x:Static vm:LastResultKind.Failed}">
+                                                            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding LastResultKind}" Value="{x:Static vm:LastResultKind.Missed}">
+                                                            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
                         <DataGridTextColumn Header="作者" Binding="{Binding Author}" Width="150" ElementStyle="{StaticResource CellTextStyle}" />
                         <DataGridTextColumn Header="建立日期" Binding="{Binding CreationDate, StringFormat=\{0:yyyy/MM/dd HH:mm:ss\}}" Width="160" ElementStyle="{StaticResource CellTextStyle}" />
                         <DataGridTextColumn Header="描述" Binding="{Binding DisplayDescription}" Width="*" MinWidth="200" ElementStyle="{StaticResource CellTextStyle}"/>
