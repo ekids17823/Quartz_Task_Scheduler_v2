@@ -32,7 +32,16 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     public ObservableCollection<JobItemViewModel> Jobs { get; } = new();
     public ICollectionView JobsView { get; }
+    public ObservableCollection<JobItemViewModel> SelectedJobs { get; } = new();
     public ObservableCollection<GroupTreeNodeViewModel> GroupTreeRoots { get; } = new();
+
+    public event Action<IReadOnlyList<JobItemViewModel>>? RestoreMultiSelectionRequested;
+
+    [ObservableProperty]
+    private bool _isBatchRunning;
+
+    [ObservableProperty]
+    private string _batchProgressText = string.Empty;
 
     [ObservableProperty]
     private string? _selectedGroupPath;
@@ -339,6 +348,8 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             SelectedJob = null;
         }
 
+        PruneSelectedJobsAfterFilter();
+
         var nextGroupPath = GroupTreeBuilder.SyncTree(
             GroupTreeRoots,
             Jobs.Select(j => j.JobGroup),
@@ -407,9 +418,53 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             SelectedJob = null;
         }
 
+        PruneSelectedJobsAfterFilter();
         UpdateFilterCount();
         NotifySelectionCommands();
     }
+
+    private void PruneSelectedJobsAfterFilter()
+    {
+        var kept = SelectedJobs
+            .Where(j => Jobs.Contains(j) && FilterJob(j))
+            .ToList();
+
+        if (kept.Count != SelectedJobs.Count)
+        {
+            SelectedJobs.Clear();
+            foreach (var item in kept)
+            {
+                SelectedJobs.Add(item);
+            }
+        }
+
+        if (SelectedJob == null && kept.Count > 0)
+        {
+            SelectedJob = kept[0];
+        }
+
+        if (kept.Count > 0)
+        {
+            RestoreMultiSelectionRequested?.Invoke(kept);
+        }
+    }
+
+    public void SetSelectedJobs(IEnumerable<JobItemViewModel> selectedItems)
+    {
+        SelectedJobs.Clear();
+        foreach (var item in selectedItems)
+        {
+            if (item != null && !SelectedJobs.Contains(item))
+            {
+                SelectedJobs.Add(item);
+            }
+        }
+
+        OnPropertyChanged(nameof(IsMultiSelect));
+        NotifySelectionCommands();
+    }
+
+    public bool IsMultiSelect => SelectedJobs.Count > 1;
 
     private void UpdateFilterCount()
     {
@@ -496,11 +551,31 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     partial void OnSelectedJobChanged(JobItemViewModel? value)
     {
+        if (SelectedJobs.Count <= 1)
+        {
+            SelectedJobs.Clear();
+            if (value != null)
+            {
+                SelectedJobs.Add(value);
+            }
+        }
+
+        OnPropertyChanged(nameof(IsMultiSelect));
+        NotifySelectionCommands();
+    }
+
+    partial void OnIsBatchRunningChanged(bool value)
+    {
         NotifySelectionCommands();
     }
 
     private void NotifySelectionCommands()
     {
+        LoadJobsCommand.NotifyCanExecuteChanged();
+        OpenAddJobCommand.NotifyCanExecuteChanged();
+        ImportJobsCommand.NotifyCanExecuteChanged();
+        OpenWindowsImportCommand.NotifyCanExecuteChanged();
+        ExportAllJobsCommand.NotifyCanExecuteChanged();
         RunJobCommand.NotifyCanExecuteChanged();
         EndJobCommand.NotifyCanExecuteChanged();
         DisableJobCommand.NotifyCanExecuteChanged();
@@ -512,11 +587,38 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         ExportSelectedJobCommand.NotifyCanExecuteChanged();
     }
 
-    private bool HasSelectedJob() => SelectedJob != null;
-    private bool CanUseActiveJob() => SelectedJob?.IsActiveState == true;
-    private bool CanEnableSelectedJob() => SelectedJob?.IsDisabledState == true;
+    private bool CanStartNewAction() => !IsBatchRunning;
+    private bool HasSelectedJob() => !IsBatchRunning && SelectedJob != null && SelectedJobs.Count <= 1;
+    private bool HasAnySelectedJob() => !IsBatchRunning && (SelectedJobs.Count > 0 || SelectedJob != null);
+    private bool CanUseActiveJob()
+    {
+        if (IsBatchRunning) return false;
+        var targets = GetTargetJobs();
+        return targets.Count > 1
+            ? targets.Any(j => j.IsActiveState)
+            : SelectedJob?.IsActiveState == true;
+    }
 
-    [RelayCommand]
+    private bool CanEnableSelectedJob()
+    {
+        if (IsBatchRunning) return false;
+        var targets = GetTargetJobs();
+        return targets.Count > 1
+            ? targets.Any(j => j.IsDisabledState)
+            : SelectedJob?.IsDisabledState == true;
+    }
+
+    private List<JobItemViewModel> GetTargetJobs()
+    {
+        if (SelectedJobs.Count > 0)
+        {
+            return SelectedJobs.ToList();
+        }
+
+        return SelectedJob != null ? new List<JobItemViewModel> { SelectedJob } : new List<JobItemViewModel>();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanStartNewAction))]
     private void OpenAddJob()
     {
         var window = new AddJobWindow(apiService: _apiService);
@@ -584,83 +686,239 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     [RelayCommand(CanExecute = nameof(CanUseActiveJob))]
     private async Task RunJobAsync()
     {
-        if (SelectedJob == null) return;
-        try
+        var targets = GetTargetJobs();
+        if (targets.Count == 0) return;
+
+        if (targets.Count == 1)
         {
-            await _apiService.TriggerJobAsync(SelectedJob.JobGroup, SelectedJob.JobName);
-            await LoadJobsAsync();
+            var single = targets[0];
+            try
+            {
+                await _apiService.TriggerJobAsync(single.JobGroup, single.JobName);
+                await LoadJobsAsync();
+            }
+            catch (Exception ex)
+            {
+                System.Windows.MessageBox.Show($"執行失敗: {ex.Message}");
+            }
+            return;
         }
-        catch (Exception ex)
-        {
-            System.Windows.MessageBox.Show($"執行失敗: {ex.Message}");
-        }
+
+        var result = await RunBatchAsync(
+            targets,
+            j => j.IsActiveState,
+            j => _apiService.TriggerJobAsync(j.JobGroup, j.JobName));
+        await LoadJobsAsync();
+        ShowBatchResultDialog("批次執行結果", result);
     }
 
     [RelayCommand(CanExecute = nameof(CanUseActiveJob))]
     private async Task EndJobAsync()
     {
-        if (SelectedJob == null) return;
-        var r = System.Windows.MessageBox.Show($"您確定要強制結束正在執行的排程「{SelectedJob.JobName}」嗎？這會傳送中斷訊號給程序。", "確認結束", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning);
-        if (r != System.Windows.MessageBoxResult.Yes) return;
+        var targets = GetTargetJobs();
+        if (targets.Count == 0) return;
 
-        try
+        if (targets.Count == 1)
         {
-            await _apiService.InterruptJobAsync(SelectedJob.JobGroup, SelectedJob.JobName);
-            await Task.Delay(1000);
-            await LoadJobsAsync();
+            var single = targets[0];
+            var r = System.Windows.MessageBox.Show($"您確定要強制結束正在執行的排程「{single.JobName}」嗎？這會傳送中斷訊號給程序。", "確認結束", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning);
+            if (r != System.Windows.MessageBoxResult.Yes) return;
+
+            try
+            {
+                await _apiService.InterruptJobAsync(single.JobGroup, single.JobName);
+                await Task.Delay(1000);
+                await LoadJobsAsync();
+            }
+            catch (Exception ex)
+            {
+                System.Windows.MessageBox.Show($"結束失敗: {ex.Message}");
+            }
+            return;
         }
-        catch (Exception ex)
-        {
-            System.Windows.MessageBox.Show($"結束失敗: {ex.Message}");
-        }
+
+        var result = await RunBatchAsync(
+            targets,
+            j => j.IsActiveState,
+            j => _apiService.InterruptJobAsync(j.JobGroup, j.JobName));
+        await LoadJobsAsync();
+        ShowBatchResultDialog("批次結束結果", result);
     }
 
     [RelayCommand(CanExecute = nameof(CanUseActiveJob))]
     private async Task DisableJobAsync()
     {
-        if (SelectedJob == null) return;
-        try
+        var targets = GetTargetJobs();
+        if (targets.Count == 0) return;
+
+        if (targets.Count == 1)
         {
-            await _apiService.PauseJobAsync(SelectedJob.JobGroup, SelectedJob.JobName);
-            await LoadJobsAsync();
+            var single = targets[0];
+            try
+            {
+                await _apiService.PauseJobAsync(single.JobGroup, single.JobName);
+                await LoadJobsAsync();
+            }
+            catch (Exception ex)
+            {
+                System.Windows.MessageBox.Show($"停用失敗: {ex.Message}");
+            }
+            return;
         }
-        catch (Exception ex)
-        {
-            System.Windows.MessageBox.Show($"停用失敗: {ex.Message}");
-        }
+
+        var result = await RunBatchAsync(
+            targets,
+            j => j.IsActiveState,
+            j => _apiService.PauseJobAsync(j.JobGroup, j.JobName));
+        await LoadJobsAsync();
+        ShowBatchResultDialog("批次停用結果", result);
     }
 
     [RelayCommand(CanExecute = nameof(CanEnableSelectedJob))]
     private async Task EnableJobAsync()
     {
-        if (SelectedJob == null) return;
-        try
+        var targets = GetTargetJobs();
+        if (targets.Count == 0) return;
+
+        if (targets.Count == 1)
         {
-            await _apiService.ResumeJobAsync(SelectedJob.JobGroup, SelectedJob.JobName);
-            await LoadJobsAsync();
+            var single = targets[0];
+            try
+            {
+                await _apiService.ResumeJobAsync(single.JobGroup, single.JobName);
+                await LoadJobsAsync();
+            }
+            catch (Exception ex)
+            {
+                System.Windows.MessageBox.Show($"啟用失敗: {ex.Message}");
+            }
+            return;
         }
-        catch (Exception ex)
-        {
-            System.Windows.MessageBox.Show($"啟用失敗: {ex.Message}");
-        }
+
+        var result = await RunBatchAsync(
+            targets,
+            j => j.IsDisabledState,
+            j => _apiService.ResumeJobAsync(j.JobGroup, j.JobName));
+        await LoadJobsAsync();
+        ShowBatchResultDialog("批次啟用結果", result);
     }
 
-    [RelayCommand(CanExecute = nameof(HasSelectedJob))]
+    [RelayCommand(CanExecute = nameof(HasAnySelectedJob))]
     private async Task DeleteJobAsync()
     {
-        if (SelectedJob == null) return;
-        var r = System.Windows.MessageBox.Show($"您確定要徹底刪除排程「{SelectedJob.JobName}」嗎？這個動作無法復原。", "確認刪除", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning);
-        if (r != System.Windows.MessageBoxResult.Yes) return;
+        var targets = GetTargetJobs();
+        if (targets.Count == 0) return;
+
+        if (targets.Count == 1)
+        {
+            var single = targets[0];
+            var r = System.Windows.MessageBox.Show($"您確定要徹底刪除排程「{single.JobName}」嗎？這個動作無法復原。", "確認刪除", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning);
+            if (r != System.Windows.MessageBoxResult.Yes) return;
+
+            try
+            {
+                await _apiService.DeleteJobAsync(single.JobGroup, single.JobName);
+                await LoadJobsAsync();
+            }
+            catch (Exception ex)
+            {
+                System.Windows.MessageBox.Show($"刪除失敗: {ex.Message}");
+            }
+            return;
+        }
+
+        var confirmMsg = BuildBatchDeleteConfirmMessage(targets);
+        var confirm = System.Windows.MessageBox.Show(confirmMsg, "確認刪除", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
+        if (confirm != System.Windows.MessageBoxResult.Yes) return;
+
+        var result = await RunBatchAsync(
+            targets,
+            _ => true,
+            j => _apiService.DeleteJobAsync(j.JobGroup, j.JobName));
+        await LoadJobsAsync();
+        ShowBatchResultDialog("批次刪除結果", result);
+    }
+
+    public static string BuildBatchDeleteConfirmMessage(IReadOnlyList<JobItemViewModel> targets)
+    {
+        var previewNames = targets.Take(10).Select(t => $"• {t.JobGroup}.{t.JobName}");
+        var listText = string.Join(Environment.NewLine, previewNames);
+        if (targets.Count > 10)
+        {
+            listText += $"{Environment.NewLine}…等共 {targets.Count} 個排程";
+        }
+        return $"確定要刪除 {targets.Count} 個排程嗎？{Environment.NewLine}{Environment.NewLine}{listText}";
+    }
+
+    public sealed record BatchOperationResult(
+        int Succeeded,
+        int Skipped,
+        int Failed,
+        IReadOnlyList<string> FailureDetails);
+
+    public async Task<BatchOperationResult> RunBatchAsync(
+        IReadOnlyList<JobItemViewModel> targets,
+        Func<JobItemViewModel, bool> isApplicable,
+        Func<JobItemViewModel, Task> apiAction)
+    {
+        if (IsBatchRunning)
+        {
+            return new BatchOperationResult(0, 0, 0, Array.Empty<string>());
+        }
+
+        IsBatchRunning = true;
+        int succeeded = 0;
+        int skipped = 0;
+        int failed = 0;
+        var failures = new List<string>();
 
         try
         {
-            await _apiService.DeleteJobAsync(SelectedJob.JobGroup, SelectedJob.JobName);
-            await LoadJobsAsync();
+            for (int i = 0; i < targets.Count; i++)
+            {
+                var item = targets[i];
+                BatchProgressText = $"處理中 {i + 1}/{targets.Count}";
+
+                if (!isApplicable(item))
+                {
+                    skipped++;
+                    continue;
+                }
+
+                try
+                {
+                    await apiAction(item);
+                    succeeded++;
+                }
+                catch (Exception ex)
+                {
+                    failed++;
+                    failures.Add($"{item.JobGroup}.{item.JobName}：{ex.Message}");
+                }
+            }
         }
-        catch (Exception ex)
+        finally
         {
-            System.Windows.MessageBox.Show($"刪除失敗: {ex.Message}");
+            BatchProgressText = string.Empty;
+            IsBatchRunning = false;
         }
+
+        return new BatchOperationResult(succeeded, skipped, failed, failures);
+    }
+
+    private static void ShowBatchResultDialog(string title, BatchOperationResult result)
+    {
+        var summary = $"成功 {result.Succeeded} 筆、略過 {result.Skipped} 筆、失敗 {result.Failed} 筆";
+        if (result.FailureDetails.Count > 0)
+        {
+            summary += $"{Environment.NewLine}{Environment.NewLine}失敗項目：{Environment.NewLine}{string.Join(Environment.NewLine, result.FailureDetails.Take(20))}";
+            if (result.FailureDetails.Count > 20)
+            {
+                summary += $"{Environment.NewLine}…另有 {result.FailureDetails.Count - 20} 筆";
+            }
+        }
+
+        System.Windows.MessageBox.Show(summary, title, System.Windows.MessageBoxButton.OK);
     }
 
     [RelayCommand]
@@ -690,33 +948,67 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
-    [RelayCommand(CanExecute = nameof(HasSelectedJob))]
+    [RelayCommand(CanExecute = nameof(HasAnySelectedJob))]
     private async Task ExportSelectedJobAsync()
     {
-        if (SelectedJob == null) return;
+        var targets = GetTargetJobs();
+        if (targets.Count == 0) return;
 
-        try
+        if (targets.Count == 1)
         {
-            var package = await _apiService.ExportJobAsync(SelectedJob.JobGroup, SelectedJob.JobName);
-            var dialog = new SaveFileDialog
+            var single = targets[0];
+            try
             {
-                Title = "匯出選取排程",
-                Filter = "Quartz Scheduler 匯出檔 (*.json)|*.json|所有檔案 (*.*)|*.*",
-                FileName = $"{SanitizeFileName(SelectedJob.JobGroup)}-{SanitizeFileName(SelectedJob.JobName)}.json"
-            };
+                var package = await _apiService.ExportJobAsync(single.JobGroup, single.JobName);
+                var dialog = new SaveFileDialog
+                {
+                    Title = "匯出選取排程",
+                    Filter = "Quartz Scheduler 匯出檔 (*.json)|*.json|所有檔案 (*.*)|*.*",
+                    FileName = $"{SanitizeFileName(single.JobGroup)}-{SanitizeFileName(single.JobName)}.json"
+                };
 
-            if (dialog.ShowDialog() != true)
-            {
-                return;
+                if (dialog.ShowDialog() != true)
+                {
+                    return;
+                }
+
+                await System.IO.File.WriteAllTextAsync(dialog.FileName, JsonSerializer.Serialize(package, ExportJsonOptions));
+                System.Windows.MessageBox.Show($"已匯出 {package.Jobs.Count} 筆排程。", "匯出完成");
             }
+            catch (Exception ex)
+            {
+                System.Windows.MessageBox.Show($"匯出失敗: {ex.Message}", "匯出失敗");
+            }
+            return;
+        }
 
-            await System.IO.File.WriteAllTextAsync(dialog.FileName, JsonSerializer.Serialize(package, ExportJsonOptions));
-            System.Windows.MessageBox.Show($"已匯出 {package.Jobs.Count} 筆排程。", "匯出完成");
-        }
-        catch (Exception ex)
+        var saveDialog = new SaveFileDialog
         {
-            System.Windows.MessageBox.Show($"匯出失敗: {ex.Message}", "匯出失敗");
+            Title = "匯出選取排程",
+            Filter = "Quartz Scheduler 匯出檔 (*.json)|*.json|所有檔案 (*.*)|*.*",
+            FileName = $"scheduler-selected-{DateTime.Now:yyyyMMdd-HHmmss}.json"
+        };
+        if (saveDialog.ShowDialog() != true)
+        {
+            return;
         }
+
+        var merged = new JobExportPackage();
+        var batchResult = await RunBatchAsync(
+            targets,
+            _ => true,
+            async j =>
+            {
+                var pkg = await _apiService.ExportJobAsync(j.JobGroup, j.JobName);
+                merged.Jobs.AddRange(pkg.Jobs);
+            });
+
+        if (merged.Jobs.Count > 0)
+        {
+            await System.IO.File.WriteAllTextAsync(saveDialog.FileName, JsonSerializer.Serialize(merged, ExportJsonOptions));
+        }
+
+        ShowBatchResultDialog("批次匯出結果", batchResult);
     }
 
     [RelayCommand]

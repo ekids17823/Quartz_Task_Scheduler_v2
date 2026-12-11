@@ -94,6 +94,7 @@
                         </TextBlock.Style>
                     </TextBlock>
                     <TextBlock Text="{Binding LastUpdatedText}" VerticalAlignment="Center" Margin="10,0,0,0" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock Text="{Binding BatchProgressText}" VerticalAlignment="Center" Margin="12,0,0,0" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
                 </StackPanel>
             </Grid>
 
@@ -185,8 +186,9 @@
                     <!-- Grid Content -->
                     <Border Grid.Row="2" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="0">
                         <DataGrid x:Name="JobsDataGrid" ItemsSource="{Binding JobsView}" SelectedItem="{Binding SelectedJob}" VerticalAlignment="Stretch"
-                          AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
+                          AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended"
                           Sorting="JobsDataGrid_Sorting" PreviewKeyDown="JobsDataGrid_PreviewKeyDown"
+                          SelectionChanged="JobsDataGrid_SelectionChanged"
                           RowHeight="35" FontSize="14" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True"
                           HeadersVisibility="Column" GridLinesVisibility="Horizontal" BorderThickness="0" Background="Transparent">
                     
@@ -204,14 +206,10 @@
                             <Setter Property="ContextMenu">
                                 <Setter.Value>
                                     <ContextMenu>
-                                        <MenuItem Header="執行(R)" Command="{Binding PlacementTarget.Tag.RunJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" 
-                                                  Visibility="{Binding PlacementTarget.DataContext.IsActiveState, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVis}}" />
-                                        <MenuItem Header="結束(E)" Command="{Binding PlacementTarget.Tag.EndJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" 
-                                                  Visibility="{Binding PlacementTarget.DataContext.IsActiveState, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVis}}" />
-                                        <MenuItem Header="停用(I)" Command="{Binding PlacementTarget.Tag.DisableJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" 
-                                                  Visibility="{Binding PlacementTarget.DataContext.IsActiveState, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVis}}" />
-                                        <MenuItem Header="啟用(N)" Command="{Binding PlacementTarget.Tag.EnableJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" 
-                                                  Visibility="{Binding PlacementTarget.DataContext.IsDisabledState, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVis}}" />
+                                        <MenuItem Header="執行(R)" Command="{Binding PlacementTarget.Tag.RunJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                        <MenuItem Header="結束(E)" Command="{Binding PlacementTarget.Tag.EndJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                        <MenuItem Header="停用(I)" Command="{Binding PlacementTarget.Tag.DisableJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                        <MenuItem Header="啟用(N)" Command="{Binding PlacementTarget.Tag.EnableJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                         <MenuItem Header="匯出(X)..." Command="{Binding PlacementTarget.Tag.ExportSelectedJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                         <MenuItem Header="執行紀錄(L)" Command="{Binding PlacementTarget.Tag.ViewLogsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                         <MenuItem Header="複製(C)..." Command="{Binding PlacementTarget.Tag.DuplicateJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />

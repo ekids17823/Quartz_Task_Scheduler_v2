@@ -19,6 +19,7 @@ namespace Scheduler.Ui
         private string? _sortColumnHeader;
         private ListSortDirection? _sortDirection;
         private Rect _normalBounds;
+        private bool _isSyncingSelection;
 
         public MainWindow() : this(null)
         {
@@ -39,6 +40,7 @@ namespace Scheduler.Ui
             {
                 vm.PropertyChanged += MainViewModel_PropertyChanged;
                 vm.FocusSearchRequested += MainViewModel_FocusSearchRequested;
+                vm.RestoreMultiSelectionRequested += MainViewModel_RestoreMultiSelectionRequested;
                 SyncGroupColumnWidth(vm.IsGroupPaneVisible);
             }
 
@@ -49,9 +51,51 @@ namespace Scheduler.Ui
                 {
                     viewModel.PropertyChanged -= MainViewModel_PropertyChanged;
                     viewModel.FocusSearchRequested -= MainViewModel_FocusSearchRequested;
+                    viewModel.RestoreMultiSelectionRequested -= MainViewModel_RestoreMultiSelectionRequested;
                     await viewModel.DisposeAsync();
                 }
             };
+        }
+
+        private void MainViewModel_RestoreMultiSelectionRequested(System.Collections.Generic.IReadOnlyList<JobItemViewModel> items)
+        {
+            if (_isSyncingSelection)
+            {
+                return;
+            }
+
+            _isSyncingSelection = true;
+            try
+            {
+                JobsDataGrid.SelectedItems.Clear();
+                foreach (var item in items)
+                {
+                    JobsDataGrid.SelectedItems.Add(item);
+                }
+            }
+            finally
+            {
+                _isSyncingSelection = false;
+            }
+        }
+
+        private void JobsDataGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_isSyncingSelection || DataContext is not MainViewModel vm)
+            {
+                return;
+            }
+
+            _isSyncingSelection = true;
+            try
+            {
+                var selected = JobsDataGrid.SelectedItems.OfType<JobItemViewModel>().ToList();
+                vm.SetSelectedJobs(selected);
+            }
+            finally
+            {
+                _isSyncingSelection = false;
+            }
         }
 
         private void MainViewModel_FocusSearchRequested()

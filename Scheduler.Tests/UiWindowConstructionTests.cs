@@ -1395,6 +1395,50 @@ public sealed class UiWindowConstructionTests
         }
     }
 
+    [Fact]
+    public async Task A2_MainWindow_ExtendedSelection_OnSta()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"A2_Win_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            await RunOnStaAsync(async () =>
+            {
+                var win = new MainWindow(store);
+                try
+                {
+                    var grid = (DataGrid)win.FindName("JobsDataGrid");
+                    Assert.Equal(DataGridSelectionMode.Extended, grid.SelectionMode);
+
+                    var vm = Assert.IsType<MainViewModel>(win.DataContext);
+                    vm.ApplyJobsSnapshot(new[]
+                    {
+                        new JobInfo { JobGroup = "G", JobName = "A", State = "就緒" },
+                        new JobInfo { JobGroup = "G", JobName = "B", State = "已停用" }
+                    });
+
+                    grid.SelectedItems.Add(vm.Jobs[0]);
+                    grid.SelectedItems.Add(vm.Jobs[1]);
+                    Assert.Equal(2, vm.SelectedJobs.Count);
+                    Assert.False(vm.EditJobCommand.CanExecute(null));
+                    Assert.True(vm.DeleteJobCommand.CanExecute(null));
+
+                    await vm.DisposeAsync();
+                }
+                finally
+                {
+                    win.Close();
+                }
+            });
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))

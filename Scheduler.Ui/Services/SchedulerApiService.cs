@@ -14,8 +14,13 @@ public class SchedulerApiService : IDisposable
     public string BaseUrl => _httpClient.BaseAddress?.ToString() ?? "Unknown";
     public bool IsLocalApi => LocalApiUrlHelper.IsLocalAddress(BaseUrl);
 
-    public SchedulerApiService() : this(null)
+    public SchedulerApiService() : this((string?)null)
     {
+    }
+
+    internal SchedulerApiService(HttpClient httpClient)
+    {
+        _httpClient = httpClient;
     }
 
     public SchedulerApiService(string? baseUrlOverride)
