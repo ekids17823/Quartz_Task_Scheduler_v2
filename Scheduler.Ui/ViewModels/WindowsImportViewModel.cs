@@ -165,7 +165,15 @@ public partial class WindowsImportViewModel : ObservableObject
     private readonly SchedulerApiService _apiService;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLocalSourceTabSelected))]
     private int _selectedSourceTabIndex;
+
+    public bool IsLocalSourceTabSelected => SelectedSourceTabIndex == 0;
+
+    [ObservableProperty]
+    private bool _disableOriginalWindowsTasks;
+
+    internal Action<string, string>? ShowMessageHandler { get; set; }
 
     [ObservableProperty]
     private bool _includeMicrosoft;
@@ -368,7 +376,7 @@ public partial class WindowsImportViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task ExecuteImportAsync(Window window)
+    private async Task ExecuteImportAsync(Window? window)
     {
         var selectedItems = PreviewItems
             .Where(i => i.IsSelected && i.CanSelect && i.Request != null)
@@ -399,20 +407,84 @@ public partial class WindowsImportViewModel : ObservableObject
             }
 
             var finalResult = await _apiService.ImportJobsAsync(package, SelectedConflictModeApiValue, dryRun: false);
-            var msg = $"匯入完成：成功 {finalResult.ImportedCount} 筆，略過 {finalResult.SkippedCount} 筆，失敗 {finalResult.FailedCount} 筆。";
-            if (finalResult.Errors.Count > 0)
+            DisableWindowsTasksResponse? disableResult = null;
+            if (IsLocalSourceTabSelected && DisableOriginalWindowsTasks && finalResult.ImportedJobs.Count > 0)
             {
-                msg += $"{Environment.NewLine}{Environment.NewLine}{string.Join(Environment.NewLine, finalResult.Errors.Take(10))}";
+                var importedKeySet = new HashSet<string>(finalResult.ImportedJobs, StringComparer.OrdinalIgnoreCase);
+                var pathsToDisable = selectedItems
+                    .Where(item => item.Request != null
+                        && importedKeySet.Contains($"{item.Request.JobGroup}/{item.Request.JobName}")
+                        && !string.IsNullOrWhiteSpace(item.SourcePath))
+                    .Select(item => item.SourcePath.Trim())
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                if (pathsToDisable.Count > 0)
+                {
+                    try
+                    {
+                        disableResult = await _apiService.DisableLocalWindowsTasksAsync(pathsToDisable);
+                    }
+                    catch (Exception disableEx)
+                    {
+                        disableResult = new DisableWindowsTasksResponse
+                        {
+                            FailedCount = pathsToDisable.Count,
+                            Results = pathsToDisable.Select(p => new DisableWindowsTaskItemResult
+                            {
+                                Path = p,
+                                Success = false,
+                                Error = disableEx.Message
+                            }).ToList()
+                        };
+                    }
+                }
             }
 
-            MessageBox.Show(msg, "匯入完成");
-            window.DialogResult = true;
-            window.Close();
+            var msg = BuildImportResultMessage(finalResult, disableResult);
+            var notify = ShowMessageHandler ?? ((m, t) => MessageBox.Show(m, t));
+            notify(msg, "匯入完成");
+            if (window != null)
+            {
+                window.DialogResult = true;
+                window.Close();
+            }
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"匯入失敗: {ex.Message}", "匯入失敗");
+            var notify = ShowMessageHandler ?? ((m, t) => MessageBox.Show(m, t));
+            notify($"匯入失敗: {ex.Message}", "匯入失敗");
         }
+    }
+
+    internal static string BuildImportResultMessage(JobImportResult finalResult, DisableWindowsTasksResponse? disableResult)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.Append($"匯入結果：成功 {finalResult.ImportedCount} 筆，略過 {finalResult.SkippedCount} 筆，失敗 {finalResult.FailedCount} 筆。");
+        if (finalResult.Errors.Count > 0)
+        {
+            sb.AppendLine();
+            sb.Append(string.Join(Environment.NewLine, finalResult.Errors.Take(10)));
+        }
+
+        if (disableResult != null)
+        {
+            sb.AppendLine();
+            sb.AppendLine();
+            sb.Append($"停用結果：成功 {disableResult.SucceededCount} 筆，失敗 {disableResult.FailedCount} 筆。");
+            var failureList = disableResult.Results
+                .Where(r => !r.Success)
+                .Take(10)
+                .Select(r => $"{r.Path}: {r.Error}")
+                .ToList();
+            if (failureList.Count > 0)
+            {
+                sb.AppendLine();
+                sb.Append(string.Join(Environment.NewLine, failureList));
+            }
+        }
+
+        return sb.ToString();
     }
 
     private static void ApplyDryRunErrors(List<WindowsImportPreviewItemViewModel> selectedItems, JobImportResult dryResult)

@@ -191,6 +191,13 @@ public class SchedulerApiService : IDisposable
         return await response.Content.ReadFromJsonAsync<List<WindowsTaskConversion>>() ?? new List<WindowsTaskConversion>();
     }
 
+    public async Task<DisableWindowsTasksResponse> DisableLocalWindowsTasksAsync(List<string> paths)
+    {
+        var response = await _httpClient.PostAsJsonAsync("api/windows-tasks/disable", new DisableWindowsTasksRequest { Paths = paths });
+        await EnsureSuccessAsync(response);
+        return await response.Content.ReadFromJsonAsync<DisableWindowsTasksResponse>() ?? new DisableWindowsTasksResponse();
+    }
+
     public async Task<TriggerPreviewResponse> PreviewTriggerAsync(TriggerPreviewRequest request)
     {
         var response = await _httpClient.PostAsJsonAsync("api/triggers/preview", request);

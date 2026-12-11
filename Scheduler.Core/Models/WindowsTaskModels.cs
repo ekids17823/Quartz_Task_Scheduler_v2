@@ -36,3 +36,22 @@ public sealed class ConvertLocalWindowsTasksRequest
 {
     public List<string> Paths { get; set; } = new();
 }
+
+public sealed class DisableWindowsTasksRequest
+{
+    public List<string> Paths { get; set; } = new();
+}
+
+public sealed class DisableWindowsTaskItemResult
+{
+    public string Path { get; set; } = string.Empty;
+    public bool Success { get; set; }
+    public string? Error { get; set; }
+}
+
+public sealed class DisableWindowsTasksResponse
+{
+    public int SucceededCount { get; set; }
+    public int FailedCount { get; set; }
+    public List<DisableWindowsTaskItemResult> Results { get; set; } = new();
+}

@@ -67,6 +67,7 @@ builder.Services.AddSingleton<IAuditContextAccessor, HttpContextAuditContextAcce
 builder.Services.AddSingleton<IJobExecutionLogService, JobExecutionLogService>();
 builder.Services.AddSingleton<IAuditLogService, AuditLogService>();
 builder.Services.AddSingleton<IWindowsTaskSource, ComWindowsTaskSource>();
+builder.Services.AddSingleton<IWindowsTaskDisabler, ComWindowsTaskDisabler>();
 builder.Services.AddScoped<IJobQueryService, JobQueryService>();
 builder.Services.AddScoped<IJobRenameService, JobRenameService>();
 builder.Services.AddScoped<IJobLogQueryService, JobLogQueryService>();

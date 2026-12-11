@@ -15,10 +15,12 @@ public sealed class WindowsTasksController : ControllerBase
     public const int MaxXmlBytes = 1024 * 1024; // 1 MB
 
     private readonly IWindowsTaskSource _taskSource;
+    private readonly IWindowsTaskDisabler? _taskDisabler;
 
-    public WindowsTasksController(IWindowsTaskSource taskSource)
+    public WindowsTasksController(IWindowsTaskSource taskSource, IWindowsTaskDisabler? taskDisabler = null)
     {
         _taskSource = taskSource;
+        _taskDisabler = taskDisabler;
     }
 
     [HttpGet]
@@ -98,6 +100,27 @@ public sealed class WindowsTasksController : ControllerBase
         }
 
         return Ok(results);
+    }
+
+    [HttpPost("disable")]
+    public ActionResult<DisableWindowsTasksResponse> DisableLocalTasks([FromBody] DisableWindowsTasksRequest? request)
+    {
+        if (request?.Paths == null || request.Paths.Count == 0)
+        {
+            return BadRequest("請提供至少一個本機工作路徑。");
+        }
+
+        if (request.Paths.Count > MaxConvertItems)
+        {
+            return BadRequest($"單次最多只能停用 {MaxConvertItems} 筆工作，目前送出 {request.Paths.Count} 筆。");
+        }
+
+        if (_taskDisabler == null)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, "工作停用服務尚未設定。");
+        }
+
+        return Ok(_taskDisabler.DisableTasks(request.Paths));
     }
 
     private static WindowsTaskConversion ConvertAndValidate(string path, string xml)

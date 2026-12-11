@@ -6,6 +6,9 @@
         Icon="pack://application:,,,/Scheduler.Ui;component/Assets/scheduler-ui.ico"
         WindowStartupLocation="CenterOwner" Loaded="Window_Loaded"
         ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica" WindowCornerPreference="Round">
+    <ui:FluentWindow.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+    </ui:FluentWindow.Resources>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -133,7 +136,12 @@
                 <TextBlock Text="同名處理：" VerticalAlignment="Center" Margin="0,0,8,0"/>
                 <ComboBox ItemsSource="{Binding ConflictModeOptions}" SelectedItem="{Binding SelectedConflictMode}" Width="140" Margin="0,0,20,0"/>
                 <TextBlock Text="匯入後狀態：" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <ComboBox ItemsSource="{Binding PostImportStateOptions}" SelectedItem="{Binding SelectedPostImportState}" Width="110"/>
+                <ComboBox ItemsSource="{Binding PostImportStateOptions}" SelectedItem="{Binding SelectedPostImportState}" Width="110" Margin="0,0,20,0"/>
+                <CheckBox x:Name="DisableOriginalTasksCheckBox"
+                          Content="匯入成功後停用 Windows 中的原工作"
+                          IsChecked="{Binding DisableOriginalWindowsTasks, Mode=TwoWay}"
+                          Visibility="{Binding IsLocalSourceTabSelected, Converter={StaticResource BoolToVis}}"
+                          VerticalAlignment="Center"/>
             </StackPanel>
         </Grid>
 

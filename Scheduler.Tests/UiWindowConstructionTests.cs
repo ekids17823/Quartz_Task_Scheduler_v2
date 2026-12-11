@@ -1936,6 +1936,53 @@ public sealed class UiWindowConstructionTests
             => Task.FromResult(new StartupTaskScriptResult(true, 0, "ok"));
     }
 
+    [Fact]
+    public async Task A10_WindowsImportWindow_DisableCheckBoxVisibilityAndDefault_OnSta()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"A10_WinImport_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            await RunOnStaAsync(async () =>
+            {
+                var vm = new WindowsImportViewModel(new SchedulerApiService("http://127.0.0.1:59999/"));
+                var win = new WindowsImportWindow(vm);
+                try
+                {
+                    win.ApplyTemplate();
+                    if (win.Content is FrameworkElement content)
+                    {
+                        content.Measure(new Size(1280, 880));
+                        content.Arrange(new Rect(0, 0, 1280, 880));
+                        content.UpdateLayout();
+                    }
+
+                    var checkBox = (CheckBox)win.FindName("DisableOriginalTasksCheckBox");
+                    Assert.NotNull(checkBox);
+                    Assert.Equal("匯入成功後停用 Windows 中的原工作", checkBox.Content?.ToString());
+                    Assert.False(checkBox.IsChecked == true);
+                    Assert.Equal(Visibility.Visible, checkBox.Visibility);
+
+                    vm.SelectedSourceTabIndex = 1;
+                    System.Windows.Data.BindingOperations.GetBindingExpression(checkBox, UIElement.VisibilityProperty)?.UpdateTarget();
+                    Assert.Equal(Visibility.Collapsed, checkBox.Visibility);
+                }
+                finally
+                {
+                    win.Close();
+                }
+
+                await Task.CompletedTask;
+            });
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))
