@@ -28,7 +28,40 @@ public partial class JobItemViewModel : ObservableObject
     public string? DisplayDescription => string.IsNullOrWhiteSpace(Description) ? Description : Description.Replace("\r", "").Replace("\n", " ");
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NextFireTimeDisplay))]
     private DateTime? _nextFireTime;
+
+    public string NextFireTimeDisplay => FormatNextFireTimeDisplay(NextFireTime, DateTime.Now);
+
+    public static string FormatNextFireTimeDisplay(DateTime? nextFireTime, DateTime now)
+    {
+        if (!nextFireTime.HasValue)
+        {
+            return "無";
+        }
+
+        var target = nextFireTime.Value;
+        var delta = target - now;
+        string relative;
+        if (delta.TotalMinutes < 1)
+        {
+            relative = "即將執行";
+        }
+        else if (delta.TotalMinutes < 60)
+        {
+            relative = $"{Math.Max(1, (int)Math.Floor(delta.TotalMinutes))} 分鐘後";
+        }
+        else if (delta.TotalHours < 24)
+        {
+            relative = $"{Math.Max(1, (int)Math.Floor(delta.TotalHours))} 小時後";
+        }
+        else
+        {
+            relative = $"{Math.Max(1, (int)Math.Floor(delta.TotalDays))} 天後";
+        }
+
+        return $"{target:yyyy/MM/dd HH:mm:ss}（{relative}）";
+    }
 
     [ObservableProperty]
     private DateTime? _previousFireTime;
@@ -206,5 +239,8 @@ public partial class JobItemViewModel : ObservableObject
         {
             TriggerDescription = "無排程 (僅手動)";
         }
+
+        // 每 2.5 秒刷新時即便下次執行時間本身沒變，也要更新相對時間文字
+        OnPropertyChanged(nameof(NextFireTimeDisplay));
     }
 }

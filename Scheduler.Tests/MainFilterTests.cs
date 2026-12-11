@@ -125,6 +125,19 @@ public sealed class MainFilterTests
         Assert.Equal(expected, vm.LastResultKind);
     }
 
+    [Fact]
+    public void B9_FormatNextFireTimeDisplay_FormatsAllRangesCorrectly()
+    {
+        var now = new DateTime(2026, 12, 13, 5, 0, 0);
+
+        Assert.Equal("無", JobItemViewModel.FormatNextFireTimeDisplay(null, now));
+        Assert.Equal("2026/12/13 05:00:45（即將執行）", JobItemViewModel.FormatNextFireTimeDisplay(now.AddSeconds(45), now));
+        Assert.Equal("2026/12/13 04:59:50（即將執行）", JobItemViewModel.FormatNextFireTimeDisplay(now.AddSeconds(-10), now));
+        Assert.Equal("2026/12/13 05:15:00（15 分鐘後）", JobItemViewModel.FormatNextFireTimeDisplay(now.AddMinutes(15), now));
+        Assert.Equal("2026/12/13 08:00:00（3 小時後）", JobItemViewModel.FormatNextFireTimeDisplay(now.AddHours(3), now));
+        Assert.Equal("2026/12/15 05:00:00（2 天後）", JobItemViewModel.FormatNextFireTimeDisplay(now.AddDays(2), now));
+    }
+
     private static List<JobInfo> BuildSampleJobs()
     {
         return new List<JobInfo>

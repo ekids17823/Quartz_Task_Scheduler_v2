@@ -645,6 +645,62 @@ public sealed class UiWindowConstructionTests
         }
     }
 
+    [Fact]
+    public async Task B9_MainWindow_NextFireTimeColumn_SortsByActualTime_OnSta()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"B9_MainWin_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            await RunOnStaAsync(async () =>
+            {
+                var win = new MainWindow(store);
+                try
+                {
+                    var grid = (DataGrid)win.FindName("JobsDataGrid");
+                    var nextCol = Assert.IsType<DataGridTextColumn>(grid.Columns.First(c => c.Header?.ToString() == "下次執行時間"));
+                    Assert.Equal("NextFireTime", nextCol.SortMemberPath);
+
+                    var vm = Assert.IsType<MainViewModel>(win.DataContext);
+                    var now = DateTime.Now;
+                    vm.ApplyJobsSnapshot(new[]
+                    {
+                        new JobInfo
+                        {
+                            JobName = "Later",
+                            JobGroup = "G",
+                            State = "就緒",
+                            Triggers = { new TriggerDto { NextFireTime = now.AddHours(5), CronExpression = "0 0 * * * ?" } }
+                        },
+                        new JobInfo
+                        {
+                            JobName = "Soon",
+                            JobGroup = "G",
+                            State = "就緒",
+                            Triggers = { new TriggerDto { NextFireTime = now.AddMinutes(10), CronExpression = "0 0 * * * ?" } }
+                        }
+                    });
+
+                    win.ApplySort("下次執行時間", ListSortDirection.Ascending);
+                    var ordered = vm.JobsView.Cast<JobItemViewModel>().Select(x => x.JobName).ToList();
+                    Assert.Equal(new[] { "Soon", "Later" }, ordered);
+
+                    await vm.DisposeAsync();
+                }
+                finally
+                {
+                    win.Close();
+                }
+            });
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))
