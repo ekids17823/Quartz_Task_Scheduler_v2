@@ -2,14 +2,14 @@
 
 文件版本：2026-12-11
 
-一個整合 **ASP.NET Core API + Quartz.NET 3.16.1 + SQLite WAL 持久化** 與 **WPF (Fluent UI) 桌面管理端** 的 Windows 排程管理系統，適合需要多執行個體隔離、完整執行歷程與輸出留存、錯過補跑時間窗與失敗重試、Windows 工作排程器匯入，以及穩定長期常駐執行的環境。
+一個整合 **ASP.NET Core API + Quartz.NET 3.16.1 + SQLite WAL 持久化** 與 **WPF (Fluent UI) 桌面管理端** 的 Windows 排程管理系統，適合需要完整執行歷程與輸出留存、錯過補跑時間窗與失敗重試、Windows 工作排程器匯入，以及穩定長期常駐執行的環境。
 
 ---
 
 ## 核心功能與技術亮點
 
 - **排程生命週期管理**：完整支援新增、修改、複製排程（保留完整設定並自動產生新觸發識別）、手動觸發、強制中斷（含整棵子程序樹 `Kill(entireProcessTree: true)`）、雙層停用／啟用與匯出入，並具備同名新建防誤覆蓋保護（`409 Conflict`）。
-- **多元觸發模式與精準週期控制**：支援「僅一次」、「定期循環（秒／分／時／天）」、「每天／每隔 N 天」、「每週／每隔 N 週（指定星期幾）」、「每月（指定月分、第幾日或第 N 個星期幾）」及「API 啟動時（延遲 0～3600 秒）」，支援設定到期時間（`EndAt`）與「預覽未來 10 次」即時試算。
+- **多元觸發模式與精準週期控制**：支援「僅一次」、「定期循環（分／時／天）」、「每天／每隔 N 天」、「每週／每隔 N 週（指定星期幾）」、「每月（指定月分、第幾日或第 N 個星期幾）」及「API 啟動時（延遲 0～3600 秒）」，支援設定到期時間（`EndAt`）與「預覽未來 10 次」即時試算。
 - **補跑時間窗與失敗自動重試**：新建排程預設勾選「錯過盡快執行」，可自訂 `0`～`1440` 分鐘補跑時間窗（預設 `10` 分鐘）與自動重試次數／間隔秒數，並區分 `330`（偵測錯過）、`331`（超過時間窗略過）與 `332`（已停用略過）事件。
 - **可控執行結果與輸出留存**：支援自訂「視為成功的結束代碼」（如 `0`、`0,2`、`0-7`）、外部程式輸出編碼（`OEM` / `UTF8` / `Big5`）及尾端緩衝保留上限（預設 `16 KB`，可調 `1`～`1024 KB`）。歷史事件清單與輸出本文分表儲存（`JobExecutionOutputs`），前端點選單筆事件後按需載入與複製完整輸出。
 - **高階管理檢視與 Windows 工作排程器匯入**：主畫面提供可收合階層式群組樹（以 `\` 分層）、即時關鍵字搜尋與六種執行狀態篩選；另提供「從 Windows 匯入」視窗，支援唯讀掃描本機 Windows 工作排程器或匯入 `.xml` 檔，可逐筆「匯入前編輯」並預設以停用狀態匯入。
@@ -45,7 +45,7 @@ dotnet test QuartzTaskScheduler.slnx --no-build -v minimal
 ```
 
 ### 3. 啟動順序
-1. **啟動後端 API 引擎**：執行 `Scheduler.Api`（以偵錯或發佈後的 `Scheduler.Api.exe` 執行），程式常駐於系統通知區圖示，Swagger API 文件位於 `http://127.0.0.1:5196/swagger`。
+1. **啟動後端 API 引擎**：執行 `Scheduler.Api`（以偵錯或發佈後的 `Scheduler.Api.exe` 執行），程式常駐於系統通知區圖示。以 `dotnet run --project Scheduler.Api\Scheduler.Api.csproj` 啟動時為 Development 環境，可開啟 `http://localhost:5196/swagger` 檢視 API 文件；直接執行 `Scheduler.Api.exe`（Production 環境）不提供 Swagger。
 2. **啟動前端 WPF 桌面端**：執行 `Scheduler.Ui`（可先確認 `Scheduler.Ui/appsettings.json` 中之 `SchedulerApi:BaseUrl`），主畫面自動檢查 API 連線與清單狀態。
 3. **註冊 Windows 開機常駐（選用）**：以系統管理員身分執行 `.\scripts\register-startup-task.ps1 -ExePath "<Scheduler.Api.exe 路徑>"`。
 
