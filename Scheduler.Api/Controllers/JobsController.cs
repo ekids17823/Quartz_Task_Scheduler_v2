@@ -620,7 +620,7 @@ public class JobsController : ControllerBase
         return Ok(await _auditLogQueryService.GetAuditLogsAsync(fromUtc, toUtc, limit, offset, eventId));
     }
 
-    private static DateTime? NormalizeQueryUtc(DateTime? dt) => dt switch
+    internal static DateTime? NormalizeQueryUtc(DateTime? dt) => dt switch
     {
         null => null,
         { Kind: DateTimeKind.Utc } => dt,
@@ -628,11 +628,24 @@ public class JobsController : ControllerBase
         _ => DateTime.SpecifyKind(dt.Value, DateTimeKind.Utc)
     };
 
-    private static bool TryValidateLogQuery(DateTime? fromUtc, DateTime? toUtc, int? limit, int? offset, out string error)
+    internal static bool TryValidateLogQuery(
+        DateTime? fromUtc,
+        DateTime? toUtc,
+        int? limit,
+        int? offset,
+        out string error,
+        int? maxLimit = null,
+        int? maxDays = null)
     {
         if (limit is <= 0)
         {
             error = "limit 必須大於 0。";
+            return true;
+        }
+
+        if (maxLimit.HasValue && limit.HasValue && limit.Value > maxLimit.Value)
+        {
+            error = $"limit 不可大於 {maxLimit.Value}。";
             return true;
         }
 
@@ -642,10 +655,19 @@ public class JobsController : ControllerBase
             return true;
         }
 
-        if (fromUtc.HasValue && toUtc.HasValue && fromUtc.Value > toUtc.Value)
+        if (fromUtc.HasValue && toUtc.HasValue)
         {
-            error = "起始時間不可晚於結束時間。";
-            return true;
+            if (fromUtc.Value > toUtc.Value)
+            {
+                error = "起始時間不可晚於結束時間。";
+                return true;
+            }
+
+            if (maxDays.HasValue && (toUtc.Value - fromUtc.Value) > TimeSpan.FromDays(maxDays.Value))
+            {
+                error = $"查詢期間最長不可超過 {maxDays.Value} 天。";
+                return true;
+            }
         }
 
         error = string.Empty;

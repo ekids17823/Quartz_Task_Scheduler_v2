@@ -1584,6 +1584,131 @@ public sealed class UiWindowConstructionTests
         }
     }
 
+    [Fact]
+    public async Task A4_ExecutionHistoryWindow_ConstructsWithExpectedColumnsAndB7Persistence_OnSta()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"A4_ExecHist_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            await RunOnStaAsync(async () =>
+            {
+                var vm = new ExecutionHistoryViewModel(null, new[] { "營運", "財務" });
+                vm.Logs.Add(new CrossJobLogEntryViewModel(new JobLogEntry
+                {
+                    Id = 1,
+                    JobGroup = "營運",
+                    JobName = "SampleJob",
+                    FireTimeUtc = DateTime.UtcNow,
+                    RunTimeMs = 123,
+                    EventId = 203,
+                    ExitCode = 1
+                }));
+
+                var win = new ExecutionHistoryWindow(vm, store);
+                try
+                {
+                    Assert.Equal("執行紀錄查詢", win.Title);
+                    win.ApplyTemplate();
+                    if (win.Content is FrameworkElement content)
+                    {
+                        content.Measure(new Size(1180, 740));
+                        content.Arrange(new Rect(0, 0, 1180, 740));
+                        content.UpdateLayout();
+                    }
+
+                    var grid = (DataGrid)win.FindName("ExecutionLogsGrid");
+                    var headers = grid.Columns.Select(c => c.Header?.ToString()).ToList();
+                    Assert.Equal(new[] { "時間", "群組", "名稱", "事件", "說明", "結束代碼", "耗時" }, headers);
+
+                    var timeRangeCombo = (ComboBox)win.FindName("TimeRangeComboBox");
+                    System.Windows.Data.BindingOperations.GetBindingExpression(timeRangeCombo, ItemsControl.ItemsSourceProperty)?.UpdateTarget();
+                    System.Windows.Data.BindingOperations.GetBindingExpression(timeRangeCombo, System.Windows.Controls.Primitives.Selector.SelectedItemProperty)?.UpdateTarget();
+                    Assert.Equal(LogTimeRangeHelper.Last24Hours, timeRangeCombo.SelectedItem);
+                    Assert.Equal(LastResultKind.Failed, vm.Logs[0].ResultKind);
+                    Assert.Equal("執行失敗", vm.Logs[0].EventTitle);
+
+                    win.Width = 1280;
+                    grid.Columns[0].Width = new DataGridLength(260);
+                }
+                finally
+                {
+                    win.Close();
+                }
+
+                var reloaded = new ExecutionHistoryWindow(new ExecutionHistoryViewModel(), store);
+                try
+                {
+                    Assert.Equal(1280, reloaded.Width);
+                    var reloadedGrid = (DataGrid)reloaded.FindName("ExecutionLogsGrid");
+                    Assert.Equal(260, reloadedGrid.Columns[0].Width.DisplayValue);
+                }
+                finally
+                {
+                    reloaded.Close();
+                }
+
+                await Task.CompletedTask;
+            });
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task A4_SingleJobLogViews_ContainTimeRangeSelectorDefaultingToLast7Days_OnSta()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"A4_SingleLogs_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            await RunOnStaAsync(async () =>
+            {
+                var addVm = new AddJobViewModel(new JobItemViewModel { JobGroup = "G", JobName = "N" }, null, store);
+                var addWin = new AddJobWindow(addVm, store);
+                var logWin = new LogViewerWindow("G", "N", null, store);
+                try
+                {
+                    addVm.SelectedTabIndex = 4;
+                    addWin.ApplyTemplate();
+                    if (addWin.Content is FrameworkElement content)
+                    {
+                        content.Measure(new Size(900, 780));
+                        content.Arrange(new Rect(0, 0, 900, 780));
+                        content.UpdateLayout();
+                    }
+
+                    var historyCombo = (ComboBox)addWin.FindName("HistoryTimeRangeComboBox");
+                    var logCombo = (ComboBox)logWin.FindName("TimeRangeComboBox");
+                    System.Windows.Data.BindingOperations.GetBindingExpression(historyCombo, ItemsControl.ItemsSourceProperty)?.UpdateTarget();
+                    System.Windows.Data.BindingOperations.GetBindingExpression(historyCombo, System.Windows.Controls.Primitives.Selector.SelectedItemProperty)?.UpdateTarget();
+
+                    Assert.Equal(LogTimeRangeHelper.Last7Days, historyCombo.SelectedItem);
+                    Assert.Equal(LogTimeRangeHelper.Last7Days, logCombo.SelectedItem);
+                    Assert.Equal(4, historyCombo.Items.Count);
+                    Assert.Equal(4, logCombo.Items.Count);
+                }
+                finally
+                {
+                    addWin.Close();
+                    logWin.Close();
+                }
+
+                await Task.CompletedTask;
+            });
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))

@@ -179,7 +179,13 @@
                             <TextBlock Text="📁" VerticalAlignment="Center" Margin="0,0,5,0" Foreground="Gray"/>
                             <TextBlock Text="{Binding Logs.Count, StringFormat=事件數目: \{0\}}" VerticalAlignment="Center" FontSize="14"/>
                         </StackPanel>
-                        <ui:Button Content="重新整理" Icon="{ui:SymbolIcon ArrowClockwise24}" Command="{Binding LoadLogsCommand}" HorizontalAlignment="Right" Padding="10,4"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <TextBlock Text="期間：" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <ComboBox x:Name="HistoryTimeRangeComboBox" Width="135" Margin="0,0,10,0"
+                                      ItemsSource="{Binding LogTimeRangeOptions}"
+                                      SelectedItem="{Binding SelectedLogTimeRange, Mode=TwoWay}"/>
+                            <ui:Button Content="重新整理" Icon="{ui:SymbolIcon ArrowClockwise24}" Command="{Binding LoadLogsCommand}" Padding="10,4"/>
+                        </StackPanel>
                     </Grid>
                     
                     <DataGrid Grid.Row="1" x:Name="HistoryLogsGrid" ItemsSource="{Binding Logs}" SelectedItem="{Binding SelectedLog, Mode=TwoWay}" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" CanUserResizeColumns="True"
@@ -223,7 +229,7 @@
                     <GridSplitter Grid.Row="2" Height="5" HorizontalAlignment="Stretch" Background="#E0E0E0" Margin="0,5"/>
 
                     <GroupBox Grid.Row="3" Header="{Binding SelectedItem.EventId, ElementName=HistoryLogsGrid, StringFormat='事件 \{0\}，TaskScheduler', TargetNullValue='(未選取事件)'}">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="5">
+                        <ScrollViewer x:Name="HistoryOutputScrollViewer" VerticalScrollBarVisibility="Auto" Margin="5">
                             <StackPanel>
                                 <TextBlock Text="{Binding SelectedItem.Description, ElementName=HistoryLogsGrid}" TextWrapping="Wrap" Margin="10,10,10,20" FontSize="14"/>
                                 

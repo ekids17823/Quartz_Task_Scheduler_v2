@@ -14,6 +14,7 @@ public partial class LogViewerWindow : FluentWindow
     private readonly string _jobName;
     private readonly SchedulerApiService _apiService;
     private readonly UiSettingsStore _settingsStore;
+    private bool _isInitializingTimeRange = true;
 
     public LogViewerWindow(string group, string name, SchedulerApiService? apiService = null)
         : this(group, name, apiService, null)
@@ -29,8 +30,21 @@ public partial class LogViewerWindow : FluentWindow
         _jobName = name;
         _apiService = apiService ?? App.GetSharedApiService();
         Title = $"排程執行紀錄: {_jobGroup}.{_jobName}";
+        TimeRangeComboBox.ItemsSource = LogTimeRangeHelper.SingleJobOptions;
+        TimeRangeComboBox.SelectedItem = LogTimeRangeHelper.Last7Days;
+        _isInitializingTimeRange = false;
         UiSettingsStore.ApplyWindowSize(this, _settingsStore, "LogViewerWindow", LogsGrid);
         Closed += (_, _) => UiSettingsStore.SaveWindowSize(this, _settingsStore, "LogViewerWindow", LogsGrid);
+    }
+
+    private async void TimeRangeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializingTimeRange || !IsLoaded)
+        {
+            return;
+        }
+
+        await LoadLogsAsync();
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -50,7 +64,9 @@ public partial class LogViewerWindow : FluentWindow
 
     private async Task LoadLogsAsync()
     {
-        var logs = await _apiService.GetJobLogsAsync(_jobGroup, _jobName);
+        var preset = TimeRangeComboBox.SelectedItem as string ?? LogTimeRangeHelper.Last7Days;
+        var (fromUtc, toUtc) = LogTimeRangeHelper.ResolvePresetRange(preset);
+        var logs = await _apiService.GetJobLogsAsync(_jobGroup, _jobName, fromUtc, toUtc);
         var formattedLogs = logs.Select(x => new JobLogEntryViewModel(x)).ToList();
         LogsGrid.ItemsSource = formattedLogs;
         LogCountText.Text = $"事件數目: {formattedLogs.Count}";

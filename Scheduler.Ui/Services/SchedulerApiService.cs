@@ -220,16 +220,86 @@ public class SchedulerApiService : IDisposable
         throw new HttpRequestException($"API 錯誤 ({(int)response.StatusCode} {response.StatusCode}): {body}");
     }
 
-    public async Task<List<JobLogEntry>> GetJobLogsAsync(string group, string name)
+    public async Task<List<JobLogEntry>> GetJobLogsAsync(
+        string group,
+        string name,
+        DateTime? fromUtc = null,
+        DateTime? toUtc = null)
     {
-        try 
+        try
         {
-            return await _httpClient.GetFromJsonAsync<List<JobLogEntry>>($"{BuildJobPath(group, name)}/logs") ?? new List<JobLogEntry>();
-        } 
-        catch 
-        { 
-            return new List<JobLogEntry>(); 
+            var queryParts = new List<string>();
+            if (fromUtc.HasValue)
+            {
+                queryParts.Add($"from={Uri.EscapeDataString(fromUtc.Value.ToUniversalTime().ToString("O"))}");
+            }
+            if (toUtc.HasValue)
+            {
+                queryParts.Add($"to={Uri.EscapeDataString(toUtc.Value.ToUniversalTime().ToString("O"))}");
+            }
+
+            string path = $"{BuildJobPath(group, name)}/logs";
+            if (queryParts.Count > 0)
+            {
+                path += "?" + string.Join("&", queryParts);
+            }
+
+            return await _httpClient.GetFromJsonAsync<List<JobLogEntry>>(path) ?? new List<JobLogEntry>();
         }
+        catch
+        {
+            return new List<JobLogEntry>();
+        }
+    }
+
+    public async Task<List<JobLogEntry>> QueryLogsAsync(
+        DateTime? fromUtc,
+        DateTime? toUtc,
+        IEnumerable<int>? eventIds = null,
+        string? group = null,
+        string? name = null,
+        bool onlyResults = true,
+        int limit = 200,
+        int offset = 0,
+        CancellationToken cancellationToken = default)
+    {
+        var queryParts = new List<string>
+        {
+            $"onlyResults={(onlyResults ? "true" : "false")}",
+            $"limit={limit}",
+            $"offset={offset}"
+        };
+
+        if (fromUtc.HasValue)
+        {
+            queryParts.Add($"fromUtc={Uri.EscapeDataString(fromUtc.Value.ToUniversalTime().ToString("O"))}");
+        }
+        if (toUtc.HasValue)
+        {
+            queryParts.Add($"toUtc={Uri.EscapeDataString(toUtc.Value.ToUniversalTime().ToString("O"))}");
+        }
+        if (eventIds != null)
+        {
+            var idList = eventIds.Distinct().ToList();
+            if (idList.Count > 0)
+            {
+                queryParts.Add($"eventIds={Uri.EscapeDataString(string.Join(",", idList))}");
+            }
+        }
+        if (!string.IsNullOrWhiteSpace(group))
+        {
+            queryParts.Add($"group={Uri.EscapeDataString(group.Trim())}");
+        }
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            queryParts.Add($"name={Uri.EscapeDataString(name.Trim())}");
+        }
+
+        string path = "api/logs?" + string.Join("&", queryParts);
+        using var response = await _httpClient.GetAsync(path, cancellationToken);
+        await EnsureSuccessAsync(response);
+        return await response.Content.ReadFromJsonAsync<List<JobLogEntry>>(cancellationToken: cancellationToken)
+            ?? new List<JobLogEntry>();
     }
 
     public async Task<JobLogOutputDto?> GetJobLogOutputAsync(string group, string name, long logId)

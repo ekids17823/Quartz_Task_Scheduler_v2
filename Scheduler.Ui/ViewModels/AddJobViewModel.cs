@@ -67,6 +67,37 @@ public partial class AddJobViewModel : ObservableObject
     private string _originalJobName = string.Empty;
     private bool _suppressAdvancedPrefSave;
     private bool _suppressTemplatePrompt;
+    private long? _pendingTargetLogId;
+
+    public event Action? RequestScrollHistoryOutputToTop;
+
+    public IReadOnlyList<string> LogTimeRangeOptions => LogTimeRangeHelper.SingleJobOptions;
+
+    [ObservableProperty]
+    private string _selectedLogTimeRange = LogTimeRangeHelper.Last7Days;
+
+    partial void OnSelectedLogTimeRangeChanged(string value)
+    {
+        if (IsEditMode)
+        {
+            _ = LoadLogsAsync();
+        }
+    }
+
+    public void FocusHistoryLogById(long logId)
+    {
+        _pendingTargetLogId = logId;
+        SelectedTabIndex = 4;
+        var matched = Logs.FirstOrDefault(l => l.Original.Id == logId);
+        if (matched != null)
+        {
+            _pendingTargetLogId = null;
+            SelectedLog = matched;
+            return;
+        }
+
+        _ = LoadLogsAsync();
+    }
 
     internal Func<string, bool>? ConfirmOverwriteHandler { get; set; }
 
@@ -497,10 +528,11 @@ public partial class AddJobViewModel : ObservableObject
         SelectedStdOut = output.StdOut ?? string.Empty;
         SelectedStdErr = output.StdErr ?? string.Empty;
         HasSelectedOutput = !string.IsNullOrEmpty(SelectedStdOut) || !string.IsNullOrEmpty(SelectedStdErr);
+        RequestScrollHistoryOutputToTop?.Invoke();
     }
 
     [RelayCommand]
-    private async Task LoadLogsAsync()
+    public async Task LoadLogsAsync()
     {
         if (string.IsNullOrWhiteSpace(JobGroup) || string.IsNullOrWhiteSpace(JobName))
         {
@@ -509,12 +541,34 @@ public partial class AddJobViewModel : ObservableObject
 
         try
         {
-            var rawLogs = await _apiService.GetJobLogsAsync(JobGroup, JobName);
+            var (fromUtc, toUtc) = LogTimeRangeHelper.ResolvePresetRange(SelectedLogTimeRange);
+            var rawLogs = await _apiService.GetJobLogsAsync(JobGroup, JobName, fromUtc, toUtc);
+            if (_pendingTargetLogId.HasValue
+                && rawLogs.All(l => l.Id != _pendingTargetLogId.Value)
+                && !string.Equals(SelectedLogTimeRange, LogTimeRangeHelper.Last30Days, StringComparison.Ordinal))
+            {
+                // 若預設 7 天內找不到跨排程跳轉指定的紀錄，自動放寬為最近 30 天重查
+                SelectedLogTimeRange = LogTimeRangeHelper.Last30Days;
+                return;
+            }
+
             Logs.Clear();
             foreach (var l in rawLogs) Logs.Add(new JobLogEntryViewModel(l));
             SelectedStdOut = string.Empty;
             SelectedStdErr = string.Empty;
             HasSelectedOutput = false;
+
+            if (_pendingTargetLogId.HasValue)
+            {
+                long targetId = _pendingTargetLogId.Value;
+                _pendingTargetLogId = null;
+                var target = Logs.FirstOrDefault(l => l.Original.Id == targetId);
+                if (target != null)
+                {
+                    SelectedLog = target;
+                    RequestScrollHistoryOutputToTop?.Invoke();
+                }
+            }
         }
         catch
         {

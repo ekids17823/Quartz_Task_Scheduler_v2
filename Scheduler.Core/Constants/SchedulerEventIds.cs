@@ -24,6 +24,22 @@ public static class SchedulerEventIds
     public const int JobTriggersRebuilt = 144;
     public const int JobRenamed = 145;
 
+    public static readonly int[] ResultEventIds =
+    {
+        ActionCompleted,
+        ActionFailed,
+        SkippedByConcurrency,
+        SkippedByWeeklyInterval,
+        ActionStopped,
+        ScheduleMissed,
+        SkippedByMisfireGrace,
+        SkippedByDisabled
+    };
+
+    public static bool IsResultEvent(int eventId) => eventId is
+        ActionCompleted or ActionFailed or SkippedByConcurrency or SkippedByWeeklyInterval
+        or ActionStopped or ScheduleMissed or SkippedByMisfireGrace or SkippedByDisabled;
+
     public static bool IsTriggerEvent(int eventId) => eventId is SchedulerTriggered or UserTriggered;
 
     public static bool IsProcessEvent(int eventId) => eventId is WorkStarted or SchedulerTriggered or UserTriggered or ProcessCreated or ActionStarted;

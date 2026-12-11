@@ -1183,7 +1183,62 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     [RelayCommand]
     private void OpenExecutionHistory()
     {
-        // 將於第 6 批 A4 接上 ExecutionHistoryWindow
+        var groups = Jobs
+            .Select(j => j.JobGroup)
+            .Where(g => !string.IsNullOrWhiteSpace(g));
+        var vm = new ExecutionHistoryViewModel(_apiService, groups, OpenJobHistoryByLogIdAsync);
+        var window = new ExecutionHistoryWindow(vm);
+        if (System.Windows.Application.Current?.MainWindow is System.Windows.Window owner && owner != window)
+        {
+            window.Owner = owner;
+        }
+        window.ShowDialog();
+    }
+
+    private async Task<bool> OpenJobHistoryByLogIdAsync(string group, string name, long logId)
+    {
+        var target = Jobs.FirstOrDefault(j =>
+            string.Equals(j.JobGroup, group, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(j.JobName, name, StringComparison.OrdinalIgnoreCase));
+
+        if (target == null)
+        {
+            try
+            {
+                var remoteJobs = await _apiService.GetAllJobsAsync();
+                var matchedInfo = remoteJobs.FirstOrDefault(j =>
+                    string.Equals(j.JobGroup, group, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(j.JobName, name, StringComparison.OrdinalIgnoreCase));
+                if (matchedInfo != null)
+                {
+                    target = new JobItemViewModel();
+                    target.UpdateFromInfo(matchedInfo);
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        if (target == null)
+        {
+            return false;
+        }
+
+        var vm = new AddJobViewModel(target, _apiService);
+        vm.FocusHistoryLogById(logId);
+        var window = new AddJobWindow(vm);
+        if (window.ShowDialog() == true)
+        {
+            if (vm.ResultRequest != null)
+            {
+                RequestRevealJob(vm.ResultRequest.JobGroup, vm.ResultRequest.JobName);
+            }
+            _ = LoadJobsAsync();
+        }
+
+        return true;
     }
 
     [RelayCommand]

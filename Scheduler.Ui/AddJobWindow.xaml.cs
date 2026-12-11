@@ -27,8 +27,28 @@ public partial class AddJobWindow : FluentWindow
         InitializeComponent();
         ApplicationThemeManager.Apply(ApplicationTheme.Light);
         DataContext = viewModel;
+        viewModel.RequestScrollHistoryOutputToTop += OnRequestScrollHistoryOutputToTop;
         UiSettingsStore.ApplyWindowSize(this, _settingsStore, "AddJobWindow", HistoryLogsGrid);
-        Closed += (_, _) => UiSettingsStore.SaveWindowSize(this, _settingsStore, "AddJobWindow", HistoryLogsGrid);
+        Closed += (_, _) =>
+        {
+            viewModel.RequestScrollHistoryOutputToTop -= OnRequestScrollHistoryOutputToTop;
+            UiSettingsStore.SaveWindowSize(this, _settingsStore, "AddJobWindow", HistoryLogsGrid);
+        };
+    }
+
+    private void OnRequestScrollHistoryOutputToTop()
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.Invoke(OnRequestScrollHistoryOutputToTop);
+            return;
+        }
+
+        if (HistoryLogsGrid.SelectedItem != null)
+        {
+            HistoryLogsGrid.ScrollIntoView(HistoryLogsGrid.SelectedItem);
+        }
+        HistoryOutputScrollViewer?.ScrollToTop();
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e)
