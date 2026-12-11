@@ -1234,6 +1234,134 @@ public sealed class UiWindowConstructionTests
         }
     }
 
+    [Fact]
+    public void A5_ActionTemplateBuilder_BuildsAllFiveTemplatesAndDetectsExtensions()
+    {
+        var bat = ActionTemplateBuilder.BuildForFile(ActionTemplateKind.Batch, @"C:\Scripts\job.bat");
+        Assert.Equal("cmd.exe", bat.FileName);
+        Assert.Equal("/c \"C:\\Scripts\\job.bat\"", bat.Arguments);
+        Assert.Equal(@"C:\Scripts", bat.WorkingDirectory);
+
+        var ps1 = ActionTemplateBuilder.BuildForFile(ActionTemplateKind.PowerShell, @"D:\Ops\run.ps1");
+        Assert.Equal("powershell.exe", ps1.FileName);
+        Assert.Equal("-NoProfile -ExecutionPolicy Bypass -File \"D:\\Ops\\run.ps1\"", ps1.Arguments);
+        Assert.Equal(@"D:\Ops", ps1.WorkingDirectory);
+
+        var py = ActionTemplateBuilder.BuildForFile(ActionTemplateKind.Python, @"D:\Py\sync.py");
+        Assert.Equal("python.exe", py.FileName);
+        Assert.Equal("-u \"D:\\Py\\sync.py\"", py.Arguments);
+        Assert.Equal(@"D:\Py", py.WorkingDirectory);
+        Assert.Equal("UTF8", py.OutputEncoding);
+
+        var exe = ActionTemplateBuilder.BuildForFile(ActionTemplateKind.Executable, @"C:\Tools\app.exe");
+        Assert.Equal(@"C:\Tools\app.exe", exe.FileName);
+        Assert.Equal(string.Empty, exe.Arguments);
+        Assert.Equal(@"C:\Tools", exe.WorkingDirectory);
+
+        var robo = ActionTemplateBuilder.BuildForRobocopy(@"D:\Src", @"E:\Dst");
+        Assert.Equal("robocopy.exe", robo.FileName);
+        Assert.Equal("\"D:\\Src\" \"E:\\Dst\" /E /R:2 /W:5", robo.Arguments);
+        Assert.Equal("0-7", robo.SuccessExitCodes);
+
+        Assert.Equal(ActionTemplateKind.Batch, ActionTemplateBuilder.DetectFromFileExtension("a.cmd"));
+        Assert.Equal(ActionTemplateKind.PowerShell, ActionTemplateBuilder.DetectFromFileExtension("b.ps1"));
+        Assert.Equal(ActionTemplateKind.Python, ActionTemplateBuilder.DetectFromFileExtension("c.py"));
+        Assert.Null(ActionTemplateBuilder.DetectFromFileExtension("d.exe"));
+    }
+
+    [Fact]
+    public void A5_AddJobViewModel_ConfirmsOverwriteAndCancelDoesNotMutate()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"A5_Tpl_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            var vm = new AddJobViewModel(null, null, store);
+            Assert.Equal("自訂", vm.SelectedActionTemplate);
+
+            // 空欄位直接填入 Python 範本且輸出編碼切換為 UTF8
+            var py = ActionTemplateBuilder.BuildForFile(ActionTemplateKind.Python, @"D:\Work\etl.py");
+            Assert.True(vm.ApplyTemplateResult(py));
+            Assert.Equal("python.exe", vm.FileName);
+            Assert.Equal("-u \"D:\\Work\\etl.py\"", vm.Arguments);
+            Assert.Equal(@"D:\Work", vm.WorkingDirectory);
+            Assert.Equal("UTF8", vm.OutputEncoding);
+
+            // 已有值時，確認回傳 false 不覆蓋
+            vm.ConfirmOverwriteHandler = msg =>
+            {
+                Assert.Equal("以範本取代目前的執行檔與引數？", msg);
+                return false;
+            };
+            var robo = ActionTemplateBuilder.BuildForRobocopy(@"D:\Src", @"E:\Dst");
+            Assert.False(vm.ApplyTemplateResult(robo));
+            Assert.Equal("python.exe", vm.FileName);
+            Assert.Equal("0", vm.SuccessExitCodes);
+
+            // 確認回傳 true 時覆蓋執行檔與引數，但已填的開始於保留（規格：只填入空白欄位）
+            vm.ConfirmOverwriteHandler = _ => true;
+            Assert.True(vm.ApplyTemplateResult(robo));
+            Assert.Equal("robocopy.exe", vm.FileName);
+            Assert.Equal("\"D:\\Src\" \"E:\\Dst\" /E /R:2 /W:5", vm.Arguments);
+            Assert.Equal("0-7", vm.SuccessExitCodes);
+
+            // 編輯既有排程一律顯示「自訂」
+            var existing = new JobItemViewModel();
+            existing.UpdateFromInfo(new JobInfo { JobName = "E1", JobGroup = "G", FileName = "python.exe", Arguments = "-u a.py" });
+            var editVm = new AddJobViewModel(existing, null, store);
+            Assert.Equal("自訂", editVm.SelectedActionTemplate);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void A5_AddJobWindow_ActionTemplateComboBox_OnSta()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"A5_Win_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            RunOnSta(() =>
+            {
+                var vm = new AddJobViewModel(null, null, store);
+                var win = new AddJobWindow(vm, store);
+                try
+                {
+                    vm.SelectedTabIndex = 2; // 動作分頁
+                    win.ApplyTemplate();
+                    if (win.Content is FrameworkElement content)
+                    {
+                        content.Measure(new Size(900, 780));
+                        content.Arrange(new Rect(0, 0, 900, 780));
+                        content.UpdateLayout();
+                    }
+
+                    var combo = win.FindName("ActionTemplateComboBox") as ComboBox;
+                    Assert.NotNull(combo);
+                    System.Windows.Data.BindingOperations.GetBindingExpression(combo!, ItemsControl.ItemsSourceProperty)?.UpdateTarget();
+                    System.Windows.Data.BindingOperations.GetBindingExpression(combo!, System.Windows.Controls.Primitives.Selector.SelectedItemProperty)?.UpdateTarget();
+                    Assert.Equal(6, combo!.Items.Count);
+                    Assert.Equal("自訂", combo.SelectedItem);
+                }
+                finally
+                {
+                    win.Close();
+                }
+            });
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))

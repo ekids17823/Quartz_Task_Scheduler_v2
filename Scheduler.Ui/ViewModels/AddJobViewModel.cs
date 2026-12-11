@@ -64,6 +64,31 @@ public partial class AddJobViewModel : ObservableObject
     private readonly UiSettingsStore _settingsStore;
     private string _initialFormSnapshot = string.Empty;
     private bool _suppressAdvancedPrefSave;
+    private bool _suppressTemplatePrompt;
+
+    internal Func<string, bool>? ConfirmOverwriteHandler { get; set; }
+
+    public ObservableCollection<string> ActionTemplateOptions { get; } =
+        new(ActionTemplateBuilder.DisplayOptions);
+
+    [ObservableProperty]
+    private string _selectedActionTemplate = ActionTemplateBuilder.CustomDisplay;
+
+    partial void OnSelectedActionTemplateChanged(string value)
+    {
+        if (_suppressTemplatePrompt)
+        {
+            return;
+        }
+
+        var kind = ActionTemplateBuilder.ParseDisplay(value);
+        if (kind == ActionTemplateKind.Custom)
+        {
+            return;
+        }
+
+        HandleActionTemplateSelected(kind);
+    }
 
     [ObservableProperty]
     private bool _showAdvancedSettings;
@@ -588,8 +613,121 @@ public partial class AddJobViewModel : ObservableObject
             var selectedPath = dialog.FileName;
             var dir = Path.GetDirectoryName(selectedPath);
             UpdateLastBrowseDirectory(dir);
-            FileName = selectedPath;
+
+            var detectedKind = ActionTemplateBuilder.DetectFromFileExtension(selectedPath);
+            if (detectedKind.HasValue)
+            {
+                ApplyTemplateResult(ActionTemplateBuilder.BuildForFile(detectedKind.Value, selectedPath));
+            }
+            else
+            {
+                FileName = selectedPath;
+            }
         }
+    }
+
+    private void ResetSelectedTemplateToCustomSilent()
+    {
+        _suppressTemplatePrompt = true;
+        try
+        {
+            SelectedActionTemplate = ActionTemplateBuilder.CustomDisplay;
+        }
+        finally
+        {
+            _suppressTemplatePrompt = false;
+        }
+    }
+
+    private void HandleActionTemplateSelected(ActionTemplateKind kind)
+    {
+        if (kind == ActionTemplateKind.Robocopy)
+        {
+            var srcDialog = new OpenFolderDialog { Title = "選擇來源資料夾" };
+            var initialDir = ResolveInitialBrowseDirectory(WorkingDirectory, isFilePath: false);
+            if (!string.IsNullOrWhiteSpace(initialDir))
+            {
+                srcDialog.InitialDirectory = initialDir;
+            }
+
+            if (srcDialog.ShowDialog() != true)
+            {
+                ResetSelectedTemplateToCustomSilent();
+                return;
+            }
+
+            var dstDialog = new OpenFolderDialog
+            {
+                Title = "選擇目的資料夾",
+                InitialDirectory = srcDialog.FolderName
+            };
+            if (dstDialog.ShowDialog() != true)
+            {
+                ResetSelectedTemplateToCustomSilent();
+                return;
+            }
+
+            UpdateLastBrowseDirectory(dstDialog.FolderName);
+            ApplyTemplateResult(ActionTemplateBuilder.BuildForRobocopy(srcDialog.FolderName, dstDialog.FolderName));
+            return;
+        }
+
+        var fileDialog = new OpenFileDialog
+        {
+            Title = "選擇範本目標檔案",
+            Filter = ActionTemplateBuilder.GetFileFilter(kind),
+            CheckFileExists = true
+        };
+        var initDir = ResolveInitialBrowseDirectory(FileName, isFilePath: true);
+        if (!string.IsNullOrWhiteSpace(initDir))
+        {
+            fileDialog.InitialDirectory = initDir;
+        }
+
+        if (fileDialog.ShowDialog() != true)
+        {
+            ResetSelectedTemplateToCustomSilent();
+            return;
+        }
+
+        UpdateLastBrowseDirectory(Path.GetDirectoryName(fileDialog.FileName));
+        ApplyTemplateResult(ActionTemplateBuilder.BuildForFile(kind, fileDialog.FileName));
+    }
+
+    public bool ApplyTemplateResult(ActionTemplateResult template)
+    {
+        bool hasExisting = !string.IsNullOrWhiteSpace(FileName) || !string.IsNullOrWhiteSpace(Arguments);
+        if (hasExisting)
+        {
+            var confirm = ConfirmOverwriteHandler
+                ?? (msg => MessageBox.Show(msg, "確認", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes);
+            if (!confirm("以範本取代目前的執行檔與引數？"))
+            {
+                return false;
+            }
+        }
+
+        FileName = template.FileName;
+        Arguments = template.Arguments;
+
+        if (!string.IsNullOrWhiteSpace(template.WorkingDirectory) && string.IsNullOrWhiteSpace(WorkingDirectory))
+        {
+            WorkingDirectory = template.WorkingDirectory;
+        }
+
+        if (!string.IsNullOrWhiteSpace(template.OutputEncoding)
+            && string.Equals(OutputEncoding, "OEM", StringComparison.OrdinalIgnoreCase))
+        {
+            OutputEncoding = template.OutputEncoding;
+        }
+
+        if (!string.IsNullOrWhiteSpace(template.SuccessExitCodes)
+            && string.Equals(string.IsNullOrWhiteSpace(SuccessExitCodes) ? "0" : SuccessExitCodes.Trim(), "0", StringComparison.Ordinal))
+        {
+            SuccessExitCodes = template.SuccessExitCodes;
+        }
+
+        return true;
     }
 
     [RelayCommand]
