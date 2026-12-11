@@ -29,8 +29,8 @@ public partial class LogViewerWindow : FluentWindow
         _jobName = name;
         _apiService = apiService ?? App.GetSharedApiService();
         Title = $"排程執行紀錄: {_jobGroup}.{_jobName}";
-        UiSettingsStore.ApplyWindowSize(this, _settingsStore, "LogViewerWindow");
-        Closed += (_, _) => UiSettingsStore.SaveWindowSize(this, _settingsStore, "LogViewerWindow");
+        UiSettingsStore.ApplyWindowSize(this, _settingsStore, "LogViewerWindow", LogsGrid);
+        Closed += (_, _) => UiSettingsStore.SaveWindowSize(this, _settingsStore, "LogViewerWindow", LogsGrid);
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)

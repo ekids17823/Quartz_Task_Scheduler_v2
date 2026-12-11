@@ -23,8 +23,8 @@ public partial class SystemLogViewerWindow : FluentWindow
         ApplicationThemeManager.Apply(ApplicationTheme.Light);
         InitializeComponent();
         _apiService = apiService ?? App.GetSharedApiService();
-        UiSettingsStore.ApplyWindowSize(this, _settingsStore, "SystemLogViewerWindow");
-        Closed += (_, _) => UiSettingsStore.SaveWindowSize(this, _settingsStore, "SystemLogViewerWindow");
+        UiSettingsStore.ApplyWindowSize(this, _settingsStore, "SystemLogViewerWindow", LogsGrid);
+        Closed += (_, _) => UiSettingsStore.SaveWindowSize(this, _settingsStore, "SystemLogViewerWindow", LogsGrid);
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)

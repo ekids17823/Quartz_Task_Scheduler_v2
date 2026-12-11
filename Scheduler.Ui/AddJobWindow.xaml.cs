@@ -27,8 +27,8 @@ public partial class AddJobWindow : FluentWindow
         InitializeComponent();
         ApplicationThemeManager.Apply(ApplicationTheme.Light);
         DataContext = viewModel;
-        UiSettingsStore.ApplyWindowSize(this, _settingsStore, "AddJobWindow");
-        Closed += (_, _) => UiSettingsStore.SaveWindowSize(this, _settingsStore, "AddJobWindow");
+        UiSettingsStore.ApplyWindowSize(this, _settingsStore, "AddJobWindow", HistoryLogsGrid);
+        Closed += (_, _) => UiSettingsStore.SaveWindowSize(this, _settingsStore, "AddJobWindow", HistoryLogsGrid);
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e)

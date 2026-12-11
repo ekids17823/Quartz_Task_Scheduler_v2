@@ -159,7 +159,7 @@
                         <ui:Button Content="重新整理" Icon="{ui:SymbolIcon ArrowClockwise24}" Command="{Binding LoadLogsCommand}" HorizontalAlignment="Right" Padding="10,4"/>
                     </Grid>
                     
-                    <DataGrid Grid.Row="1" x:Name="HistoryLogsGrid" ItemsSource="{Binding Logs}" SelectedItem="{Binding SelectedLog, Mode=TwoWay}" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
+                    <DataGrid Grid.Row="1" x:Name="HistoryLogsGrid" ItemsSource="{Binding Logs}" SelectedItem="{Binding SelectedLog, Mode=TwoWay}" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" CanUserResizeColumns="True"
                               BorderBrush="#CCCCCC" BorderThickness="1" Background="White" RowHeight="26" GridLinesVisibility="Horizontal" HeadersVisibility="Column">
                         <DataGrid.CellStyle>
                             <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
@@ -188,7 +188,7 @@
                         </DataGrid.RowStyle>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="等級" Binding="{Binding LevelIcon}" Width="80" ElementStyle="{StaticResource CellTextStyle}"/>
-                            <DataGridTextColumn Header="日期和時間" Binding="{Binding EventTime}" Width="190" ElementStyle="{StaticResource CellTextStyle}"/>
+                            <DataGridTextColumn Header="日期和時間" Binding="{Binding EventTime}" Width="220" ElementStyle="{StaticResource CellTextStyle}"/>
                             <DataGridTextColumn Header="事件識別碼" Binding="{Binding EventId}" Width="90" ElementStyle="{StaticResource CellTextStyle}"/>
                             <DataGridTextColumn Header="說明" Binding="{Binding EventTitle}" Width="140" ElementStyle="{StaticResource CellTextStyle}"/>
                             <DataGridTextColumn Header="工作類別" Binding="{Binding Category}" Width="320" ElementStyle="{StaticResource CellTextStyle}"/>

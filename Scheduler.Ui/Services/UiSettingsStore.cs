@@ -259,7 +259,7 @@ public sealed class UiSettingsStore
         }
     }
 
-    public static void ApplyWindowSize(Window window, UiSettingsStore store, string windowKey)
+    public static void ApplyWindowSize(Window window, UiSettingsStore store, string windowKey, DataGrid? grid = null)
     {
         var data = store.Load();
         if (!data.Windows.TryGetValue(windowKey, out var layout))
@@ -275,6 +275,11 @@ public sealed class UiSettingsStore
         if (layout.Height is >= 240 and <= 2160)
         {
             window.Height = layout.Height.Value;
+        }
+
+        if (grid != null && layout.Columns is { Count: > 0 })
+        {
+            ApplyColumns(grid, layout.Columns);
         }
     }
 

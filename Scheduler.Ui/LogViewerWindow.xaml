@@ -41,7 +41,7 @@
             <ui:Button Content="重新整理" Icon="{ui:SymbolIcon ArrowClockwise24}" ToolTip="重新整理 (F5)" Click="RefreshButton_Click" HorizontalAlignment="Right" Padding="10,4"/>
         </Grid>
         
-        <DataGrid Grid.Row="1" x:Name="LogsGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
+        <DataGrid Grid.Row="1" x:Name="LogsGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" CanUserResizeColumns="True"
                   SelectionChanged="LogsGrid_SelectionChanged"
                   RowHeight="26" GridLinesVisibility="Horizontal" HeadersVisibility="Column" BorderThickness="0" Background="Transparent">
             <DataGrid.CellStyle>
@@ -71,7 +71,7 @@
             </DataGrid.RowStyle>
             <DataGrid.Columns>
                 <DataGridTextColumn Header="等級" Binding="{Binding LevelIcon}" Width="80" ElementStyle="{StaticResource CellTextStyle}"/>
-                <DataGridTextColumn Header="日期和時間" Binding="{Binding EventTime}" Width="190" ElementStyle="{StaticResource CellTextStyle}"/>
+                <DataGridTextColumn Header="日期和時間" Binding="{Binding EventTime}" Width="220" ElementStyle="{StaticResource CellTextStyle}"/>
                 <DataGridTextColumn Header="事件識別碼" Binding="{Binding EventId}" Width="90" ElementStyle="{StaticResource CellTextStyle}"/>
                 <DataGridTextColumn Header="說明" Binding="{Binding EventTitle}" Width="140" ElementStyle="{StaticResource CellTextStyle}"/>
                 <DataGridTextColumn Header="工作類別" Binding="{Binding Category}" Width="320" ElementStyle="{StaticResource CellTextStyle}"/>

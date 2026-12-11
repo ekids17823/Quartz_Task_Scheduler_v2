@@ -701,6 +701,69 @@ public sealed class UiWindowConstructionTests
         }
     }
 
+    [Fact]
+    public void B11_LogAndAuditWindows_TimeColumnAndOperatorColumnWidths_OnSta()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"B11_Cols_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            RunOnSta(() =>
+            {
+                var addWin = new AddJobWindow(new AddJobViewModel(null, null), store);
+                var logWin = new LogViewerWindow("G", "N", null, store);
+                var sysWin = new SystemLogViewerWindow(null, store);
+
+                try
+                {
+                    var histGrid = (DataGrid)addWin.FindName("HistoryLogsGrid");
+                    var logGrid = (DataGrid)logWin.FindName("LogsGrid");
+                    var sysGrid = (DataGrid)sysWin.FindName("LogsGrid");
+
+                    var histTimeCol = histGrid.Columns.First(c => c.Header?.ToString() == "日期和時間");
+                    var logTimeCol = logGrid.Columns.First(c => c.Header?.ToString() == "日期和時間");
+                    var sysTimeCol = sysGrid.Columns.First(c => c.Header?.ToString() == "觸發時間");
+                    var opCol = sysGrid.Columns.First(c => c.Header?.ToString() == "操作人員");
+
+                    Assert.True(histTimeCol.Width.Value >= 220);
+                    Assert.True(logTimeCol.Width.Value >= 220);
+                    Assert.True(sysTimeCol.Width.Value >= 220);
+                    Assert.True(opCol.Width.IsStar);
+                    Assert.True(histGrid.CanUserResizeColumns);
+                    Assert.True(logGrid.CanUserResizeColumns);
+                    Assert.True(sysGrid.CanUserResizeColumns);
+
+                    histTimeCol.Width = new DataGridLength(260);
+                }
+                finally
+                {
+                    addWin.Close();
+                    logWin.Close();
+                    sysWin.Close();
+                }
+
+                // 確認重新開啟後已保存並還原自訂欄寬
+                var addWin2 = new AddJobWindow(new AddJobViewModel(null, null), store);
+                try
+                {
+                    var histGrid2 = (DataGrid)addWin2.FindName("HistoryLogsGrid");
+                    var histTimeCol2 = histGrid2.Columns.First(c => c.Header?.ToString() == "日期和時間");
+                    Assert.Equal(260, histTimeCol2.Width.Value);
+                }
+                finally
+                {
+                    addWin2.Close();
+                }
+            });
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))
