@@ -91,15 +91,28 @@ public partial class EditTriggerViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotInterval))]
+    [NotifyPropertyChangedFor(nameof(CanUseAdvancedSettingsPanel))]
     private bool _isOneTime = true;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotInterval))]
+    [NotifyPropertyChangedFor(nameof(CanUseAdvancedSettingsPanel))]
     [NotifyPropertyChangedFor(nameof(CanUseAdvancedRepeat))]
     private bool _isInterval;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotOnStartup))]
+    [NotifyPropertyChangedFor(nameof(CanUseAdvancedSettingsPanel))]
+    [NotifyPropertyChangedFor(nameof(CanUseAdvancedRepeat))]
+    private bool _isOnStartup;
+
+    [ObservableProperty]
+    private int _startupDelaySeconds = 30;
+
     public bool IsNotInterval => !IsInterval;
-    public bool CanUseAdvancedRepeat => !IsInterval && !IsMonthly && !(IsDaily && DailyInterval > 1);
+    public bool IsNotOnStartup => !IsOnStartup;
+    public bool CanUseAdvancedSettingsPanel => !IsInterval && !IsOnStartup;
+    public bool CanUseAdvancedRepeat => !IsInterval && !IsOnStartup && !IsMonthly && !(IsDaily && DailyInterval > 1);
 
     [ObservableProperty]
     private int _intervalValue = 5;
@@ -121,6 +134,14 @@ public partial class EditTriggerViewModel : ObservableObject
     private int _dailyInterval = 1;
 
     partial void OnIsIntervalChanged(bool value) => ClearAdvancedRepeatIfUnsupported();
+    partial void OnIsOnStartupChanged(bool value)
+    {
+        if (value)
+        {
+            HasEndDate = false;
+        }
+        ClearAdvancedRepeatIfUnsupported();
+    }
     partial void OnIsDailyChanged(bool value) => ClearAdvancedRepeatIfUnsupported();
     partial void OnIsMonthlyChanged(bool value) => ClearAdvancedRepeatIfUnsupported();
     partial void OnDailyIntervalChanged(int value) => ClearAdvancedRepeatIfUnsupported();
@@ -232,6 +253,14 @@ public partial class EditTriggerViewModel : ObservableObject
         
         if (existing != null)
         {
+            if (Scheduler.Core.Helpers.TriggerValidationHelper.IsOnStartup(existing))
+            {
+                IsOnStartup = true;
+                IsOneTime = false;
+                StartupDelaySeconds = existing.StartupDelaySeconds ?? 30;
+                return;
+            }
+
             if (existing.StartAt.HasValue)
             {
                 StartAtDate = existing.StartAt.Value.LocalDateTime.Date;
@@ -462,6 +491,19 @@ public partial class EditTriggerViewModel : ObservableObject
 
     public TriggerDto ToDto()
     {
+        if (IsOnStartup)
+        {
+            return new TriggerDto
+            {
+                TriggerName = _original.TriggerName,
+                TriggerGroup = _original.TriggerGroup,
+                Description = _original.Description,
+                StartupDelaySeconds = StartupDelaySeconds,
+                State = _original.State,
+                UiTabType = "OnStartup"
+            };
+        }
+
         DateTimeOffset? start = null;
         if (StartAtDate.HasValue && TimeSpan.TryParse(StartAtTimeString, out var startTime))
         {
@@ -518,6 +560,16 @@ public partial class EditTriggerViewModel : ObservableObject
 
     public string? ValidateInput()
     {
+        if (IsOnStartup)
+        {
+            if (StartupDelaySeconds < 0 || StartupDelaySeconds > 3600)
+            {
+                return "API 啟動延遲秒數必須介於 0 至 3600 秒之間。";
+            }
+
+            return null;
+        }
+
         if (IsInterval && IntervalValue < 1)
         {
             return "定期循環的間隔數值必須大於或等於 1。";

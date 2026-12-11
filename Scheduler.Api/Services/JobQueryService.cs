@@ -54,7 +54,7 @@ public class JobQueryService : IJobQueryService
             var originalTriggers = ReadOriginalTriggers(detail);
             if (originalTriggers.Count > 0)
             {
-                await AddOriginalTriggersAsync(scheduler, triggers, jobInfo, originalTriggers, jobLastRunTime, cancellationToken);
+                await AddOriginalTriggersAsync(scheduler, triggers, jobInfo, originalTriggers, jobLastRunTime, isDisabled, cancellationToken);
             }
             else
             {
@@ -115,11 +115,19 @@ public class JobQueryService : IJobQueryService
         }
     }
 
-    private static async Task AddOriginalTriggersAsync(IScheduler scheduler, IReadOnlyCollection<ITrigger> liveTriggers, JobInfo jobInfo, List<TriggerDto> originalTriggers, DateTime? jobLastRunTime, CancellationToken cancellationToken)
+    private static async Task AddOriginalTriggersAsync(IScheduler scheduler, IReadOnlyCollection<ITrigger> liveTriggers, JobInfo jobInfo, List<TriggerDto> originalTriggers, DateTime? jobLastRunTime, bool isDisabled, CancellationToken cancellationToken)
     {
         foreach (var origT in originalTriggers)
         {
             origT.PreviousFireTime = jobLastRunTime;
+            if (TriggerValidationHelper.IsOnStartup(origT))
+            {
+                origT.State = isDisabled ? "已停用" : "就緒";
+                origT.NextFireTime = null;
+                jobInfo.Triggers.Add(origT);
+                continue;
+            }
+
             var liveT = liveTriggers.FirstOrDefault(x => x.Key.Name == origT.TriggerName && x.Key.Group == origT.TriggerGroup);
             if (liveT != null)
             {
@@ -141,6 +149,12 @@ public class JobQueryService : IJobQueryService
     {
         foreach (var trigger in triggers)
         {
+            if (string.Equals(trigger.Key.Group, SystemJobs.SystemRetryTriggerGroup, StringComparison.Ordinal)
+                || string.Equals(trigger.Key.Group, SystemJobs.SystemStartupTriggerGroup, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
             var state = await scheduler.GetTriggerState(trigger.Key, cancellationToken);
             jobInfo.Triggers.Add(new TriggerDto
             {

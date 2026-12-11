@@ -76,14 +76,16 @@ public sealed class AdminController : ControllerBase
                 continue;
             }
 
-            if (originalTriggers.Count == 0)
+            if (originalTriggers.Count == 0 || originalTriggers.All(TriggerValidationHelper.IsOnStartup))
             {
                 continue;
             }
 
             bool misfireActionFireAndProceed = detail.JobDataMap.GetBoolOrDefault("MisfireActionFireAndProceed", true);
 
-            var currentTriggers = await scheduler.GetTriggersOfJob(jobKey, cancellationToken);
+            var currentTriggers = (await scheduler.GetTriggersOfJob(jobKey, cancellationToken))
+                .Where(t => !string.Equals(t.Key.Group, SystemJobs.SystemStartupTriggerGroup, StringComparison.Ordinal))
+                .ToList();
             var currentNextFire = currentTriggers
                 .Select(t => t.GetNextFireTimeUtc()?.LocalDateTime)
                 .Where(t => t.HasValue)

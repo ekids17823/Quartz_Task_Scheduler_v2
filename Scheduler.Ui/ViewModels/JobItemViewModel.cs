@@ -121,7 +121,9 @@ public partial class JobItemViewModel : ObservableObject
                 if (Triggers[i].TriggerName != info.Triggers[i].TriggerName ||
                     Triggers[i].NextFireTime != info.Triggers[i].NextFireTime ||
                     Triggers[i].CronExpression != info.Triggers[i].CronExpression ||
-                    Triggers[i].RepeatInterval != info.Triggers[i].RepeatInterval)
+                    Triggers[i].RepeatInterval != info.Triggers[i].RepeatInterval ||
+                    Triggers[i].StartupDelaySeconds != info.Triggers[i].StartupDelaySeconds ||
+                    Triggers[i].UiTabType != info.Triggers[i].UiTabType)
                 {
                     isTriggersChanged = true;
                     break;

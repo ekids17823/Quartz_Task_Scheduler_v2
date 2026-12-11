@@ -59,10 +59,13 @@ public class ProcessRunnerJob : IJob
         var triggerReason = dataMap.GetStringOrDefault("TriggerReason");
         bool isManual = triggerReason == "Manual";
         bool isRetry = triggerReason == "Retry";
-        if (isRetry && dataMap.GetBoolOrDefault("IsDisabled", false))
+        bool isStartup = triggerReason == "Startup";
+        if ((isRetry || isStartup) && dataMap.GetBoolOrDefault("IsDisabled", false))
         {
-            var disabledMsg = $"排程已停用，取消第 {retryAttempt} 次重試（原 CorrelationId={correlationId}）";
-            _logger.LogInformation("Job {JobKey} retry attempt {Attempt} skipped because job is disabled.", jobKey, retryAttempt);
+            var disabledMsg = isStartup
+                ? "排程已停用，取消 API 啟動時觸發"
+                : $"排程已停用，取消第 {retryAttempt} 次重試（原 CorrelationId={correlationId}）";
+            _logger.LogInformation("Job {JobKey} execution skipped because job is disabled (Reason={Reason}).", jobKey, triggerReason);
             await SaveLog(
                 SchedulerEventIds.SkippedByDisabled,
                 correlationId,
@@ -85,7 +88,7 @@ public class ProcessRunnerJob : IJob
         int graceMinutes = dataMap.GetIntOrDefault("MisfireGraceMinutes", 10);
         bool isRepeatingSimple = context.Trigger is ISimpleTrigger simpleT && simpleT.RepeatCount != 0;
 
-        if (hasOriginalMissed && !isManual && !isRetry && misfireFireAndProceed && !isRepeatingSimple && graceMinutes > 0)
+        if (hasOriginalMissed && !isManual && !isRetry && !isStartup && misfireFireAndProceed && !isRepeatingSimple && graceMinutes > 0)
         {
             var nowUtc = _timeProvider.GetUtcNow();
             var graceWindow = TimeSpan.FromMinutes(graceMinutes);
@@ -145,9 +148,12 @@ public class ProcessRunnerJob : IJob
         }
 
         int triggerEventId = isManual ? SchedulerEventIds.UserTriggered : SchedulerEventIds.SchedulerTriggered;
+        int startupDelay = dataMap.GetIntOrDefault("StartupDelaySeconds", 30);
         string? triggerNote = isRetry
             ? $"第 {retryAttempt}/{retryCount} 次重試，原 CorrelationId={correlationId}"
-            : null;
+            : isStartup
+                ? $"API 啟動時觸發（延遲 {startupDelay} 秒）"
+                : null;
 
         await SaveLog(triggerEventId, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, 0, true, null, null, null, triggerNote);
 

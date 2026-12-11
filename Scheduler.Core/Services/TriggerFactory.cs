@@ -16,6 +16,11 @@ public class TriggerFactory : ITriggerFactory
 
     public ITrigger? BuildForCreate(JobKey jobKey, TriggerDto triggerDto, bool misfireActionFireAndProceed, DateTimeOffset? now = null, int misfireGraceMinutes = 10)
     {
+        if (TriggerValidationHelper.IsOnStartup(triggerDto))
+        {
+            return null;
+        }
+
         var effectiveNow = now ?? DateTimeOffset.UtcNow;
         var tb = CreateBaseBuilder(jobKey, triggerDto, effectiveNow);
         int repVal = triggerDto.RepeatInterval ?? triggerDto.RepeatIntervalMinutes ?? 0;
@@ -40,6 +45,11 @@ public class TriggerFactory : ITriggerFactory
 
     public ITrigger? BuildForResume(JobKey jobKey, TriggerDto triggerDto, bool misfireActionFireAndProceed, DateTimeOffset? now = null)
     {
+        if (TriggerValidationHelper.IsOnStartup(triggerDto))
+        {
+            return null;
+        }
+
         var effectiveNow = now ?? DateTimeOffset.UtcNow;
         var tb = CreateBaseBuilder(jobKey, triggerDto, effectiveNow);
         int repVal = triggerDto.RepeatInterval ?? triggerDto.RepeatIntervalMinutes ?? 0;

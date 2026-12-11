@@ -52,6 +52,7 @@
                     <RadioButton Content="每天(D)" IsChecked="{Binding IsDaily}" Margin="0,0,0,15" FontSize="14"/>
                     <RadioButton Content="每週(W)" IsChecked="{Binding IsWeekly}" Margin="0,0,0,15" FontSize="14"/>
                     <RadioButton Content="每月(M)" IsChecked="{Binding IsMonthly}" Margin="0,0,0,15" FontSize="14"/>
+                    <RadioButton Content="API 啟動時(A)" IsChecked="{Binding IsOnStartup}" Margin="0,0,0,15" FontSize="14"/>
                 </StackPanel>
                 
                 <!-- 分隔線 -->
@@ -60,13 +61,13 @@
                 <!-- 右側：動態面板 -->
                 <StackPanel Grid.Column="2" Margin="15,10,10,10">
                     
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10" Visibility="{Binding IsNotOnStartup, Converter={StaticResource BoolToVis}}">
                         <TextBlock Text="開始(S):" VerticalAlignment="Center" Margin="0,0,10,0"/>
                         <DatePicker SelectedDate="{Binding StartAtDate}" VerticalAlignment="Center" Width="150" Margin="0,0,10,0"/>
                         <local:TimePickerControl Time="{Binding StartAtTimeString, Mode=TwoWay}" VerticalAlignment="Center"/>
                     </StackPanel>
 
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,16" IsEnabled="{Binding IsNotOnStartup}">
                         <CheckBox Content="到期(X):" IsChecked="{Binding HasEndDate}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                         <DatePicker SelectedDate="{Binding EndAtDate}" IsEnabled="{Binding HasEndDate}" VerticalAlignment="Center" Width="150" Margin="0,0,10,0"/>
                         <local:TimePickerControl Time="{Binding EndAtTimeString, Mode=TwoWay}" IsEnabled="{Binding HasEndDate}" VerticalAlignment="Center"/>
@@ -74,6 +75,15 @@
                     
                     <Grid>
                         <!-- 僅一次面板(保留空白) -->
+
+                        <!-- API 啟動時面板 -->
+                        <StackPanel Visibility="{Binding IsOnStartup, Converter={StaticResource BoolToVis}}">
+                            <StackPanel Orientation="Horizontal" Height="45" Margin="0,0,0,0">
+                                <TextBlock Text="延遲" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <TextBox Text="{Binding StartupDelaySeconds, UpdateSourceTrigger=PropertyChanged}" Width="60" Margin="0,0,8,0"/>
+                                <TextBlock Text="秒" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </StackPanel>
                         
                         <!-- 定期循環面板 -->
                         <StackPanel Visibility="{Binding IsInterval, Converter={StaticResource BoolToVis}}">
@@ -196,7 +206,7 @@
         </GroupBox>
 
         <!-- 進階設定區塊 -->
-        <GroupBox Grid.Row="2" Header="進階設定" Padding="10" IsEnabled="{Binding IsNotInterval}">
+        <GroupBox Grid.Row="2" Header="進階設定" Padding="10" IsEnabled="{Binding CanUseAdvancedSettingsPanel}">
             <StackPanel>
                 <!-- 每隔多久重複 -->
                 <StackPanel Orientation="Horizontal" Margin="0,5,0,10">

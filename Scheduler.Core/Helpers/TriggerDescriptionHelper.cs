@@ -8,6 +8,11 @@ public static class TriggerDescriptionHelper
 {
     public static string GetDescription(TriggerDto trigger)
     {
+        if (TriggerValidationHelper.IsOnStartup(trigger))
+        {
+            return $"API 啟動時（延遲 {trigger.StartupDelaySeconds ?? 30} 秒）";
+        }
+
         string baseDesc = string.Empty;
         var st = trigger.StartAt?.ToLocalTime().DateTime;
         var start = st?.ToString("yyyy/M/d") ?? "現在";
@@ -140,6 +145,11 @@ public static class TriggerDescriptionHelper
 
     public static string GetTriggerType(TriggerDto trigger)
     {
+        if (TriggerValidationHelper.IsOnStartup(trigger))
+        {
+            return "API 啟動時";
+        }
+
         if (string.IsNullOrWhiteSpace(trigger.CronExpression))
         {
             if (trigger.UiTabType == "OneTime") return "僅一次";

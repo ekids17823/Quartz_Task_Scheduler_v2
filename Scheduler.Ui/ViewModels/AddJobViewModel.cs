@@ -213,6 +213,7 @@ public partial class AddJobViewModel : ObservableObject
                     RepeatDurationUnit = t.RepeatDurationUnit,
                     WeeklyInterval = t.WeeklyInterval,
                     DailyInterval = t.DailyInterval,
+                    StartupDelaySeconds = t.StartupDelaySeconds,
                     UiTabType = t.UiTabType,
                     State = t.State
                 });

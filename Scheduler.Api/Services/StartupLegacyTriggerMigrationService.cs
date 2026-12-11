@@ -62,7 +62,9 @@ public sealed class StartupLegacyTriggerMigrationService : IHostedService
                 continue;
             }
 
-            var currentTriggers = await scheduler.GetTriggersOfJob(jobKey, cancellationToken);
+            var currentTriggers = (await scheduler.GetTriggersOfJob(jobKey, cancellationToken))
+                .Where(t => !string.Equals(t.Key.Group, SystemJobs.SystemStartupTriggerGroup, StringComparison.Ordinal))
+                .ToList();
             if (currentTriggers.Count == 0 || !NeedsMigration(detail, currentTriggers))
             {
                 continue;
@@ -163,6 +165,11 @@ public sealed class StartupLegacyTriggerMigrationService : IHostedService
         var originalTriggers = ReadOriginalTriggers(detail);
         foreach (var orig in originalTriggers)
         {
+            if (TriggerValidationHelper.IsOnStartup(orig))
+            {
+                continue;
+            }
+
             var live = triggers.FirstOrDefault(x => x.Key.Name == orig.TriggerName && x.Key.Group == orig.TriggerGroup);
             if (live == null)
             {

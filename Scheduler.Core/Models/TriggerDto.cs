@@ -25,6 +25,7 @@ public class TriggerDto
     public string? RepeatDurationUnit { get; set; }
     public int? WeeklyInterval { get; set; }
     public int? DailyInterval { get; set; }
+    public int? StartupDelaySeconds { get; set; }
     
     // UI 反序列化專用標記
     public string? UiTabType { get; set; }

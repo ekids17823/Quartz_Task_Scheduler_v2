@@ -125,4 +125,22 @@ public sealed class UiWindowConstructionTests
             window.Close();
         });
     }
+
+    [Fact]
+    public void F5_EditTriggerWindow_WithOnStartupTrigger_ConstructsOnSta()
+    {
+        RunOnSta(() =>
+        {
+            var dto = new Scheduler.Core.Models.TriggerDto
+            {
+                UiTabType = "OnStartup",
+                StartupDelaySeconds = 45
+            };
+            var vm = new EditTriggerViewModel(dto);
+            var window = new EditTriggerWindow(vm);
+            Assert.True(vm.IsOnStartup);
+            Assert.False(vm.CanUseAdvancedSettingsPanel);
+            window.Close();
+        });
+    }
 }

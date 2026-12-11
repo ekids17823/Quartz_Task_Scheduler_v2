@@ -5,6 +5,9 @@ namespace Scheduler.Core.Helpers;
 
 public static class TriggerValidationHelper
 {
+    public static bool IsOnStartup(TriggerDto? trigger) =>
+        trigger != null && string.Equals(trigger.UiTabType?.Trim(), "OnStartup", StringComparison.OrdinalIgnoreCase);
+
     public static void ValidateTrigger(TriggerDto trigger)
     {
         if (string.IsNullOrWhiteSpace(trigger.TriggerName))
@@ -15,6 +18,41 @@ public static class TriggerValidationHelper
         if (string.IsNullOrWhiteSpace(trigger.TriggerGroup))
         {
             throw new ArgumentException("觸發器群組不可空白。");
+        }
+
+        if (IsOnStartup(trigger))
+        {
+            int delay = trigger.StartupDelaySeconds ?? 30;
+            if (delay < 0 || delay > 3600)
+            {
+                throw new ArgumentException("API 啟動延遲秒數必須介於 0 至 3600 秒之間。");
+            }
+
+            if (!string.IsNullOrWhiteSpace(trigger.CronExpression))
+            {
+                throw new ArgumentException("「API 啟動時」觸發程序不可設定 Cron 表達式。");
+            }
+
+            if ((trigger.RepeatInterval.HasValue && trigger.RepeatInterval.Value > 0)
+                || (trigger.RepeatIntervalMinutes.HasValue && trigger.RepeatIntervalMinutes.Value > 0))
+            {
+                throw new ArgumentException("「API 啟動時」觸發程序不可設定重複間隔。");
+            }
+
+            if (trigger.RepeatDuration.HasValue
+                || !string.IsNullOrWhiteSpace(trigger.RepeatDurationUnit)
+                || trigger.DailyInterval.HasValue
+                || trigger.WeeklyInterval.HasValue)
+            {
+                throw new ArgumentException("「API 啟動時」觸發程序不可設定週期或持續時間欄位。");
+            }
+
+            if (trigger.EndAt.HasValue)
+            {
+                throw new ArgumentException("「API 啟動時」觸發程序不可設定到期時間。");
+            }
+
+            return;
         }
 
         if (trigger.RepeatInterval.HasValue && trigger.RepeatInterval.Value <= 0)
