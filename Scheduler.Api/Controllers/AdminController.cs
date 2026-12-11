@@ -4,6 +4,7 @@ using Quartz;
 using Quartz.Impl.Matchers;
 using Scheduler.Core.Constants;
 using Scheduler.Core.Helpers;
+using Scheduler.Core.Jobs;
 using Scheduler.Core.Models;
 using Scheduler.Core.Services;
 
@@ -146,6 +147,24 @@ public sealed class AdminController : ControllerBase
             RebuiltCount = rebuiltCount,
             Items = items
         });
+    }
+
+    [HttpPost("backup")]
+    public async Task<IActionResult> BackupDatabase(CancellationToken cancellationToken = default)
+    {
+        var scheduler = await _schedulerFactory.GetScheduler(cancellationToken);
+        if (!await scheduler.CheckExists(SystemJobs.DatabaseBackupJobKey, cancellationToken))
+        {
+            var jobDetail = JobBuilder.Create<DatabaseBackupJob>()
+                .WithIdentity(SystemJobs.DatabaseBackupJobKey)
+                .WithDescription("系統內部每日維護任務：建立 SQLite 資料庫快照備份。")
+                .StoreDurably()
+                .Build();
+            await scheduler.AddJob(jobDetail, replace: true, cancellationToken);
+        }
+
+        await scheduler.TriggerJob(SystemJobs.DatabaseBackupJobKey, cancellationToken);
+        return Accepted(new { Message = "已排入備份" });
     }
 
     private static DateTime? GetProjectedNextFireTimeLocal(ITrigger trigger)

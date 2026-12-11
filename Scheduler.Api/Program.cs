@@ -50,6 +50,15 @@ builder.Services.AddSingleton<JobConcurrencyGate>();
 builder.Services.AddSingleton<ITriggerFactory, TriggerFactory>();
 var schedulerDatabase = earlyDb;
 builder.Services.AddSingleton<ISchedulerDatabase>(schedulerDatabase);
+builder.Services.AddSingleton<IDiskSpaceProvider, SystemDiskSpaceProvider>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<DatabaseBackupService>(sp => new DatabaseBackupService(
+    sp.GetRequiredService<ISchedulerDatabase>(),
+    sp.GetRequiredService<IConfiguration>(),
+    builder.Environment.ContentRootPath,
+    sp.GetRequiredService<IDiskSpaceProvider>(),
+    sp.GetRequiredService<ILogger<DatabaseBackupService>>(),
+    sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<IAuditContextAccessor, HttpContextAuditContextAccessor>();
 builder.Services.AddSingleton<IJobExecutionLogService, JobExecutionLogService>();
@@ -207,6 +216,16 @@ using (var connection = new SqliteConnection(connString))
         // 預設為每天凌晨 3:00 自動進行掃描與清除
         .WithCronSchedule("0 0 3 * * ?", schedule => schedule.WithMisfireHandlingInstructionDoNothing())
     );
+
+    if (builder.Configuration.GetValue("DatabaseBackup:Enabled", true))
+    {
+        q.AddJob<DatabaseBackupJob>(opts => opts.WithIdentity(SystemJobs.DatabaseBackupJobKey).WithDescription("系統內部每日維護任務：建立 SQLite 資料庫快照備份。").StoreDurably());
+        q.AddTrigger(opts => opts
+            .ForJob(SystemJobs.DatabaseBackupJobKey)
+            .WithIdentity(SystemJobs.DatabaseBackupTriggerName, SystemJobs.SystemGroup)
+            .WithCronSchedule("0 30 3 * * ?", schedule => schedule.WithMisfireHandlingInstructionDoNothing())
+        );
+    }
 });
 
 // 3. 註冊啟動前一次性舊觸發器遷移（必須在 AddQuartzHostedService 之前，避免舊觸發器在啟動瞬間產生補跑風暴）
