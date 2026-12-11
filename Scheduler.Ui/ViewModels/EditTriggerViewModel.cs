@@ -14,6 +14,19 @@ public partial class EditTriggerViewModel : ObservableObject
 {
     private readonly TriggerDto _original;
     private readonly SchedulerApiService _apiService;
+    private readonly UiSettingsStore _settingsStore;
+    private bool _suppressAdvancedPrefSave;
+
+    [ObservableProperty]
+    private bool _showAdvancedSettings;
+
+    partial void OnShowAdvancedSettingsChanged(bool value)
+    {
+        if (!_suppressAdvancedPrefSave)
+        {
+            _settingsStore.Update(data => data.ShowAdvancedSettings = value);
+        }
+    }
 
     public ObservableCollection<string> PreviewTimes { get; } = new();
 
@@ -239,8 +252,15 @@ public partial class EditTriggerViewModel : ObservableObject
     public SchedulerApiService ApiService => _apiService;
 
     public EditTriggerViewModel(TriggerDto? existing = null, SchedulerApiService? apiService = null)
+        : this(existing, apiService, null)
+    {
+    }
+
+    internal EditTriggerViewModel(TriggerDto? existing, SchedulerApiService? apiService, UiSettingsStore? settingsStore)
     {
         _apiService = apiService ?? App.GetSharedApiService();
+        _settingsStore = settingsStore ?? UiSettingsStore.Default;
+        SetShowAdvancedSettingsSilent(_settingsStore.Load().ShowAdvancedSettings);
         string[] mNames = {"一月","二月","三月","四月","五月","六月","七月","八月","九月","十月","十一月","十二月"};
         for (int i=0; i<12; i++) MonthsList.Add(new MonthDayItem(mNames[i], (i+1).ToString(), UpdateMonthsSummary));
         foreach(var m in MonthsList) m.IsSelected = true;
@@ -298,7 +318,30 @@ public partial class EditTriggerViewModel : ObservableObject
             
             CronExpression = existing.CronExpression ?? string.Empty;
             ParseCron(CronExpression, existing.UiTabType, existing.RepeatIntervalUnit);
+
+            if (HasNonDefaultAdvancedSettings())
+            {
+                SetShowAdvancedSettingsSilent(true);
+            }
         }
+    }
+
+    private void SetShowAdvancedSettingsSilent(bool value)
+    {
+        _suppressAdvancedPrefSave = true;
+        try
+        {
+            ShowAdvancedSettings = value;
+        }
+        finally
+        {
+            _suppressAdvancedPrefSave = false;
+        }
+    }
+
+    public bool HasNonDefaultAdvancedSettings()
+    {
+        return HasEndDate || IsRepeating || HasRepeatDuration;
     }
 
     private void ParseCron(string cron, string? uiTabType = null, string? repeatIntervalUnit = null)

@@ -112,45 +112,48 @@
                 <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Margin="0,10,0,0" Padding="20">
                     <StackPanel>
                     <TextBlock Text="指定影響工作行為的其他設定。" Margin="0,0,0,15"/>
-                    <CheckBox Content="在錯過指定的啟動後盡快執行工作(S)" IsChecked="{Binding MisfireActionFireAndProceed}" Margin="0,0,0,10" FontSize="14"/>
-                    <StackPanel Orientation="Horizontal" Margin="20,0,0,15" IsEnabled="{Binding MisfireActionFireAndProceed}">
-                        <TextBlock Text="補跑時間窗：" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="14"/>
-                        <TextBox Text="{Binding MisfireGraceMinutes, UpdateSourceTrigger=PropertyChanged}" Width="60" Margin="0,0,8,0"/>
-                        <TextBlock Text="分鐘（0 = 不限）" VerticalAlignment="Center" FontSize="14"/>
-                    </StackPanel>
+
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,15">
-                        <CheckBox Content="如果工作執行時間大於以下值即停止(K): " IsChecked="{Binding HasMaxRunTime}" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="14"/>
-                        <TextBox Text="{Binding MaxRunTimeValue, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding HasMaxRunTime}" Width="50" Margin="0,0,10,0"/>
-                        <ComboBox SelectedIndex="{Binding MaxRunTimeUnitIndex}" IsEnabled="{Binding HasMaxRunTime}" Width="80">
-                            <ComboBoxItem Content="秒"/>
-                            <ComboBoxItem Content="分鐘"/>
-                            <ComboBoxItem Content="小時"/>
-                            <ComboBoxItem Content="天"/>
-                        </ComboBox>
-                    </StackPanel>
-                    
-                    <TextBlock Text="如果工作已經在執行中，下列規則將會套用(N):" Margin="0,10,0,5" FontSize="14"/>
-                    <ComboBox ItemsSource="{Binding ConcurrencyOptions}" SelectedItem="{Binding SelectedConcurrency}" Width="250" HorizontalAlignment="Left" Margin="0,0,0,15" FontSize="14"/>
-
-                    <StackPanel Orientation="Horizontal" Margin="0,5,0,15">
-                        <TextBlock Text="保存輸出上限：" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="14"/>
-                        <TextBox Text="{Binding MaxOutputKB, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsHidden}" Width="65" Margin="0,0,8,0"/>
-                        <TextBlock Text="KB" VerticalAlignment="Center" Margin="0,0,20,0" FontSize="14"/>
-                        <TextBlock Text="輸出編碼：" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="14"/>
-                        <ComboBox ItemsSource="{Binding OutputEncodingOptions}" SelectedItem="{Binding OutputEncoding}" IsEnabled="{Binding IsHidden}" Width="110"/>
-                    </StackPanel>
-
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                        <TextBlock Text="視為成功的結束代碼：" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="14"/>
-                        <TextBox Text="{Binding SuccessExitCodes, UpdateSourceTrigger=PropertyChanged}" Width="140"/>
-                    </StackPanel>
-
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,0">
                         <TextBlock Text="失敗重試次數：" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="14"/>
                         <TextBox Text="{Binding RetryCount, UpdateSourceTrigger=PropertyChanged}" Width="55" Margin="0,0,15,0"/>
                         <TextBlock Text="重試間隔：" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="14"/>
                         <TextBox Text="{Binding RetryDelaySeconds, UpdateSourceTrigger=PropertyChanged}" Width="65" Margin="0,0,6,0"/>
                         <TextBlock Text="秒" VerticalAlignment="Center" FontSize="14"/>
+                    </StackPanel>
+
+                    <StackPanel x:Name="AdvancedJobSettingsPanel" Visibility="{Binding ShowAdvancedSettings, Converter={StaticResource BoolToVis}}">
+                        <CheckBox Content="在錯過指定的啟動後盡快執行工作(S)" IsChecked="{Binding MisfireActionFireAndProceed}" Margin="0,0,0,10" FontSize="14"/>
+                        <StackPanel Orientation="Horizontal" Margin="20,0,0,15" IsEnabled="{Binding MisfireActionFireAndProceed}">
+                            <TextBlock Text="補跑時間窗：" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="14"/>
+                            <TextBox Text="{Binding MisfireGraceMinutes, UpdateSourceTrigger=PropertyChanged}" Width="60" Margin="0,0,8,0"/>
+                            <TextBlock Text="分鐘（0 = 不限）" VerticalAlignment="Center" FontSize="14"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,15">
+                            <CheckBox Content="如果工作執行時間大於以下值即停止(K): " IsChecked="{Binding HasMaxRunTime}" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="14"/>
+                            <TextBox Text="{Binding MaxRunTimeValue, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding HasMaxRunTime}" Width="50" Margin="0,0,10,0"/>
+                            <ComboBox SelectedIndex="{Binding MaxRunTimeUnitIndex}" IsEnabled="{Binding HasMaxRunTime}" Width="80">
+                                <ComboBoxItem Content="秒"/>
+                                <ComboBoxItem Content="分鐘"/>
+                                <ComboBoxItem Content="小時"/>
+                                <ComboBoxItem Content="天"/>
+                            </ComboBox>
+                        </StackPanel>
+
+                        <TextBlock Text="如果工作已經在執行中，下列規則將會套用(N):" Margin="0,10,0,5" FontSize="14"/>
+                        <ComboBox ItemsSource="{Binding ConcurrencyOptions}" SelectedItem="{Binding SelectedConcurrency}" Width="250" HorizontalAlignment="Left" Margin="0,0,0,15" FontSize="14"/>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,5,0,15">
+                            <TextBlock Text="保存輸出上限：" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="14"/>
+                            <TextBox Text="{Binding MaxOutputKB, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsHidden}" Width="65" Margin="0,0,8,0"/>
+                            <TextBlock Text="KB" VerticalAlignment="Center" Margin="0,0,20,0" FontSize="14"/>
+                            <TextBlock Text="輸出編碼：" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="14"/>
+                            <ComboBox ItemsSource="{Binding OutputEncodingOptions}" SelectedItem="{Binding OutputEncoding}" IsEnabled="{Binding IsHidden}" Width="110"/>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,0">
+                            <TextBlock Text="視為成功的結束代碼：" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="14"/>
+                            <TextBox Text="{Binding SuccessExitCodes, UpdateSourceTrigger=PropertyChanged}" Width="140"/>
+                        </StackPanel>
                     </StackPanel>
                     </StackPanel>
                 </Border>
@@ -244,12 +247,20 @@
             </TabItem>
         </TabControl>
         
-        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,20,20">
-            <StackPanel Orientation="Horizontal" Visibility="{Binding ShowSaveCancelButtons, Converter={StaticResource BoolToVis}}">
-                <ui:Button x:Name="SaveButton" Appearance="Primary" Content="{Binding PrimaryActionText}" Command="{Binding CreateOrUpdateCommand}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}" Width="100" Margin="0,0,10,0"/>
-                <ui:Button x:Name="CancelButton" Content="取消" Click="Cancel_Click" Width="80"/>
+        <Grid Grid.Row="2" Margin="20,0,20,20">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <CheckBox x:Name="ShowAdvancedSettingsCheckBox" Grid.Column="0" Content="顯示進階設定"
+                      IsChecked="{Binding ShowAdvancedSettings, Mode=TwoWay}" VerticalAlignment="Center"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                <StackPanel Orientation="Horizontal" Visibility="{Binding ShowSaveCancelButtons, Converter={StaticResource BoolToVis}}">
+                    <ui:Button x:Name="SaveButton" Appearance="Primary" Content="{Binding PrimaryActionText}" Command="{Binding CreateOrUpdateCommand}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}" Width="100" Margin="0,0,10,0"/>
+                    <ui:Button x:Name="CancelButton" Content="取消" Click="Cancel_Click" Width="80"/>
+                </StackPanel>
+                <ui:Button x:Name="HistoryCloseButton" Content="關閉" Click="HistoryClose_Click" Width="80" Visibility="{Binding IsHistoryTabSelected, Converter={StaticResource BoolToVis}}"/>
             </StackPanel>
-            <ui:Button x:Name="HistoryCloseButton" Content="關閉" Click="HistoryClose_Click" Width="80" Visibility="{Binding IsHistoryTabSelected, Converter={StaticResource BoolToVis}}"/>
-        </StackPanel>
+        </Grid>
     </Grid>
 </ui:FluentWindow>

@@ -63,6 +63,18 @@ public partial class AddJobViewModel : ObservableObject
     private readonly SchedulerApiService _apiService;
     private readonly UiSettingsStore _settingsStore;
     private string _initialFormSnapshot = string.Empty;
+    private bool _suppressAdvancedPrefSave;
+
+    [ObservableProperty]
+    private bool _showAdvancedSettings;
+
+    partial void OnShowAdvancedSettingsChanged(bool value)
+    {
+        if (!_suppressAdvancedPrefSave)
+        {
+            _settingsStore.Update(data => data.ShowAdvancedSettings = value);
+        }
+    }
 
     public bool CanBrowseLocalFiles => _apiService.IsLocalApi;
 
@@ -199,10 +211,16 @@ public partial class AddJobViewModel : ObservableObject
         _apiService = apiService ?? App.GetSharedApiService();
         _settingsStore = settingsStore ?? UiSettingsStore.Default;
 
+        SetShowAdvancedSettingsSilent(_settingsStore.Load().ShowAdvancedSettings);
+
         if (existingJob != null)
         {
             IsEditMode = true;
             CopyFromJobItem(existingJob, generateNewTriggerNames: false);
+            if (HasNonDefaultAdvancedSettings())
+            {
+                SetShowAdvancedSettingsSilent(true);
+            }
             _ = LoadLogsAsync();
         }
         else
@@ -211,6 +229,55 @@ public partial class AddJobViewModel : ObservableObject
         }
 
         MarkCleanSnapshot();
+    }
+
+    private void SetShowAdvancedSettingsSilent(bool value)
+    {
+        _suppressAdvancedPrefSave = true;
+        try
+        {
+            ShowAdvancedSettings = value;
+        }
+        finally
+        {
+            _suppressAdvancedPrefSave = false;
+        }
+    }
+
+    public bool HasNonDefaultAdvancedSettings()
+    {
+        if (!MisfireActionFireAndProceed || MisfireGraceMinutes != 10)
+        {
+            return true;
+        }
+
+        if (HasMaxRunTime)
+        {
+            return true;
+        }
+
+        if (!string.Equals(SelectedConcurrency, "不要啟動新執行個體", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (MaxOutputKB != 16)
+        {
+            return true;
+        }
+
+        if (!string.Equals(OutputEncoding, "OEM", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var normalizedSuccessCodes = string.IsNullOrWhiteSpace(SuccessExitCodes) ? "0" : SuccessExitCodes.Trim();
+        if (!string.Equals(normalizedSuccessCodes, "0", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        return false;
     }
 
     public void MarkCleanSnapshot()
@@ -262,6 +329,10 @@ public partial class AddJobViewModel : ObservableObject
         };
         vm.CopyFromJobItem(source, generateNewTriggerNames: true);
         vm.JobName = suggestedName;
+        if (vm.HasNonDefaultAdvancedSettings())
+        {
+            vm.SetShowAdvancedSettingsSilent(true);
+        }
         vm.MarkCleanSnapshot();
         return vm;
     }
@@ -269,8 +340,14 @@ public partial class AddJobViewModel : ObservableObject
     public static AddJobViewModel CreateForImportPreview(
         ScheduleRequest source,
         SchedulerApiService? apiService = null)
+        => CreateForImportPreview(source, apiService, null);
+
+    internal static AddJobViewModel CreateForImportPreview(
+        ScheduleRequest source,
+        SchedulerApiService? apiService,
+        UiSettingsStore? settingsStore)
     {
-        var vm = new AddJobViewModel(existingJob: null, apiService: apiService)
+        var vm = new AddJobViewModel(existingJob: null, apiService: apiService, settingsStore: settingsStore)
         {
             IsEditMode = false,
             IsImportPreviewMode = true
@@ -300,6 +377,10 @@ public partial class AddJobViewModel : ObservableObject
         });
 
         vm.CopyFromJobItem(tempItem, generateNewTriggerNames: false);
+        if (vm.HasNonDefaultAdvancedSettings())
+        {
+            vm.SetShowAdvancedSettingsSilent(true);
+        }
         vm.MarkCleanSnapshot();
         return vm;
     }
@@ -540,7 +621,7 @@ public partial class AddJobViewModel : ObservableObject
     [RelayCommand]
     private void AddTrigger()
     {
-        var vm = new EditTriggerViewModel(null, _apiService);
+        var vm = new EditTriggerViewModel(null, _apiService, _settingsStore);
         var window = new EditTriggerWindow(vm);
         if (window.ShowDialog() == true)
         {
@@ -552,7 +633,7 @@ public partial class AddJobViewModel : ObservableObject
     private void EditTrigger()
     {
         if (SelectedTrigger == null) return;
-        var vm = new EditTriggerViewModel(SelectedTrigger, _apiService);
+        var vm = new EditTriggerViewModel(SelectedTrigger, _apiService, _settingsStore);
         var window = new EditTriggerWindow(vm);
         if (window.ShowDialog() == true)
         {

@@ -72,7 +72,8 @@
                         <local:TimePickerControl Time="{Binding StartAtTimeString, Mode=TwoWay}" VerticalAlignment="Center"/>
                     </StackPanel>
 
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,16" IsEnabled="{Binding IsNotOnStartup}">
+                    <StackPanel x:Name="EndDateRow" Orientation="Horizontal" Margin="0,0,0,16" IsEnabled="{Binding IsNotOnStartup}"
+                                Visibility="{Binding ShowAdvancedSettings, Converter={StaticResource BoolToVis}}">
                         <CheckBox Content="到期(X):" IsChecked="{Binding HasEndDate}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                         <DatePicker SelectedDate="{Binding EndAtDate}" IsEnabled="{Binding HasEndDate}" VerticalAlignment="Center" Width="150" Margin="0,0,10,0"/>
                         <local:TimePickerControl Time="{Binding EndAtTimeString, Mode=TwoWay}" IsEnabled="{Binding HasEndDate}" VerticalAlignment="Center"/>
@@ -211,7 +212,8 @@
         </GroupBox>
 
         <!-- 進階設定區塊 -->
-        <GroupBox Grid.Row="2" Header="進階設定" Padding="10" IsEnabled="{Binding CanUseAdvancedSettingsPanel}">
+        <GroupBox x:Name="AdvancedTriggerGroupBox" Grid.Row="2" Header="進階設定" Padding="10" IsEnabled="{Binding CanUseAdvancedSettingsPanel}"
+                  Visibility="{Binding ShowAdvancedSettings, Converter={StaticResource BoolToVis}}">
             <StackPanel>
                 <!-- 每隔多久重複 -->
                 <StackPanel Orientation="Horizontal" Margin="0,5,0,10">
@@ -241,11 +243,19 @@
         </GroupBox>
 
         <!-- 按鈕 -->
-        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
-            <ui:Button Content="預覽未來 10 次" Command="{Binding PreviewCommand}" Margin="0,0,10,0"/>
-            <ui:Button Appearance="Primary" Content="儲存設定" Command="{Binding SaveCommand}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}" Width="100" Margin="0,0,10,0"/>
-            <ui:Button Content="取消" Click="Cancel_Click" Width="80"/>
-        </StackPanel>
+        <Grid Grid.Row="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <CheckBox x:Name="ShowAdvancedSettingsCheckBox" Grid.Column="0" Content="顯示進階設定"
+                      IsChecked="{Binding ShowAdvancedSettings, Mode=TwoWay}" VerticalAlignment="Center"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                <ui:Button Content="預覽未來 10 次" Command="{Binding PreviewCommand}" Margin="0,0,10,0"/>
+                <ui:Button Appearance="Primary" Content="儲存設定" Command="{Binding SaveCommand}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}" Width="100" Margin="0,0,10,0"/>
+                <ui:Button Content="取消" Click="Cancel_Click" Width="80"/>
+            </StackPanel>
+        </Grid>
         </Grid>
     </Grid>
 </ui:FluentWindow>

@@ -944,6 +944,167 @@ public sealed class UiWindowConstructionTests
         }
     }
 
+    [Fact]
+    public async Task B2_AddJobViewModel_AutoExpandsWithoutOverwritingPreference_AndSubmitsHiddenValues()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"B2_Job_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            // 1. 預設未勾選
+            var newVm = new AddJobViewModel(null, null, store);
+            Assert.False(newVm.ShowAdvancedSettings);
+
+            // 2. 編輯含有非預設進階設定的排程 -> 自動展開但不覆寫保存偏好
+            var existing = new JobItemViewModel();
+            existing.UpdateFromInfo(new JobInfo
+            {
+                JobName = "AdvJob",
+                JobGroup = "Ops",
+                FileName = "cmd.exe",
+                SuccessExitCodes = "0-7",
+                MaxOutputKB = 64,
+                ConcurrencyRule = "Parallel"
+            });
+            var editVm = new AddJobViewModel(existing, null, store);
+            Assert.True(editVm.ShowAdvancedSettings);
+            Assert.False(store.Load().ShowAdvancedSettings);
+
+            // 3. 即使隱藏進階設定，隱藏欄位仍保留並照常送出
+            editVm.ShowAdvancedSettings = false;
+            var previewVm = AddJobViewModel.CreateForImportPreview(new ScheduleRequest
+            {
+                JobName = "ImportAdv",
+                JobGroup = "Ops",
+                FileName = "cmd.exe",
+                SuccessExitCodes = "0-3",
+                OutputEncoding = "UTF8",
+                MaxOutputKB = 32,
+                ConcurrencyRule = "StopExisting",
+                MisfireActionFireAndProceed = false,
+                MisfireGraceMinutes = 25
+            }, null, store);
+            previewVm.ShowAdvancedSettings = false;
+
+            // 使用 ImportPreviewMode 測試 BuildScheduleRequest 輸出保留所有隱藏欄位
+            Assert.True(await previewVm.TrySaveAsync(null));
+            Assert.NotNull(previewVm.ResultRequest);
+            Assert.Equal("0-3", previewVm.ResultRequest!.SuccessExitCodes);
+            Assert.Equal("UTF8", previewVm.ResultRequest.OutputEncoding);
+            Assert.Equal(32, previewVm.ResultRequest.MaxOutputKB);
+            Assert.Equal("StopExisting", previewVm.ResultRequest.ConcurrencyRule);
+            Assert.False(previewVm.ResultRequest.MisfireActionFireAndProceed);
+            Assert.Equal(25, previewVm.ResultRequest.MisfireGraceMinutes);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void B2_EditTriggerViewModel_AutoExpandsAndSharesPreference()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"B2_Trig_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            var t1 = new EditTriggerViewModel(null, null, store);
+            Assert.False(t1.ShowAdvancedSettings);
+
+            // 既有觸發程序含 RepeatInterval -> 自動展開，不改偏好
+            var existingDto = new TriggerDto
+            {
+                UiTabType = "Daily",
+                CronExpression = "0 0 8 * * ?",
+                DailyInterval = 1,
+                RepeatInterval = 15,
+                RepeatIntervalUnit = "Minute"
+            };
+            var t2 = new EditTriggerViewModel(existingDto, null, store);
+            Assert.True(t2.ShowAdvancedSettings);
+            Assert.False(store.Load().ShowAdvancedSettings);
+
+            // 共用偏好：從 AddJobViewModel 切換後 EditTriggerViewModel 讀到相同偏好
+            var jobVm = new AddJobViewModel(null, null, store);
+            jobVm.ShowAdvancedSettings = true;
+            var t3 = new EditTriggerViewModel(null, null, store);
+            Assert.True(t3.ShowAdvancedSettings);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void B2_EditWindows_AdvancedSettingsToggle_OnSta()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"B2_Win_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            RunOnSta(() =>
+            {
+                var jobVm = new AddJobViewModel(null, null, store);
+                var jobWin = new AddJobWindow(jobVm, store);
+                var trigVm = new EditTriggerViewModel(null, null, store);
+                var trigWin = new EditTriggerWindow(trigVm);
+
+                try
+                {
+                    jobWin.ApplyTemplate();
+                    trigWin.ApplyTemplate();
+                    if (jobWin.Content is FrameworkElement jc)
+                    {
+                        jc.Measure(new Size(900, 780));
+                        jc.Arrange(new Rect(0, 0, 900, 780));
+                        jc.UpdateLayout();
+                    }
+                    if (trigWin.Content is FrameworkElement tc)
+                    {
+                        tc.Measure(new Size(760, 740));
+                        tc.Arrange(new Rect(0, 0, 760, 740));
+                        tc.UpdateLayout();
+                    }
+
+                    var advJobPanel = (FrameworkElement)jobWin.FindName("AdvancedJobSettingsPanel");
+                    var endDateRow = (FrameworkElement)trigWin.FindName("EndDateRow");
+                    var advTrigBox = (FrameworkElement)trigWin.FindName("AdvancedTriggerGroupBox");
+
+                    System.Windows.Data.BindingOperations.GetBindingExpression(advJobPanel, UIElement.VisibilityProperty)?.UpdateTarget();
+                    System.Windows.Data.BindingOperations.GetBindingExpression(endDateRow, UIElement.VisibilityProperty)?.UpdateTarget();
+                    System.Windows.Data.BindingOperations.GetBindingExpression(advTrigBox, UIElement.VisibilityProperty)?.UpdateTarget();
+
+                    Assert.Equal(Visibility.Collapsed, advJobPanel.Visibility);
+                    Assert.Equal(Visibility.Collapsed, endDateRow.Visibility);
+                    Assert.Equal(Visibility.Collapsed, advTrigBox.Visibility);
+
+                    jobVm.ShowAdvancedSettings = true;
+                    trigVm.ShowAdvancedSettings = true;
+                    Assert.Equal(Visibility.Visible, advJobPanel.Visibility);
+                    Assert.Equal(Visibility.Visible, endDateRow.Visibility);
+                    Assert.Equal(Visibility.Visible, advTrigBox.Visibility);
+                }
+                finally
+                {
+                    jobWin.Close();
+                    trigWin.Close();
+                }
+            });
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))
