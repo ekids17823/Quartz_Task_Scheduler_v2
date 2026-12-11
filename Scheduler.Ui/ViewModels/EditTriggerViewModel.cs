@@ -71,7 +71,18 @@ public partial class EditTriggerViewModel : ObservableObject
     }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
     private bool _hasEndDate;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
+    private bool _isStartTimeValid = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
+    private bool _isEndTimeValid = true;
+
+    public bool CanSave => IsStartTimeValid && (!HasEndDate || IsEndTimeValid);
 
     partial void OnHasEndDateChanged(bool value)
     {

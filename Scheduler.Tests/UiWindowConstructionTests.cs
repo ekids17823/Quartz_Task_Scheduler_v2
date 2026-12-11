@@ -1105,6 +1105,135 @@ public sealed class UiWindowConstructionTests
         }
     }
 
+    [Theory]
+    [InlineData("0930", true, "09:30:00", "上午 09:30:00")]
+    [InlineData("9:30", true, "09:30:00", "上午 09:30:00")]
+    [InlineData("09:30:00", true, "09:30:00", "上午 09:30:00")]
+    [InlineData("21:30", true, "21:30:00", "下午 09:30:00")]
+    [InlineData("下午 02:15:30", true, "14:15:30", "下午 02:15:30")]
+    [InlineData("上午 12:05:00", true, "00:05:00", "上午 12:05:00")]
+    [InlineData("25:00", false, "", "")]
+    [InlineData("abc", false, "", "")]
+    [InlineData("", false, "", "")]
+    public void B3_TimePickerControl_ParsesFlexibleFormatsAndRejectsInvalid(
+        string input,
+        bool expectedValid,
+        string expectedTime,
+        string expectedDisplay)
+    {
+        var ok = Scheduler.Ui.Controls.TimePickerControl.TryParseFlexibleTime(input, out var ts);
+        Assert.Equal(expectedValid, ok);
+        if (expectedValid)
+        {
+            Assert.Equal(expectedTime, ts.ToString(@"hh\:mm\:ss"));
+            Assert.Equal(expectedDisplay, Scheduler.Ui.Controls.TimePickerControl.FormatDisplay(ts));
+        }
+    }
+
+    [Fact]
+    public void B3_EditTriggerWindow_NoDuplicateLabelAndNoClippedText_OnSta()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"B3_Win_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            RunOnSta(() =>
+            {
+                var vm = new EditTriggerViewModel(null, null, store);
+                var win = new EditTriggerWindow(vm);
+
+                try
+                {
+                    win.ApplyTemplate();
+                    if (win.Content is FrameworkElement content)
+                    {
+                        content.Measure(new Size(win.Width, win.Height));
+                        content.Arrange(new Rect(0, 0, win.Width, win.Height));
+                        content.UpdateLayout();
+                    }
+
+                    // 1. 無重複的「開始工作(G):」標籤（只應保留上方下拉旁的 1 個）
+                    var searchRoot = (DependencyObject)win.Content;
+                    var labels = FindVisualChildren<TextBlock>(searchRoot)
+                        .Where(t => string.Equals(t.Text?.Trim(), "開始工作(G):", StringComparison.Ordinal))
+                        .ToList();
+                    Assert.Single(labels);
+
+                    // 2. 所有可見標籤與左側類型選項未截斷
+                    foreach (var tb in FindVisualChildren<TextBlock>(searchRoot).Where(t => t.IsVisible && t.ActualWidth > 0 && !string.IsNullOrWhiteSpace(t.Text)))
+                    {
+                        Assert.True(tb.DesiredSize.Width <= tb.ActualWidth + 0.5,
+                            $"標籤「{tb.Text}」被截斷: Desired={tb.DesiredSize.Width}, Actual={tb.ActualWidth}");
+                    }
+
+                    var onStartupRadio = (RadioButton)win.FindName("OnStartupRadio");
+                    Assert.True(onStartupRadio.DesiredSize.Width <= onStartupRadio.ActualWidth + 0.5,
+                        $"API 啟動時(A) 被截斷: Desired={onStartupRadio.DesiredSize.Width}, Actual={onStartupRadio.ActualWidth}");
+
+                    var startPicker = (DatePicker)win.FindName("StartDatePicker");
+                    Assert.True(startPicker.ActualWidth >= 180);
+
+                    // 3. TimePicker 無效輸入時停用 SaveButton
+                    var timePicker = (Scheduler.Ui.Controls.TimePickerControl)win.FindName("StartTimePicker");
+                    var saveBtn = (Wpf.Ui.Controls.Button)win.FindName("SaveButton");
+                    var timeTextBox = (TextBox)timePicker.FindName("TimeTextBox");
+                    timeTextBox.Text = "99:99";
+                    Assert.False(timePicker.IsValid);
+                    Assert.False(vm.CanSave);
+                    System.Windows.Data.BindingOperations.GetBindingExpression(saveBtn, UIElement.IsEnabledProperty)?.UpdateTarget();
+                    Assert.False(saveBtn.IsEnabled);
+
+                    // 4. 有效輸入恢復並正規化，且依游標所在時/分/秒調整
+                    timeTextBox.Text = "0930";
+                    Assert.True(timePicker.IsValid);
+                    Assert.Equal("09:30:00", vm.StartAtTimeString);
+                    timeTextBox.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));
+                    Assert.Equal("上午 09:30:00", timeTextBox.Text);
+
+                    timeTextBox.CaretIndex = 4; // "上午 0|9:30:00" -> 小時
+                    timePicker.AdjustAtCaret(1);
+                    Assert.Equal("10:30:00", vm.StartAtTimeString);
+
+                    timeTextBox.CaretIndex = 7; // "上午 10:|30:00" -> 分鐘
+                    timePicker.AdjustAtCaret(1);
+                    Assert.Equal("10:31:00", vm.StartAtTimeString);
+
+                    timeTextBox.CaretIndex = 10; // "上午 10:31:|00" -> 秒
+                    timePicker.AdjustAtCaret(1);
+                    Assert.Equal("10:31:01", vm.StartAtTimeString);
+                    Assert.True(vm.CanSave);
+                }
+                finally
+                {
+                    win.Close();
+                }
+            });
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
+    private static IEnumerable<T> FindVisualChildren<T>(DependencyObject root) where T : DependencyObject
+    {
+        int count = System.Windows.Media.VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is T match)
+            {
+                yield return match;
+            }
+            foreach (var nested in FindVisualChildren<T>(child))
+            {
+                yield return nested;
+            }
+        }
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))

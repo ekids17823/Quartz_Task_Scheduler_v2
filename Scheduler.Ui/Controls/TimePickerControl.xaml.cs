@@ -1,141 +1,363 @@
 using System;
+using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Text.RegularExpressions;
 
 namespace Scheduler.Ui.Controls;
 
 public partial class TimePickerControl : UserControl
 {
     public static readonly DependencyProperty TimeProperty =
-        DependencyProperty.Register("Time", typeof(string), typeof(TimePickerControl), 
+        DependencyProperty.Register(
+            nameof(Time),
+            typeof(string),
+            typeof(TimePickerControl),
             new FrameworkPropertyMetadata("00:00:00", FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, OnTimeChanged));
+
+    public static readonly DependencyProperty IsValidProperty =
+        DependencyProperty.Register(
+            nameof(IsValid),
+            typeof(bool),
+            typeof(TimePickerControl),
+            new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault));
 
     public string Time
     {
-        get { return (string)GetValue(TimeProperty); }
-        set { SetValue(TimeProperty, value); }
+        get => (string)GetValue(TimeProperty);
+        set => SetValue(TimeProperty, value);
+    }
+
+    public bool IsValid
+    {
+        get => (bool)GetValue(IsValidProperty);
+        set => SetValue(IsValidProperty, value);
     }
 
     private bool _isUpdatingInternally;
-    private TextBox? _focusedTextBox;
 
     public TimePickerControl()
     {
         InitializeComponent();
-        _focusedTextBox = HourText;
-        UpdateUIFromTime(Time);
+        UpdateUiFromTime(Time);
     }
 
     private static void OnTimeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is TimePickerControl control && !control._isUpdatingInternally)
         {
-            control.UpdateUIFromTime(e.NewValue as string);
+            control.UpdateUiFromTime(e.NewValue as string);
         }
     }
 
-    private void UpdateUIFromTime(string? timeString)
+    private void UpdateUiFromTime(string? timeString)
     {
-        if (DateTime.TryParse(timeString, out var dt))
+        _isUpdatingInternally = true;
+        try
         {
-            AmPmText.Text = dt.Hour < 12 ? "上午" : "下午";
-            int h = dt.Hour % 12;
-            if (h == 0) h = 12;
-            HourText.Text = h.ToString("D2");
-            MinuteText.Text = dt.Minute.ToString("D2");
-            SecondText.Text = dt.Second.ToString("D2");
+            if (TryParseFlexibleTime(timeString, out var ts))
+            {
+                TimeTextBox.Text = FormatDisplay(ts);
+                IsValid = true;
+            }
+            else
+            {
+                IsValid = false;
+            }
         }
-    }
-
-    private void UpdateTimeFromUI()
-    {
-        if (_isUpdatingInternally) return;
-
-        if (int.TryParse(HourText.Text, out int h) &&
-            int.TryParse(MinuteText.Text, out int m) &&
-            int.TryParse(SecondText.Text, out int s))
+        finally
         {
-            bool isPm = AmPmText.Text == "下午";
-            if (h == 12) h = 0;
-            if (isPm) h += 12;
-
-            h = Math.Max(0, Math.Min(23, h));
-            m = Math.Max(0, Math.Min(59, m));
-            s = Math.Max(0, Math.Min(59, s));
-
-            _isUpdatingInternally = true;
-            Time = $"{h:D2}:{m:D2}:{s:D2}";
             _isUpdatingInternally = false;
         }
     }
 
-    private void NumberValidation(object sender, TextCompositionEventArgs e)
+    public static string FormatDisplay(TimeSpan time)
     {
-        Regex regex = new Regex("[^0-9]+");
-        e.Handled = regex.IsMatch(e.Text);
+        var h24 = ((time.Hours % 24) + 24) % 24;
+        var amPm = h24 < 12 ? "上午" : "下午";
+        int h12 = h24 % 12;
+        if (h12 == 0) h12 = 12;
+        return $"{amPm} {h12:D2}:{time.Minutes:D2}:{time.Seconds:D2}";
     }
 
-    private void TimeSegment_GotFocus(object sender, RoutedEventArgs e)
+    public static bool TryParseFlexibleTime(string? input, out TimeSpan result)
     {
-        if (sender is TextBox tb)
+        result = default;
+        if (string.IsNullOrWhiteSpace(input))
         {
-            _focusedTextBox = tb;
-            tb.SelectAll();
+            return false;
         }
-    }
-    
-    private void TimeSegment_LostFocus(object sender, RoutedEventArgs e)
-    {
-        if (sender is TextBox tb)
+
+        var text = input.Trim();
+        bool? isPm = null;
+
+        if (text.StartsWith("上午", StringComparison.Ordinal))
         {
-            if (int.TryParse(tb.Text, out int val))
+            isPm = false;
+            text = text[2..].Trim();
+        }
+        else if (text.StartsWith("下午", StringComparison.Ordinal))
+        {
+            isPm = true;
+            text = text[2..].Trim();
+        }
+        else if (text.StartsWith("AM", StringComparison.OrdinalIgnoreCase))
+        {
+            isPm = false;
+            text = text[2..].Trim();
+        }
+        else if (text.StartsWith("PM", StringComparison.OrdinalIgnoreCase))
+        {
+            isPm = true;
+            text = text[2..].Trim();
+        }
+        else if (text.EndsWith("AM", StringComparison.OrdinalIgnoreCase))
+        {
+            isPm = false;
+            text = text[..^2].Trim();
+        }
+        else if (text.EndsWith("PM", StringComparison.OrdinalIgnoreCase))
+        {
+            isPm = true;
+            text = text[..^2].Trim();
+        }
+
+        int hour;
+        int minute;
+        int second = 0;
+
+        // 緊湊數字格式：0930 / 930 / 093015
+        if (Regex.IsMatch(text, @"^\d{3,6}$"))
+        {
+            if (text.Length == 3)
             {
-                if (tb == HourText) val = Math.Max(1, Math.Min(12, val));
-                else val = Math.Max(0, Math.Min(59, val));
-                tb.Text = val.ToString("D2");
+                hour = int.Parse(text[..1], CultureInfo.InvariantCulture);
+                minute = int.Parse(text[1..], CultureInfo.InvariantCulture);
             }
-            else tb.Text = tb == HourText ? "12" : "00";
-            UpdateTimeFromUI();
-        }
-    }
-
-    private void AmPmText_MouseDown(object sender, MouseButtonEventArgs e)
-    {
-        AmPmText.Text = AmPmText.Text == "上午" ? "下午" : "上午";
-        UpdateTimeFromUI();
-    }
-
-    private void Increment(int step)
-    {
-        if (_focusedTextBox == null) _focusedTextBox = HourText;
-        
-        if (int.TryParse(_focusedTextBox.Text, out int val))
-        {
-            val += step;
-            if (_focusedTextBox == HourText)
+            else if (text.Length == 4)
             {
-                if (val > 12) val = 1;
-                else if (val < 1) val = 12;
+                hour = int.Parse(text[..2], CultureInfo.InvariantCulture);
+                minute = int.Parse(text[2..], CultureInfo.InvariantCulture);
+            }
+            else if (text.Length == 6)
+            {
+                hour = int.Parse(text[..2], CultureInfo.InvariantCulture);
+                minute = int.Parse(text[2..4], CultureInfo.InvariantCulture);
+                second = int.Parse(text[4..6], CultureInfo.InvariantCulture);
             }
             else
             {
-                if (val > 59) val = 0;
-                else if (val < 0) val = 59;
+                return false;
             }
-            _focusedTextBox.Text = val.ToString("D2");
-            UpdateTimeFromUI();
-            _focusedTextBox.SelectAll();
+        }
+        else
+        {
+            var m = Regex.Match(text, @"^(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?$");
+            if (!m.Success)
+            {
+                return false;
+            }
+
+            hour = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+            minute = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+            if (m.Groups[3].Success)
+            {
+                second = int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
+            }
+        }
+
+        if (minute < 0 || minute > 59 || second < 0 || second > 59)
+        {
+            return false;
+        }
+
+        if (isPm.HasValue)
+        {
+            if (hour < 1 || hour > 12)
+            {
+                return false;
+            }
+
+            if (isPm.Value)
+            {
+                if (hour < 12) hour += 12;
+            }
+            else
+            {
+                if (hour == 12) hour = 0;
+            }
+        }
+        else
+        {
+            if (hour < 0 || hour > 23)
+            {
+                return false;
+            }
+        }
+
+        result = new TimeSpan(hour, minute, second);
+        return true;
+    }
+
+    private void TimeTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_isUpdatingInternally)
+        {
+            return;
+        }
+
+        if (TryParseFlexibleTime(TimeTextBox.Text, out var ts))
+        {
+            _isUpdatingInternally = true;
+            try
+            {
+                IsValid = true;
+                Time = ts.ToString(@"hh\:mm\:ss");
+            }
+            finally
+            {
+                _isUpdatingInternally = false;
+            }
+        }
+        else
+        {
+            IsValid = false;
         }
     }
 
-    private void UpButton_Click(object sender, RoutedEventArgs e) => Increment(1);
-    private void DownButton_Click(object sender, RoutedEventArgs e) => Increment(-1);
-
-    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    private void TimeTextBox_LostFocus(object sender, RoutedEventArgs e)
     {
-        if (e.Key == Key.Up) { Increment(1); e.Handled = true; }
-        else if (e.Key == Key.Down) { Increment(-1); e.Handled = true; }
+        if (_isUpdatingInternally)
+        {
+            return;
+        }
+
+        if (TryParseFlexibleTime(TimeTextBox.Text, out var ts))
+        {
+            _isUpdatingInternally = true;
+            try
+            {
+                IsValid = true;
+                Time = ts.ToString(@"hh\:mm\:ss");
+                TimeTextBox.Text = FormatDisplay(ts);
+            }
+            finally
+            {
+                _isUpdatingInternally = false;
+            }
+        }
+        else
+        {
+            IsValid = false;
+        }
+    }
+
+    public void AdjustAtCaret(int delta)
+    {
+        if (!TryParseFlexibleTime(TimeTextBox.Text, out var ts))
+        {
+            if (!TryParseFlexibleTime(Time, out ts))
+            {
+                return;
+            }
+        }
+
+        int caret = TimeTextBox.CaretIndex;
+        var text = TimeTextBox.Text ?? string.Empty;
+
+        int firstColon = text.IndexOf(':');
+        int secondColon = firstColon >= 0 ? text.IndexOf(':', firstColon + 1) : -1;
+
+        bool hasAmPmPrefix = text.StartsWith("上午", StringComparison.Ordinal) || text.StartsWith("下午", StringComparison.Ordinal);
+        TimeSpan updated;
+        int segmentStart;
+        int segmentLength;
+
+        if (hasAmPmPrefix && caret <= 2)
+        {
+            updated = ts.Hours < 12 ? ts.Add(TimeSpan.FromHours(12)) : ts.Subtract(TimeSpan.FromHours(12));
+            segmentStart = 0;
+            segmentLength = 2;
+        }
+        else if (firstColon < 0)
+        {
+            if (caret <= 2)
+            {
+                updated = ShiftTimeSpan(ts, TimeSpan.FromHours(delta));
+                segmentStart = 3;
+            }
+            else
+            {
+                updated = ShiftTimeSpan(ts, TimeSpan.FromMinutes(delta));
+                segmentStart = 6;
+            }
+            segmentLength = 2;
+        }
+        else if (caret <= firstColon)
+        {
+            updated = ShiftTimeSpan(ts, TimeSpan.FromHours(delta));
+            segmentStart = hasAmPmPrefix ? 3 : 0;
+            segmentLength = 2;
+        }
+        else if (secondColon >= 0 && caret <= secondColon)
+        {
+            updated = ShiftTimeSpan(ts, TimeSpan.FromMinutes(delta));
+            segmentStart = hasAmPmPrefix ? 6 : 3;
+            segmentLength = 2;
+        }
+        else if (secondColon >= 0)
+        {
+            updated = ShiftTimeSpan(ts, TimeSpan.FromSeconds(delta));
+            segmentStart = hasAmPmPrefix ? 9 : 6;
+            segmentLength = 2;
+        }
+        else
+        {
+            updated = ShiftTimeSpan(ts, TimeSpan.FromMinutes(delta));
+            segmentStart = hasAmPmPrefix ? 6 : 3;
+            segmentLength = 2;
+        }
+
+        _isUpdatingInternally = true;
+        try
+        {
+            IsValid = true;
+            Time = updated.ToString(@"hh\:mm\:ss");
+            var formatted = FormatDisplay(updated);
+            TimeTextBox.Text = formatted;
+            TimeTextBox.CaretIndex = Math.Min(formatted.Length, segmentStart + segmentLength);
+            if (segmentStart + segmentLength <= formatted.Length)
+            {
+                TimeTextBox.Select(segmentStart, segmentLength);
+            }
+        }
+        finally
+        {
+            _isUpdatingInternally = false;
+        }
+    }
+
+    private static TimeSpan ShiftTimeSpan(TimeSpan ts, TimeSpan delta)
+    {
+        var totalSeconds = ((int)(ts + delta).TotalSeconds % 86400 + 86400) % 86400;
+        return TimeSpan.FromSeconds(totalSeconds);
+    }
+
+    private void UpButton_Click(object sender, RoutedEventArgs e) => AdjustAtCaret(1);
+    private void DownButton_Click(object sender, RoutedEventArgs e) => AdjustAtCaret(-1);
+
+    private void TimeTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Up)
+        {
+            AdjustAtCaret(1);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Down)
+        {
+            AdjustAtCaret(-1);
+            e.Handled = true;
+        }
     }
 }

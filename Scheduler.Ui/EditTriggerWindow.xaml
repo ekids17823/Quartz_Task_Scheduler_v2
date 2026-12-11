@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         xmlns:local="clr-namespace:Scheduler.Ui.Controls"
-        Title="新增/編輯觸發程序" Height="740" Width="760"
+        Title="新增/編輯觸發程序" Height="760" Width="840"
         Icon="pack://application:,,,/Scheduler.Ui;component/Assets/scheduler-ui.ico"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
         ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica" WindowCornerPreference="Round">
@@ -44,20 +44,19 @@
         <GroupBox Grid.Row="1" Header="設定" Margin="0,0,0,15">
             <Grid VerticalAlignment="Top">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="130" />
+                    <ColumnDefinition Width="165" />
                     <ColumnDefinition Width="1" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 
                 <!-- 左側：單選按鈕 -->
                 <StackPanel Grid.Column="0" Margin="10">
-                    <TextBlock Text="開始工作(G):" Margin="0,0,0,10" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                    <RadioButton Content="僅一次(N)" IsChecked="{Binding IsOneTime}" Margin="0,0,0,15" FontSize="14"/>
-                    <RadioButton Content="定期循環(I)" IsChecked="{Binding IsInterval}" Margin="0,0,0,15" FontSize="14"/>
-                    <RadioButton Content="每天(D)" IsChecked="{Binding IsDaily}" Margin="0,0,0,15" FontSize="14"/>
-                    <RadioButton Content="每週(W)" IsChecked="{Binding IsWeekly}" Margin="0,0,0,15" FontSize="14"/>
-                    <RadioButton Content="每月(M)" IsChecked="{Binding IsMonthly}" Margin="0,0,0,15" FontSize="14"/>
-                    <RadioButton Content="API 啟動時(A)" IsChecked="{Binding IsOnStartup}" Margin="0,0,0,15" FontSize="14"/>
+                    <RadioButton x:Name="OneTimeRadio" Content="僅一次(N)" IsChecked="{Binding IsOneTime}" Margin="0,0,0,15" FontSize="14"/>
+                    <RadioButton x:Name="IntervalRadio" Content="定期循環(I)" IsChecked="{Binding IsInterval}" Margin="0,0,0,15" FontSize="14"/>
+                    <RadioButton x:Name="DailyRadio" Content="每天(D)" IsChecked="{Binding IsDaily}" Margin="0,0,0,15" FontSize="14"/>
+                    <RadioButton x:Name="WeeklyRadio" Content="每週(W)" IsChecked="{Binding IsWeekly}" Margin="0,0,0,15" FontSize="14"/>
+                    <RadioButton x:Name="MonthlyRadio" Content="每月(M)" IsChecked="{Binding IsMonthly}" Margin="0,0,0,15" FontSize="14"/>
+                    <RadioButton x:Name="OnStartupRadio" Content="API 啟動時(A)" IsChecked="{Binding IsOnStartup}" Margin="0,0,0,15" FontSize="14"/>
                 </StackPanel>
                 
                 <!-- 分隔線 -->
@@ -68,15 +67,15 @@
                     
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10" Visibility="{Binding IsNotOnStartup, Converter={StaticResource BoolToVis}}">
                         <TextBlock Text="開始(S):" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                        <DatePicker SelectedDate="{Binding StartAtDate}" VerticalAlignment="Center" Width="150" Margin="0,0,10,0"/>
-                        <local:TimePickerControl Time="{Binding StartAtTimeString, Mode=TwoWay}" VerticalAlignment="Center"/>
+                        <DatePicker x:Name="StartDatePicker" SelectedDate="{Binding StartAtDate}" VerticalAlignment="Center" Width="185" Margin="0,0,10,0"/>
+                        <local:TimePickerControl x:Name="StartTimePicker" Time="{Binding StartAtTimeString, Mode=TwoWay}" IsValid="{Binding IsStartTimeValid, Mode=TwoWay}" VerticalAlignment="Center"/>
                     </StackPanel>
 
                     <StackPanel x:Name="EndDateRow" Orientation="Horizontal" Margin="0,0,0,16" IsEnabled="{Binding IsNotOnStartup}"
                                 Visibility="{Binding ShowAdvancedSettings, Converter={StaticResource BoolToVis}}">
                         <CheckBox Content="到期(X):" IsChecked="{Binding HasEndDate}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                        <DatePicker SelectedDate="{Binding EndAtDate}" IsEnabled="{Binding HasEndDate}" VerticalAlignment="Center" Width="150" Margin="0,0,10,0"/>
-                        <local:TimePickerControl Time="{Binding EndAtTimeString, Mode=TwoWay}" IsEnabled="{Binding HasEndDate}" VerticalAlignment="Center"/>
+                        <DatePicker x:Name="EndDatePicker" SelectedDate="{Binding EndAtDate}" IsEnabled="{Binding HasEndDate}" VerticalAlignment="Center" Width="185" Margin="0,0,10,0"/>
+                        <local:TimePickerControl x:Name="EndTimePicker" Time="{Binding EndAtTimeString, Mode=TwoWay}" IsValid="{Binding IsEndTimeValid, Mode=TwoWay}" IsEnabled="{Binding HasEndDate}" VerticalAlignment="Center"/>
                     </StackPanel>
                     
                     <Grid>
@@ -252,7 +251,7 @@
                       IsChecked="{Binding ShowAdvancedSettings, Mode=TwoWay}" VerticalAlignment="Center"/>
             <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
                 <ui:Button Content="預覽未來 10 次" Command="{Binding PreviewCommand}" Margin="0,0,10,0"/>
-                <ui:Button Appearance="Primary" Content="儲存設定" Command="{Binding SaveCommand}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}" Width="100" Margin="0,0,10,0"/>
+                <ui:Button x:Name="SaveButton" Appearance="Primary" Content="儲存設定" IsEnabled="{Binding CanSave}" Command="{Binding SaveCommand}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}" Width="100" Margin="0,0,10,0"/>
                 <ui:Button Content="取消" Click="Cancel_Click" Width="80"/>
             </StackPanel>
         </Grid>
