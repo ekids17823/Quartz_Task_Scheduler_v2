@@ -339,6 +339,14 @@ public class SchedulerApiService : IDisposable
         }
     }
 
+    public async Task<UpcomingScheduleResponse> GetUpcomingScheduleAsync(int hours = 24, CancellationToken cancellationToken = default)
+    {
+        using var response = await _httpClient.GetAsync($"api/schedule/upcoming?hours={hours}", cancellationToken);
+        await EnsureSuccessAsync(response);
+        return await response.Content.ReadFromJsonAsync<UpcomingScheduleResponse>(cancellationToken: cancellationToken)
+            ?? new UpcomingScheduleResponse();
+    }
+
     public async Task<SystemStatusDto> GetSystemStatusAsync(CancellationToken cancellationToken = default)
     {
         using var response = await _httpClient.GetAsync("api/admin/status", cancellationToken);

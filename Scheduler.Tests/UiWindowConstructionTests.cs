@@ -1983,6 +1983,88 @@ public sealed class UiWindowConstructionTests
         }
     }
 
+    [Fact]
+    public async Task A14_TimelineWindow_500Jobs5000Points_VirtualizedConstruction_OnSta()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"A14_Timeline_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            await RunOnStaAsync(async () =>
+            {
+                var startUtc = DateTime.UtcNow;
+                var endUtc = startUtc.AddHours(24);
+                var items = new List<UpcomingOccurrenceDto>(5000);
+                for (int jobIdx = 0; jobIdx < 500; jobIdx++)
+                {
+                    for (int occ = 0; occ < 10; occ++)
+                    {
+                        items.Add(new UpcomingOccurrenceDto
+                        {
+                            JobGroup = $"Group_{jobIdx % 5}",
+                            JobName = $"Job_{jobIdx:D3}",
+                            TriggerName = "T1",
+                            TriggerDescription = "每天固定間隔",
+                            FireTimeUtc = startUtc.AddMinutes((occ * 120) + (jobIdx % 60))
+                        });
+                    }
+                }
+
+                var vm = new TimelineViewModel(null, new[] { "Group_0", "Group_1" });
+                vm.ApplyResponse(new UpcomingScheduleResponse
+                {
+                    FromUtc = startUtc,
+                    ToUtc = endUtc,
+                    Truncated = true,
+                    Items = items
+                });
+
+                var win = new TimelineWindow(vm, store);
+                try
+                {
+                    Assert.Equal("未來排程時間軸", win.Title);
+                    win.ApplyTemplate();
+                    if (win.Content is FrameworkElement content)
+                    {
+                        content.Measure(new Size(1220, 760));
+                        content.Arrange(new Rect(0, 0, 1220, 760));
+                        content.UpdateLayout();
+                    }
+
+                    var listBox = (ListBox)win.FindName("TimelineListBox");
+                    Assert.True(VirtualizingPanel.GetIsVirtualizing(listBox));
+                    Assert.Equal(500, vm.Rows.Count);
+                    Assert.Equal(TimelineViewModel.Future24Hours, vm.SelectedHorizon);
+                    Assert.NotNull(win.FindName("HistogramCanvas"));
+
+                    win.Width = 1320;
+                }
+                finally
+                {
+                    win.Close();
+                }
+
+                var reloaded = new TimelineWindow(new TimelineViewModel(), store);
+                try
+                {
+                    Assert.Equal(1320, reloaded.Width);
+                }
+                finally
+                {
+                    reloaded.Close();
+                }
+
+                await Task.CompletedTask;
+            });
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))

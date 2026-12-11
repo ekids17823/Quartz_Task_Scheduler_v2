@@ -1382,7 +1382,61 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     [RelayCommand]
     private void OpenTimeline()
     {
-        // 將於第 8 批 A14 接上 TimelineWindow
+        var groups = Jobs
+            .Select(j => j.JobGroup)
+            .Where(g => !string.IsNullOrWhiteSpace(g));
+        var vm = new TimelineViewModel(_apiService, groups, OpenJobDetailsAsync);
+        var window = new TimelineWindow(vm);
+        if (System.Windows.Application.Current?.MainWindow is System.Windows.Window owner && owner != window)
+        {
+            window.Owner = owner;
+        }
+        window.ShowDialog();
+    }
+
+    private async Task<bool> OpenJobDetailsAsync(string group, string name)
+    {
+        var target = Jobs.FirstOrDefault(j =>
+            string.Equals(j.JobGroup, group, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(j.JobName, name, StringComparison.OrdinalIgnoreCase));
+
+        if (target == null)
+        {
+            try
+            {
+                var remoteJobs = await _apiService.GetAllJobsAsync();
+                var matchedInfo = remoteJobs.FirstOrDefault(j =>
+                    string.Equals(j.JobGroup, group, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(j.JobName, name, StringComparison.OrdinalIgnoreCase));
+                if (matchedInfo != null)
+                {
+                    target = new JobItemViewModel();
+                    target.UpdateFromInfo(matchedInfo);
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        if (target == null)
+        {
+            return false;
+        }
+
+        var vm = new AddJobViewModel(target, _apiService);
+        var window = new AddJobWindow(vm);
+        if (window.ShowDialog() == true)
+        {
+            if (vm.ResultRequest != null)
+            {
+                RequestRevealJob(vm.ResultRequest.JobGroup, vm.ResultRequest.JobName);
+            }
+            _ = LoadJobsAsync();
+        }
+
+        return true;
     }
 
     [RelayCommand]

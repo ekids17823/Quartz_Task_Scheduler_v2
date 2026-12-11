@@ -72,6 +72,7 @@ builder.Services.AddScoped<IJobQueryService, JobQueryService>();
 builder.Services.AddScoped<IJobRenameService, JobRenameService>();
 builder.Services.AddScoped<IJobLogQueryService, JobLogQueryService>();
 builder.Services.AddScoped<IAuditLogQueryService, AuditLogQueryService>();
+builder.Services.AddScoped<IUpcomingScheduleService, UpcomingScheduleService>();
 if (OperatingSystem.IsWindows() && !isTestHost && !builder.Environment.IsEnvironment("Testing"))
 {
     // 實測確認 WebApplication.CreateBuilder 預設包含 ConsoleLoggerProvider，
