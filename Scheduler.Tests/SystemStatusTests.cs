@@ -11,6 +11,8 @@ using Scheduler.Api.Controllers;
 using Scheduler.Core.Constants;
 using Scheduler.Core.Models;
 using Scheduler.Core.Services;
+using Scheduler.Ui.Services;
+using Scheduler.Ui.ViewModels;
 using Xunit;
 
 namespace Scheduler.Tests;
@@ -131,5 +133,86 @@ public sealed class SystemStatusTests
         public string ApplicationName { get; set; } = "Scheduler.Api";
         public string ContentRootPath { get; set; }
         public IFileProvider ContentRootFileProvider { get; set; }
+    }
+
+    [Fact]
+    public void A9_ParseTaskXml_ExtractsCommandWithNamespaceAndDetectsPathMismatch()
+    {
+        const string xml = """
+            <?xml version="1.0" encoding="UTF-16"?>
+            <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+              <Actions Context="Author">
+                <Exec>
+                  <Command>"C:\Deploy\Old\Scheduler.Api.exe"</Command>
+                  <WorkingDirectory>C:\Deploy\Old</WorkingDirectory>
+                </Exec>
+              </Actions>
+            </Task>
+            """;
+
+        var mismatch = StartupTaskManager.ParseTaskXml(xml, @"C:\Deploy\New\Scheduler.Api.exe");
+        Assert.True(mismatch.IsRegistered);
+        Assert.Equal(@"C:\Deploy\Old\Scheduler.Api.exe", mismatch.RegisteredExePath);
+        Assert.True(mismatch.IsPathMismatch);
+
+        var sameIgnoreCase = StartupTaskManager.ParseTaskXml(xml, @"c:\deploy\old\scheduler.api.exe");
+        Assert.True(sameIgnoreCase.IsRegistered);
+        Assert.False(sameIgnoreCase.IsPathMismatch);
+    }
+
+    [Fact]
+    public async Task A9_SystemStatusViewModel_StartupButtons_SwitchTextAndDisableWhenRemoteOrMissingExe()
+    {
+        var fakeService = new FakeStartupTaskService();
+        using var localApi = new SchedulerApiService("http://127.0.0.1:5196/");
+
+        var vm = new SystemStatusViewModel(localApi, fakeService, @"C:\App\api\Scheduler.Api.exe");
+        Assert.Equal("未註冊", vm.StartupStatusText);
+        Assert.Equal("註冊自動啟動", vm.RegisterStartupButtonText);
+        Assert.True(vm.RegisterOrUpdateStartupCommand.CanExecute(null));
+        Assert.False(vm.UnregisterStartupCommand.CanExecute(null));
+
+        // 註冊後回報路徑不同 -> 按鈕改為「更新自動啟動」
+        fakeService.NextQueryResult = new StartupTaskQueryResult(true, @"C:\Other\Scheduler.Api.exe", true);
+        await vm.RegisterOrUpdateStartupCommand.ExecuteAsync(null);
+        Assert.Equal("更新自動啟動", vm.RegisterStartupButtonText);
+        Assert.True(vm.UnregisterStartupCommand.CanExecute(null));
+        Assert.Contains("結束代碼 0", vm.StatusMessage);
+
+        // 移除後恢復未註冊
+        fakeService.NextQueryResult = new StartupTaskQueryResult(false, string.Empty, false);
+        await vm.UnregisterStartupCommand.ExecuteAsync(null);
+        Assert.Equal("未註冊", vm.StartupStatusText);
+        Assert.False(vm.UnregisterStartupCommand.CanExecute(null));
+
+        // 遠端 API 或找不到 exe -> 停用全部自動啟動按鈕
+        using var remoteApi = new SchedulerApiService("http://192.168.1.50:5196/");
+        var remoteVm = new SystemStatusViewModel(remoteApi, fakeService, @"C:\App\api\Scheduler.Api.exe");
+        Assert.False(remoteVm.RegisterOrUpdateStartupCommand.CanExecute(null));
+        Assert.False(remoteVm.UnregisterStartupCommand.CanExecute(null));
+
+        var noExeVm = new SystemStatusViewModel(localApi, fakeService, "");
+        Assert.False(noExeVm.RegisterOrUpdateStartupCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void A9_UiOutputDirectory_ContainsStartupScripts()
+    {
+        string uiDir = Path.GetDirectoryName(typeof(Scheduler.Ui.SystemStatusWindow).Assembly.Location)!;
+        Assert.True(File.Exists(Path.Combine(uiDir, "scripts", StartupTaskManager.RegisterScriptFileName)));
+        Assert.True(File.Exists(Path.Combine(uiDir, "scripts", StartupTaskManager.UnregisterScriptFileName)));
+    }
+
+    private sealed class FakeStartupTaskService : IStartupTaskService
+    {
+        public StartupTaskQueryResult NextQueryResult { get; set; } = new(false, string.Empty, false);
+
+        public StartupTaskQueryResult QueryStatus(string? currentApiExePath) => NextQueryResult;
+
+        public Task<StartupTaskScriptResult> RegisterOrUpdateAsync(string apiExePath)
+            => Task.FromResult(new StartupTaskScriptResult(true, 0, "註冊自動啟動成功（結束代碼 0）。"));
+
+        public Task<StartupTaskScriptResult> UnregisterAsync()
+            => Task.FromResult(new StartupTaskScriptResult(true, 0, "移除自動啟動成功（結束代碼 0）。"));
     }
 }

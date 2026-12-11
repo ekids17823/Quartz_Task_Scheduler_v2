@@ -26,9 +26,12 @@ public sealed class SystemJobStatusRowViewModel
 public partial class SystemStatusViewModel : ObservableObject
 {
     private readonly SchedulerApiService _apiService;
+    private readonly IStartupTaskService _startupTaskService;
+    private readonly string? _localApiExePath;
 
     public bool IsLocalApi => _apiService.IsLocalApi;
     public string UiVersion { get; }
+    public string DetectedApiExePathDisplay => string.IsNullOrWhiteSpace(_localApiExePath) ? "(找不到 Scheduler.Api.exe)" : _localApiExePath!;
 
     public ObservableCollection<SystemJobStatusRowViewModel> SystemJobs { get; } = new();
 
@@ -71,13 +74,47 @@ public partial class SystemStatusViewModel : ObservableObject
     [ObservableProperty]
     private bool _isLoading;
 
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RegisterOrUpdateStartupCommand))]
+    [NotifyCanExecuteChangedFor(nameof(UnregisterStartupCommand))]
+    private bool _isStartupRegistered;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RegisterStartupButtonText))]
+    private bool _isStartupPathMismatch;
+
+    [ObservableProperty]
+    private string _startupStatusText = "未註冊";
+
+    [ObservableProperty]
+    private string _startupRegisteredPathText = "-";
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RegisterOrUpdateStartupCommand))]
+    [NotifyCanExecuteChangedFor(nameof(UnregisterStartupCommand))]
+    private bool _isRunningStartupAction;
+
+    public bool CanManageStartupTask => IsLocalApi && !string.IsNullOrWhiteSpace(_localApiExePath);
+    public string RegisterStartupButtonText => IsStartupPathMismatch ? "更新自動啟動" : "註冊自動啟動";
+
     public SystemStatusViewModel(SchedulerApiService? apiService = null)
+        : this(apiService, null, null)
+    {
+    }
+
+    internal SystemStatusViewModel(
+        SchedulerApiService? apiService,
+        IStartupTaskService? startupTaskService,
+        string? localApiExePathOverride = null)
     {
         _apiService = apiService ?? App.GetSharedApiService();
+        _startupTaskService = startupTaskService ?? new StartupTaskManager();
+        _localApiExePath = localApiExePathOverride ?? LocalApiLauncher.ResolveApiExePath();
         UiVersion = typeof(SystemStatusViewModel).Assembly
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
             ?? typeof(SystemStatusViewModel).Assembly.GetName().Version?.ToString()
             ?? string.Empty;
+        RefreshStartupStatus();
     }
 
     [RelayCommand]
@@ -90,6 +127,7 @@ public partial class SystemStatusViewModel : ObservableObject
 
         IsLoading = true;
         StatusMessage = "讀取系統狀態中...";
+        RefreshStartupStatus();
         try
         {
             var status = await _apiService.GetSystemStatusAsync();
@@ -103,6 +141,76 @@ public partial class SystemStatusViewModel : ObservableObject
         finally
         {
             IsLoading = false;
+        }
+    }
+
+    public void RefreshStartupStatus()
+    {
+        if (!IsLocalApi)
+        {
+            IsStartupRegistered = false;
+            IsStartupPathMismatch = false;
+            StartupStatusText = "僅限本機連線管理";
+            StartupRegisteredPathText = "-";
+            return;
+        }
+
+        var query = _startupTaskService.QueryStatus(_localApiExePath);
+        IsStartupRegistered = query.IsRegistered;
+        IsStartupPathMismatch = query.IsPathMismatch;
+        if (!string.IsNullOrWhiteSpace(query.ErrorMessage))
+        {
+            StartupStatusText = query.ErrorMessage!;
+        }
+        else
+        {
+            StartupStatusText = query.IsRegistered
+                ? "已註冊（登入時啟動，每 5 分鐘檢查）"
+                : "未註冊";
+        }
+
+        StartupRegisteredPathText = string.IsNullOrWhiteSpace(query.RegisteredExePath)
+            ? "-"
+            : query.RegisteredExePath;
+    }
+
+    private bool CanExecuteRegisterOrUpdateStartup() => CanManageStartupTask && !IsRunningStartupAction;
+    private bool CanExecuteUnregisterStartup() => CanManageStartupTask && !IsRunningStartupAction && IsStartupRegistered;
+
+    [RelayCommand(CanExecute = nameof(CanExecuteRegisterOrUpdateStartup))]
+    private async Task RegisterOrUpdateStartupAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_localApiExePath))
+        {
+            return;
+        }
+
+        IsRunningStartupAction = true;
+        try
+        {
+            var result = await _startupTaskService.RegisterOrUpdateAsync(_localApiExePath);
+            RefreshStartupStatus();
+            StatusMessage = result.Message;
+        }
+        finally
+        {
+            IsRunningStartupAction = false;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanExecuteUnregisterStartup))]
+    private async Task UnregisterStartupAsync()
+    {
+        IsRunningStartupAction = true;
+        try
+        {
+            var result = await _startupTaskService.UnregisterAsync();
+            RefreshStartupStatus();
+            StatusMessage = result.Message;
+        }
+        finally
+        {
+            IsRunningStartupAction = false;
         }
     }
 

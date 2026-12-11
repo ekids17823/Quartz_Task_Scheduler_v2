@@ -1875,6 +1875,67 @@ public sealed class UiWindowConstructionTests
         }
     }
 
+    [Fact]
+    public async Task A9_SystemStatusWindow_StartupControlsAndButtons_OnSta()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"A9_SysWin_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            await RunOnStaAsync(async () =>
+            {
+                var startup = new FakeStaStartupService();
+                using var localApi = new SchedulerApiService("http://127.0.0.1:5196/");
+                var vm = new SystemStatusViewModel(localApi, startup, @"C:\App\api\Scheduler.Api.exe");
+                var win = new SystemStatusWindow(vm, store);
+                try
+                {
+                    win.ApplyTemplate();
+                    if (win.Content is FrameworkElement content)
+                    {
+                        content.Measure(new Size(880, 700));
+                        content.Arrange(new Rect(0, 0, 880, 700));
+                        content.UpdateLayout();
+                    }
+
+                    var statusText = (TextBlock)win.FindName("StartupStatusTextBlock");
+                    var regBtn = (Wpf.Ui.Controls.Button)win.FindName("RegisterStartupButton");
+                    var unregBtn = (Wpf.Ui.Controls.Button)win.FindName("UnregisterStartupButton");
+
+                    System.Windows.Data.BindingOperations.GetBindingExpression(statusText, TextBlock.TextProperty)?.UpdateTarget();
+                    System.Windows.Data.BindingOperations.GetBindingExpression(regBtn, System.Windows.Controls.ContentControl.ContentProperty)?.UpdateTarget();
+
+                    Assert.Equal("已註冊（登入時啟動，每 5 分鐘檢查）", statusText.Text);
+                    Assert.Equal("更新自動啟動", regBtn.Content);
+                    Assert.True(regBtn.IsEnabled);
+                    Assert.True(unregBtn.IsEnabled);
+                }
+                finally
+                {
+                    win.Close();
+                }
+
+                await Task.CompletedTask;
+            });
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
+    private sealed class FakeStaStartupService : IStartupTaskService
+    {
+        public StartupTaskQueryResult QueryStatus(string? currentApiExePath)
+            => new(true, @"C:\Old\Scheduler.Api.exe", true);
+        public Task<StartupTaskScriptResult> RegisterOrUpdateAsync(string apiExePath)
+            => Task.FromResult(new StartupTaskScriptResult(true, 0, "ok"));
+        public Task<StartupTaskScriptResult> UnregisterAsync()
+            => Task.FromResult(new StartupTaskScriptResult(true, 0, "ok"));
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))

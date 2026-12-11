@@ -28,4 +28,13 @@
     </None>
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Include="..\scripts\register-startup-task.ps1" Link="scripts\register-startup-task.ps1">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\scripts\unregister-startup-task.ps1" Link="scripts\unregister-startup-task.ps1">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
 </Project>

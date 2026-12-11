@@ -131,9 +131,43 @@
                         </StackPanel>
                     </GroupBox>
 
-                    <!-- 區塊三：自動啟動（預留於 A9 接入） -->
+                    <!-- 區塊三：自動啟動 -->
                     <GroupBox x:Name="StartupTaskGroupBox" Header="自動啟動" Padding="10">
-                        <TextBlock Text="本機登入自動啟動狀態將於設定載入後顯示。" Foreground="Gray"/>
+                        <StackPanel>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="120"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="註冊狀態：" Foreground="Gray" Margin="0,4"/>
+                                <TextBlock x:Name="StartupStatusTextBlock" Grid.Row="0" Grid.Column="1" Text="{Binding StartupStatusText}" FontWeight="SemiBold" Margin="0,4"/>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="已註冊路徑：" Foreground="Gray" Margin="0,4"/>
+                                <TextBlock x:Name="StartupRegisteredPathTextBlock" Grid.Row="1" Grid.Column="1" Text="{Binding StartupRegisteredPathText}"
+                                           TextTrimming="CharacterEllipsis" controls:TruncatedTextToolTipBehavior.AutoToolTipWhenTruncated="True" Margin="0,4"/>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="本機 API 路徑：" Foreground="Gray" Margin="0,4"/>
+                                <TextBlock x:Name="DetectedApiPathTextBlock" Grid.Row="2" Grid.Column="1" Text="{Binding DetectedApiExePathDisplay}"
+                                           TextTrimming="CharacterEllipsis" controls:TruncatedTextToolTipBehavior.AutoToolTipWhenTruncated="True" Margin="0,4"/>
+                            </Grid>
+
+                            <StackPanel Orientation="Horizontal">
+                                <ui:Button x:Name="RegisterStartupButton"
+                                           Content="{Binding RegisterStartupButtonText}"
+                                           Command="{Binding RegisterOrUpdateStartupCommand}"
+                                           Appearance="Primary" Margin="0,0,10,0" Padding="12,5"/>
+                                <ui:Button x:Name="UnregisterStartupButton"
+                                           Content="移除自動啟動"
+                                           Command="{Binding UnregisterStartupCommand}"
+                                           Padding="12,5"/>
+                            </StackPanel>
+                        </StackPanel>
                     </GroupBox>
                 </StackPanel>
             </ScrollViewer>
