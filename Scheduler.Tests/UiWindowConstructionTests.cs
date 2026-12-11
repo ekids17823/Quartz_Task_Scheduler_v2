@@ -255,4 +255,74 @@ public sealed class UiWindowConstructionTests
             window.Close();
         });
     }
+
+    [Fact]
+    public async Task F7_AllUiWindows_HaveProjectResourceIcon_OnSta()
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var mainWindow = new MainWindow();
+            var addJobWindow = new AddJobWindow();
+            var editTriggerWindow = new EditTriggerWindow(new EditTriggerViewModel());
+            var logViewerWindow = new LogViewerWindow("G", "N");
+            var systemLogViewerWindow = new SystemLogViewerWindow();
+            var windowsImportWindow = new WindowsImportWindow();
+
+            try
+            {
+                var windows = new Window[]
+                {
+                    mainWindow,
+                    addJobWindow,
+                    editTriggerWindow,
+                    logViewerWindow,
+                    systemLogViewerWindow,
+                    windowsImportWindow
+                };
+
+                foreach (var win in windows)
+                {
+                    Assert.NotNull(win.Icon);
+                    var uriText = win.Icon!.ToString();
+                    Assert.Contains("scheduler-ui.ico", uriText, StringComparison.OrdinalIgnoreCase);
+
+                    var titleBar = FindLogicalChild<Wpf.Ui.Controls.TitleBar>(win);
+                    Assert.NotNull(titleBar);
+                    Assert.NotNull(titleBar!.Icon);
+                }
+
+                if (mainWindow.DataContext is MainViewModel mainVm)
+                {
+                    await mainVm.DisposeAsync();
+                }
+            }
+            finally
+            {
+                foreach (var win in new Window[] { mainWindow, addJobWindow, editTriggerWindow, logViewerWindow, systemLogViewerWindow, windowsImportWindow })
+                {
+                    win.Close();
+                }
+            }
+        });
+    }
+
+    private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
+    {
+        foreach (var child in LogicalTreeHelper.GetChildren(root))
+        {
+            if (child is T match)
+            {
+                return match;
+            }
+            if (child is DependencyObject depChild)
+            {
+                var nested = FindLogicalChild<T>(depChild);
+                if (nested != null)
+                {
+                    return nested;
+                }
+            }
+        }
+        return null;
+    }
 }

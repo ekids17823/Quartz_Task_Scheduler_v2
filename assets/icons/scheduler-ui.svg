@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#1E3A8A"/>
+    </linearGradient>
+  </defs>
+  <!-- 主底板：高對比深藍圓角徽章 + 淺/深背景皆清晰之外框 -->
+  <rect x="14" y="14" width="228" height="228" rx="52" fill="url(#bgGrad)" stroke="#0F172A" stroke-width="8"/>
+  <rect x="20" y="20" width="216" height="216" rx="46" fill="none" stroke="#93C5FD" stroke-opacity="0.45" stroke-width="4"/>
+  <!-- 時鐘外環 -->
+  <circle cx="122" cy="122" r="70" fill="#1E40AF" stroke="#FFFFFF" stroke-width="18"/>
+  <!-- 指針 -->
+  <line x1="122" y1="122" x2="122" y2="78" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round"/>
+  <line x1="122" y1="122" x2="156" y2="138" stroke="#93C5FD" stroke-width="16" stroke-linecap="round"/>
+  <circle cx="122" cy="122" r="11" fill="#FFFFFF"/>
+  <!-- UI 徽章：鮮綠播放鍵 -->
+  <circle cx="192" cy="192" r="48" fill="#10B981" stroke="#FFFFFF" stroke-width="10"/>
+  <circle cx="192" cy="192" r="53" fill="none" stroke="#0F172A" stroke-width="3"/>
+  <polygon points="179,170 179,214 215,192" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="4" stroke-linejoin="round"/>
+</svg>

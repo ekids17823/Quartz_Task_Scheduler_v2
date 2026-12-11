@@ -23,6 +23,7 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
     private Thread? _trayThread;
     private Control? _trayDispatcher;
     private NotifyIcon? _notifyIcon;
+    private System.Drawing.Icon? _ownedTrayIcon;
     private ApplicationContext? _applicationContext;
     private bool _isExitRequested;
     private volatile bool _isTrayShutdownRequested;
@@ -82,9 +83,14 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
             var dispatcher = new Control();
             _ = dispatcher.Handle; // Create a handle used to marshal cleanup to this UI thread.
             var applicationContext = new ApplicationContext();
+            var trayIcon = LoadTrayIcon(_logger, out var ownsTrayIcon);
+            if (ownsTrayIcon)
+            {
+                _ownedTrayIcon = trayIcon;
+            }
             var notifyIcon = new NotifyIcon
             {
-                Icon = System.Drawing.SystemIcons.Application,
+                Icon = trayIcon,
                 Text = "Quartz Task Scheduler API",
                 Visible = true,
                 ContextMenuStrip = CreateContextMenu()
@@ -263,6 +269,9 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
                 notifyIcon.Dispose();
             }
 
+            _ownedTrayIcon?.Dispose();
+            _ownedTrayIcon = null;
+
             var applicationContext = _applicationContext;
             _applicationContext = null;
             applicationContext?.ExitThread();
@@ -307,7 +316,7 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
         var handle = GetConsoleWindow();
         if (handle == IntPtr.Zero && AllocConsole())
         {
-            DisableConsoleQuickEdit(_logger);
+            DisableConsoleQuickEditStatic(_logger);
             TrayConsoleOutput.Initialize();
             handle = GetConsoleWindow();
             Console.Title = "Quartz Task Scheduler API";
@@ -323,7 +332,37 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
         }
     }
 
-    private static void DisableConsoleQuickEdit(ILogger logger)
+    public static System.Drawing.Icon LoadTrayIcon(ILogger? logger = null)
+    {
+        return LoadTrayIcon(logger, out _);
+    }
+
+    public static System.Drawing.Icon LoadTrayIcon(ILogger? logger, out bool ownsIcon)
+    {
+        const string resourceName = "Scheduler.Api.Assets.scheduler-api.ico";
+        try
+        {
+            using var stream = typeof(TrayApplicationService).Assembly.GetManifestResourceStream(resourceName);
+            if (stream != null)
+            {
+                ownsIcon = true;
+                return new System.Drawing.Icon(stream);
+            }
+
+            logger?.LogWarning("找不到嵌入圖示資源 {ResourceName}，改用系統預設圖示。", resourceName);
+        }
+        catch (Exception ex)
+        {
+            logger?.LogWarning(ex, "載入通知區域圖示資源 {ResourceName} 失敗，改用系統預設圖示。", resourceName);
+        }
+
+        ownsIcon = false;
+        return System.Drawing.SystemIcons.Application;
+    }
+
+    private void DisableConsoleQuickEdit(ILogger logger) => DisableConsoleQuickEditStatic(logger);
+
+    private static void DisableConsoleQuickEditStatic(ILogger logger)
     {
         try
         {

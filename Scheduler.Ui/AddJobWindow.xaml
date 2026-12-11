@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         Title="{Binding WindowTitle}" Height="600" Width="700"
+        Icon="pack://application:,,,/Scheduler.Ui;component/Assets/scheduler-ui.ico"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
         ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica" WindowCornerPreference="Round">
     <ui:FluentWindow.Resources>
@@ -15,7 +16,11 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <ui:TitleBar Grid.Row="0" Title="{Binding WindowTitle}" />
+        <ui:TitleBar Grid.Row="0" Title="{Binding WindowTitle}">
+            <ui:TitleBar.Icon>
+                <ui:ImageIcon Source="pack://application:,,,/Scheduler.Ui;component/Assets/scheduler-ui.ico" Width="16" Height="16"/>
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
         
         <TabControl Grid.Row="1" Margin="20,0,20,10">
             <!-- 1. 一般 -->

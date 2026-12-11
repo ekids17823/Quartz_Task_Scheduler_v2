@@ -15,7 +15,12 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <ApplicationIcon>..\assets\icons\scheduler-ui.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="..\assets\icons\scheduler-ui.ico" Link="Assets\scheduler-ui.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <None Update="appsettings.json">

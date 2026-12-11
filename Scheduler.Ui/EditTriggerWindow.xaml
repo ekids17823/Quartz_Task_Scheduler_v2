@@ -4,6 +4,7 @@
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         xmlns:local="clr-namespace:Scheduler.Ui.Controls"
         Title="新增/編輯觸發程序" Height="740" Width="760"
+        Icon="pack://application:,,,/Scheduler.Ui;component/Assets/scheduler-ui.ico"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
         ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica" WindowCornerPreference="Round">
 
@@ -17,7 +18,11 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <ui:TitleBar Grid.Row="0" Title="新增/編輯觸發程序" />
+        <ui:TitleBar Grid.Row="0" Title="新增/編輯觸發程序">
+            <ui:TitleBar.Icon>
+                <ui:ImageIcon Source="pack://application:,,,/Scheduler.Ui;component/Assets/scheduler-ui.ico" Width="16" Height="16"/>
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
         
         <Grid Grid.Row="1" Margin="20,0,20,20">
         <Grid.RowDefinitions>

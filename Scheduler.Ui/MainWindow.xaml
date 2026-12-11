@@ -4,6 +4,7 @@
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         xmlns:vm="clr-namespace:Scheduler.Ui.ViewModels"
         Title="Quartz Task Scheduler" Height="768" Width="1400"
+        Icon="pack://application:,,,/Scheduler.Ui;component/Assets/scheduler-ui.ico"
         WindowStartupLocation="CenterScreen"
         ExtendsContentIntoTitleBar="True" WindowState="Maximized"
         WindowBackdropType="Mica"
@@ -24,7 +25,11 @@
         </Grid.RowDefinitions>
 
         <!-- The TitleBar -->
-        <ui:TitleBar Grid.Row="0" Title="Quartz Task Scheduler" Icon="pack://application:,,,/app_icon.ico" />
+        <ui:TitleBar Grid.Row="0" Title="Quartz Task Scheduler">
+            <ui:TitleBar.Icon>
+                <ui:ImageIcon Source="pack://application:,,,/Scheduler.Ui;component/Assets/scheduler-ui.ico" Width="16" Height="16"/>
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
 
         <!-- Main Layout -->
         <Grid Grid.Row="1" Margin="20,0,20,20" VerticalAlignment="Stretch">
