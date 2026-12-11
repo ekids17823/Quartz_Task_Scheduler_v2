@@ -32,6 +32,13 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     public ObservableCollection<JobItemViewModel> Jobs { get; } = new();
     public ICollectionView JobsView { get; }
+    public ObservableCollection<GroupTreeNodeViewModel> GroupTreeRoots { get; } = new();
+
+    [ObservableProperty]
+    private string? _selectedGroupPath;
+
+    [ObservableProperty]
+    private bool _isGroupPaneVisible = true;
 
     public IReadOnlyList<string> StatusFilterOptions { get; } = new[]
     {
@@ -114,6 +121,8 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             _appliedSearchText = SearchText ?? string.Empty;
             RefreshFilterPreservingSelection();
         };
+
+        GroupTreeBuilder.SyncTree(GroupTreeRoots, Array.Empty<string?>(), null);
 
         // 建立背景自動刷新機制
         _refreshTimer = new DispatcherTimer
@@ -315,8 +324,37 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             SelectedJob = null;
         }
 
+        var nextGroupPath = GroupTreeBuilder.SyncTree(
+            GroupTreeRoots,
+            Jobs.Select(j => j.JobGroup),
+            SelectedGroupPath);
+        if (!string.Equals(nextGroupPath, SelectedGroupPath, StringComparison.OrdinalIgnoreCase))
+        {
+            SelectedGroupPath = nextGroupPath;
+            RefreshFilterPreservingSelection();
+            return;
+        }
+
         UpdateFilterCount();
         NotifySelectionCommands();
+    }
+
+    [RelayCommand]
+    private void ToggleGroupPane()
+    {
+        IsGroupPaneVisible = !IsGroupPaneVisible;
+    }
+
+    public void SelectGroupNode(GroupTreeNodeViewModel? node)
+    {
+        var nextPath = node?.FullPath;
+        if (string.Equals(SelectedGroupPath, nextPath, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        SelectedGroupPath = nextPath;
+        RefreshFilterPreservingSelection();
     }
 
     public void ApplyFilterImmediate()
@@ -372,6 +410,11 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             return false;
         }
 
+        if (!MatchesGroupFilter(job, SelectedGroupPath))
+        {
+            return false;
+        }
+
         if (!MatchesStatusFilter(job, SelectedStatusFilter))
         {
             return false;
@@ -392,6 +435,23 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
 
         return true;
+    }
+
+    private static bool MatchesGroupFilter(JobItemViewModel job, string? selectedGroupPath)
+    {
+        if (selectedGroupPath == null)
+        {
+            return true;
+        }
+
+        var normalized = GroupTreeBuilder.NormalizeGroupPath(job.JobGroup);
+        if (selectedGroupPath.Length == 0)
+        {
+            return normalized.Length == 0;
+        }
+
+        return string.Equals(normalized, selectedGroupPath, StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith(selectedGroupPath + "\\", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool MatchesStatusFilter(JobItemViewModel job, string? statusFilter)

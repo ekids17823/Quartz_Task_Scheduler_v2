@@ -30,8 +30,6 @@
         <Grid Grid.Row="1" Margin="20,0,20,20" VerticalAlignment="Stretch">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
@@ -87,43 +85,101 @@
                 </StackPanel>
             </Grid>
 
-            <!-- ToolBar -->
-            <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,15">
-                <ui:Button Appearance="Primary" Icon="{ui:SymbolIcon Add24}" Content="新增排程" Command="{Binding OpenAddJobCommand}" Margin="0,0,10,0"/>
-                <ui:Button Icon="{ui:SymbolIcon ArrowClockwise24}" Content="重新整理" Command="{Binding LoadJobsCommand}" Margin="0,0,10,0"/>
-                <ui:Button Icon="{ui:SymbolIcon ArrowUpload24}" Content="匯入" Command="{Binding ImportJobsCommand}" Margin="0,0,10,0"/>
-                <ui:Button Icon="{ui:SymbolIcon ArrowDownload24}" Content="匯出全部" Command="{Binding ExportAllJobsCommand}" Margin="0,0,10,0"/>
-                <ui:Button Icon="{ui:SymbolIcon Save24}" Content="匯出選取" Command="{Binding ExportSelectedJobCommand}" Margin="0,0,10,0"/>
-                
-                <ui:Button Icon="{ui:SymbolIcon Play24}" Content="執行" Command="{Binding RunJobCommand}" Margin="0,0,10,0"/>
-                <ui:Button Icon="{ui:SymbolIcon Stop24}" Content="結束" Command="{Binding EndJobCommand}" Margin="0,0,10,0"/>
-                <ui:Button Icon="{ui:SymbolIcon Pause24}" Content="停用" Command="{Binding DisableJobCommand}" Margin="0,0,10,0"/>
-                <ui:Button Icon="{ui:SymbolIcon PlayCircle24}" Content="啟用" Command="{Binding EnableJobCommand}" Margin="0,0,10,0"/>
-                <ui:Button Icon="{ui:SymbolIcon Settings24}" Content="內容" Command="{Binding EditJobCommand}" Margin="0,0,10,0"/>
-                <ui:Button Icon="{ui:SymbolIcon DocumentText24}" Content="執行紀錄(L)" Command="{Binding ViewLogsCommand}" Margin="0,0,10,0"/>
-                <ui:Button Appearance="Secondary" Icon="{ui:SymbolIcon History24}" Content="檢視管理記錄" Command="{Binding ViewSystemLogsCommand}" Margin="0,0,10,0"/>
-                <ui:Button Appearance="Danger" Icon="{ui:SymbolIcon Delete24}" Content="刪除" Command="{Binding DeleteJobCommand}" Margin="0,0,10,0"/>
-            </StackPanel>
-
-            <!-- Filter Bar -->
-            <Grid Grid.Row="2" Margin="0,0,0,12">
+            <!-- Body: 左側群組樹 + 右側工具列/篩選列/排程清單 -->
+            <Grid Grid.Row="1" VerticalAlignment="Stretch">
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition>
+                        <ColumnDefinition.Style>
+                            <Style TargetType="ColumnDefinition">
+                                <Setter Property="Width" Value="220"/>
+                                <Setter Property="MinWidth" Value="140"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsGroupPaneVisible}" Value="False">
+                                        <Setter Property="Width" Value="0"/>
+                                        <Setter Property="MinWidth" Value="0"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ColumnDefinition.Style>
+                    </ColumnDefinition>
                     <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="260"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="150"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="搜尋：" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <TextBox Grid.Column="1" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,16,0"/>
-                <TextBlock Grid.Column="2" Text="狀態：" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <ComboBox Grid.Column="3" ItemsSource="{Binding StatusFilterOptions}" SelectedItem="{Binding SelectedStatusFilter}"/>
-                <TextBlock Grid.Column="4" Text="{Binding FilterCountText}" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-            </Grid>
 
-            <!-- Grid Content -->
-            <Border Grid.Row="3" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="0">
-                <DataGrid ItemsSource="{Binding JobsView}" SelectedItem="{Binding SelectedJob}" VerticalAlignment="Stretch"
+                <!-- 左側群組樹窗格 -->
+                <Border Grid.Column="0" Visibility="{Binding IsGroupPaneVisible, Converter={StaticResource BoolToVis}}"
+                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="8">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="群組" FontWeight="SemiBold" Margin="6,2,6,8"/>
+                        <TreeView Grid.Row="1" ItemsSource="{Binding GroupTreeRoots}" SelectedItemChanged="GroupTreeView_SelectedItemChanged" BorderThickness="0" Background="Transparent">
+                            <TreeView.ItemContainerStyle>
+                                <Style TargetType="TreeViewItem">
+                                    <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+                                    <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}"/>
+                                </Style>
+                            </TreeView.ItemContainerStyle>
+                            <TreeView.ItemTemplate>
+                                <HierarchicalDataTemplate ItemsSource="{Binding Children}">
+                                    <TextBlock Text="{Binding DisplayText}" Padding="2,2"/>
+                                </HierarchicalDataTemplate>
+                            </TreeView.ItemTemplate>
+                        </TreeView>
+                    </Grid>
+                </Border>
+
+                <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Center" VerticalAlignment="Stretch" Background="Transparent"
+                              Visibility="{Binding IsGroupPaneVisible, Converter={StaticResource BoolToVis}}"/>
+
+                <!-- 右側內容 -->
+                <Grid Grid.Column="2" VerticalAlignment="Stretch">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- ToolBar -->
+                    <WrapPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,12">
+                        <ui:Button Icon="{ui:SymbolIcon PanelLeft24}" Content="群組" Command="{Binding ToggleGroupPaneCommand}" Margin="0,0,10,6"/>
+                        <ui:Button Appearance="Primary" Icon="{ui:SymbolIcon Add24}" Content="新增排程" Command="{Binding OpenAddJobCommand}" Margin="0,0,10,6"/>
+                        <ui:Button Icon="{ui:SymbolIcon ArrowClockwise24}" Content="重新整理" Command="{Binding LoadJobsCommand}" Margin="0,0,10,6"/>
+                        <ui:Button Icon="{ui:SymbolIcon ArrowUpload24}" Content="匯入" Command="{Binding ImportJobsCommand}" Margin="0,0,10,6"/>
+                        <ui:Button Icon="{ui:SymbolIcon ArrowDownload24}" Content="匯出全部" Command="{Binding ExportAllJobsCommand}" Margin="0,0,10,6"/>
+                        <ui:Button Icon="{ui:SymbolIcon Save24}" Content="匯出選取" Command="{Binding ExportSelectedJobCommand}" Margin="0,0,10,6"/>
+
+                        <ui:Button Icon="{ui:SymbolIcon Play24}" Content="執行" Command="{Binding RunJobCommand}" Margin="0,0,10,6"/>
+                        <ui:Button Icon="{ui:SymbolIcon Stop24}" Content="結束" Command="{Binding EndJobCommand}" Margin="0,0,10,6"/>
+                        <ui:Button Icon="{ui:SymbolIcon Pause24}" Content="停用" Command="{Binding DisableJobCommand}" Margin="0,0,10,6"/>
+                        <ui:Button Icon="{ui:SymbolIcon PlayCircle24}" Content="啟用" Command="{Binding EnableJobCommand}" Margin="0,0,10,6"/>
+                        <ui:Button Icon="{ui:SymbolIcon Settings24}" Content="內容" Command="{Binding EditJobCommand}" Margin="0,0,10,6"/>
+                        <ui:Button Icon="{ui:SymbolIcon DocumentText24}" Content="執行紀錄(L)" Command="{Binding ViewLogsCommand}" Margin="0,0,10,6"/>
+                        <ui:Button Appearance="Secondary" Icon="{ui:SymbolIcon History24}" Content="檢視管理記錄" Command="{Binding ViewSystemLogsCommand}" Margin="0,0,10,6"/>
+                        <ui:Button Appearance="Danger" Icon="{ui:SymbolIcon Delete24}" Content="刪除" Command="{Binding DeleteJobCommand}" Margin="0,0,10,6"/>
+                    </WrapPanel>
+
+                    <!-- Filter Bar -->
+                    <Grid Grid.Row="1" Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="260"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="150"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="搜尋：" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBox Grid.Column="1" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,16,0"/>
+                        <TextBlock Grid.Column="2" Text="狀態：" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <ComboBox Grid.Column="3" ItemsSource="{Binding StatusFilterOptions}" SelectedItem="{Binding SelectedStatusFilter}"/>
+                        <TextBlock Grid.Column="4" Text="{Binding FilterCountText}" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    </Grid>
+
+                    <!-- Grid Content -->
+                    <Border Grid.Row="2" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="0">
+                        <DataGrid ItemsSource="{Binding JobsView}" SelectedItem="{Binding SelectedJob}" VerticalAlignment="Stretch"
                           AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
                           RowHeight="35" FontSize="14" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True"
                           HeadersVisibility="Column" GridLinesVisibility="Horizontal" BorderThickness="0" Background="Transparent">
@@ -186,7 +242,9 @@
                         <DataGridTextColumn Header="描述" Binding="{Binding DisplayDescription}" Width="*" MinWidth="200" ElementStyle="{StaticResource CellTextStyle}"/>
                     </DataGrid.Columns>
                 </DataGrid>
-            </Border>
+                    </Border>
+                </Grid>
+            </Grid>
         </Grid>
     </Grid>
 </ui:FluentWindow>

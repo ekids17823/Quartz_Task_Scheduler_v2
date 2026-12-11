@@ -1,6 +1,7 @@
 using Scheduler.Ui.ViewModels;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
+using System.Windows;
 using System.Windows.Input;
 
 namespace Scheduler.Ui
@@ -25,6 +26,14 @@ namespace Scheduler.Ui
             if (DataContext is MainViewModel vm && vm.EditJobCommand.CanExecute(null))
             {
                 vm.EditJobCommand.Execute(null);
+            }
+        }
+
+        private void GroupTreeView_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
+        {
+            if (DataContext is MainViewModel vm)
+            {
+                vm.SelectGroupNode(e.NewValue as GroupTreeNodeViewModel);
             }
         }
     }

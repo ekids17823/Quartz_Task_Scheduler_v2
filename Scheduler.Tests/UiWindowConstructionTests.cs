@@ -164,4 +164,25 @@ public sealed class UiWindowConstructionTests
             }
         });
     }
+
+    [Fact]
+    public async Task F4_MainWindow_WithGroupTree_ConstructsOnSta()
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var window = new MainWindow();
+            try
+            {
+                var vm = Assert.IsType<MainViewModel>(window.DataContext);
+                Assert.Single(vm.GroupTreeRoots);
+                Assert.Equal("全部排程 (0)", vm.GroupTreeRoots[0].DisplayText);
+                Assert.True(vm.IsGroupPaneVisible);
+                await vm.DisposeAsync();
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
 }
