@@ -594,6 +594,57 @@ public sealed class UiWindowConstructionTests
         });
     }
 
+    [Fact]
+    public async Task B8_MainWindowAndLogWindows_KeyBindingsAndSearchEsc_OnSta()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"B8_MainWin_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            await RunOnStaAsync(async () =>
+            {
+                var main = new MainWindow(store);
+                var logWin = new LogViewerWindow("G", "N", null, store);
+                var sysWin = new SystemLogViewerWindow(null, store);
+
+                try
+                {
+                    var mainBindings = main.InputBindings.OfType<System.Windows.Input.KeyBinding>().ToList();
+                    Assert.Contains(mainBindings, b => b.Key == System.Windows.Input.Key.F5 && b.Modifiers == System.Windows.Input.ModifierKeys.None);
+                    Assert.Contains(mainBindings, b => b.Key == System.Windows.Input.Key.N && b.Modifiers == System.Windows.Input.ModifierKeys.Control);
+                    Assert.Contains(mainBindings, b => b.Key == System.Windows.Input.Key.F && b.Modifiers == System.Windows.Input.ModifierKeys.Control);
+
+                    var searchBox = (Wpf.Ui.Controls.TextBox)main.FindName("SearchTextBox");
+                    var searchBindings = searchBox.InputBindings.OfType<System.Windows.Input.KeyBinding>().ToList();
+                    var escBinding = Assert.Single(searchBindings, b => b.Key == System.Windows.Input.Key.Escape);
+
+                    var vm = Assert.IsType<MainViewModel>(main.DataContext);
+                    vm.SearchText = "hello";
+                    vm.ApplyFilterImmediate();
+                    escBinding.Command!.Execute(null);
+                    Assert.Equal(string.Empty, vm.SearchText);
+
+                    Assert.Contains(logWin.InputBindings.OfType<System.Windows.Input.KeyBinding>(), b => b.Key == System.Windows.Input.Key.F5);
+                    Assert.Contains(sysWin.InputBindings.OfType<System.Windows.Input.KeyBinding>(), b => b.Key == System.Windows.Input.Key.F5);
+
+                    await vm.DisposeAsync();
+                }
+                finally
+                {
+                    main.Close();
+                    logWin.Close();
+                    sysWin.Close();
+                }
+            });
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))

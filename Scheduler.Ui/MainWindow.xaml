@@ -19,6 +19,12 @@
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
     </ui:FluentWindow.Resources>
 
+    <ui:FluentWindow.InputBindings>
+        <KeyBinding Key="F5" Command="{Binding LoadJobsCommand}"/>
+        <KeyBinding Modifiers="Control" Key="N" Command="{Binding OpenAddJobCommand}"/>
+        <KeyBinding Modifiers="Control" Key="F" Command="{Binding FocusSearchCommand}"/>
+    </ui:FluentWindow.InputBindings>
+
     <Grid VerticalAlignment="Stretch">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -138,8 +144,8 @@
                     <!-- ToolBar -->
                     <WrapPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,12">
                         <ui:Button Icon="{ui:SymbolIcon PanelLeft24}" Content="群組" Command="{Binding ToggleGroupPaneCommand}" Margin="0,0,10,6"/>
-                        <ui:Button Appearance="Primary" Icon="{ui:SymbolIcon Add24}" Content="新增排程" Command="{Binding OpenAddJobCommand}" Margin="0,0,10,6"/>
-                        <ui:Button Icon="{ui:SymbolIcon ArrowClockwise24}" Content="重新整理" Command="{Binding LoadJobsCommand}" Margin="0,0,10,6"/>
+                        <ui:Button Appearance="Primary" Icon="{ui:SymbolIcon Add24}" Content="新增排程" Command="{Binding OpenAddJobCommand}" ToolTip="新增排程 (Ctrl+N)" Margin="0,0,10,6"/>
+                        <ui:Button Icon="{ui:SymbolIcon ArrowClockwise24}" Content="重新整理" Command="{Binding LoadJobsCommand}" ToolTip="重新整理 (F5)" Margin="0,0,10,6"/>
                         <ui:Button Icon="{ui:SymbolIcon ArrowUpload24}" Content="匯入" Command="{Binding ImportJobsCommand}" Margin="0,0,10,6"/>
                         <ui:Button Icon="{ui:SymbolIcon FolderOpen24}" Content="從 Windows 匯入" Command="{Binding OpenWindowsImportCommand}" Margin="0,0,10,6"/>
                         <ui:Button Icon="{ui:SymbolIcon ArrowDownload24}" Content="匯出全部" Command="{Binding ExportAllJobsCommand}" Margin="0,0,10,6"/>
@@ -149,11 +155,11 @@
                         <ui:Button Icon="{ui:SymbolIcon Stop24}" Content="結束" Command="{Binding EndJobCommand}" Margin="0,0,10,6"/>
                         <ui:Button Icon="{ui:SymbolIcon Pause24}" Content="停用" Command="{Binding DisableJobCommand}" Margin="0,0,10,6"/>
                         <ui:Button Icon="{ui:SymbolIcon PlayCircle24}" Content="啟用" Command="{Binding EnableJobCommand}" Margin="0,0,10,6"/>
-                        <ui:Button Icon="{ui:SymbolIcon Settings24}" Content="內容" Command="{Binding EditJobCommand}" Margin="0,0,10,6"/>
+                        <ui:Button Icon="{ui:SymbolIcon Settings24}" Content="內容" Command="{Binding EditJobCommand}" ToolTip="內容 (Enter)" Margin="0,0,10,6"/>
                         <ui:Button Icon="{ui:SymbolIcon Copy24}" Content="複製" Command="{Binding DuplicateJobCommand}" Margin="0,0,10,6"/>
                         <ui:Button Icon="{ui:SymbolIcon DocumentText24}" Content="執行紀錄(L)" Command="{Binding ViewLogsCommand}" Margin="0,0,10,6"/>
                         <ui:Button Appearance="Secondary" Icon="{ui:SymbolIcon History24}" Content="檢視管理記錄" Command="{Binding ViewSystemLogsCommand}" Margin="0,0,10,6"/>
-                        <ui:Button Appearance="Danger" Icon="{ui:SymbolIcon Delete24}" Content="刪除" Command="{Binding DeleteJobCommand}" Margin="0,0,10,6"/>
+                        <ui:Button Appearance="Danger" Icon="{ui:SymbolIcon Delete24}" Content="刪除" Command="{Binding DeleteJobCommand}" ToolTip="刪除 (Delete)" Margin="0,0,10,6"/>
                     </WrapPanel>
 
                     <!-- Filter Bar -->
@@ -166,7 +172,11 @@
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="搜尋：" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <ui:TextBox x:Name="SearchTextBox" Grid.Column="1" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="搜尋名稱、群組、描述、執行檔或引數" Margin="0,0,16,0"/>
+                        <ui:TextBox x:Name="SearchTextBox" Grid.Column="1" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="搜尋名稱、群組、描述、執行檔或引數" Margin="0,0,16,0">
+                            <ui:TextBox.InputBindings>
+                                <KeyBinding Key="Escape" Command="{Binding ClearSearchCommand}"/>
+                            </ui:TextBox.InputBindings>
+                        </ui:TextBox>
                         <TextBlock Grid.Column="2" Text="狀態：" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <ComboBox Grid.Column="3" ItemsSource="{Binding StatusFilterOptions}" SelectedItem="{Binding SelectedStatusFilter}"/>
                         <TextBlock Grid.Column="4" Text="{Binding FilterCountText}" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
@@ -176,7 +186,7 @@
                     <Border Grid.Row="2" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="0">
                         <DataGrid x:Name="JobsDataGrid" ItemsSource="{Binding JobsView}" SelectedItem="{Binding SelectedJob}" VerticalAlignment="Stretch"
                           AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
-                          Sorting="JobsDataGrid_Sorting"
+                          Sorting="JobsDataGrid_Sorting" PreviewKeyDown="JobsDataGrid_PreviewKeyDown"
                           RowHeight="35" FontSize="14" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True"
                           HeadersVisibility="Column" GridLinesVisibility="Horizontal" BorderThickness="0" Background="Transparent">
                     
@@ -205,8 +215,8 @@
                                         <MenuItem Header="匯出(X)..." Command="{Binding PlacementTarget.Tag.ExportSelectedJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                         <MenuItem Header="執行紀錄(L)" Command="{Binding PlacementTarget.Tag.ViewLogsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                         <MenuItem Header="複製(C)..." Command="{Binding PlacementTarget.Tag.DuplicateJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                                        <MenuItem Header="內容(P)" Command="{Binding PlacementTarget.Tag.EditJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                                        <MenuItem Header="刪除(D)" Command="{Binding PlacementTarget.Tag.DeleteJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                        <MenuItem Header="內容(P)" InputGestureText="Enter" Command="{Binding PlacementTarget.Tag.EditJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                        <MenuItem Header="刪除(D)" InputGestureText="Delete" Command="{Binding PlacementTarget.Tag.DeleteJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                     </ContextMenu>
                                 </Setter.Value>
                             </Setter>

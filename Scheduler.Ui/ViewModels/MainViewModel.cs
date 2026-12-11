@@ -134,6 +134,21 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         _ = RefreshJobsAndConnectionAsync("startup");
     }
 
+    public event Action? FocusSearchRequested;
+
+    [RelayCommand]
+    private void FocusSearch()
+    {
+        FocusSearchRequested?.Invoke();
+    }
+
+    [RelayCommand]
+    private void ClearSearch()
+    {
+        SearchText = string.Empty;
+        ApplyFilterImmediate();
+    }
+
     [RelayCommand]
     private async Task LoadJobsAsync()
     {

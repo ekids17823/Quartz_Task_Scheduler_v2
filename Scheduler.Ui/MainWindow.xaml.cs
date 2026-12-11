@@ -38,6 +38,7 @@ namespace Scheduler.Ui
             if (DataContext is MainViewModel vm)
             {
                 vm.PropertyChanged += MainViewModel_PropertyChanged;
+                vm.FocusSearchRequested += MainViewModel_FocusSearchRequested;
                 SyncGroupColumnWidth(vm.IsGroupPaneVisible);
             }
 
@@ -47,9 +48,55 @@ namespace Scheduler.Ui
                 if (DataContext is MainViewModel viewModel)
                 {
                     viewModel.PropertyChanged -= MainViewModel_PropertyChanged;
+                    viewModel.FocusSearchRequested -= MainViewModel_FocusSearchRequested;
                     await viewModel.DisposeAsync();
                 }
             };
+        }
+
+        private void MainViewModel_FocusSearchRequested()
+        {
+            SearchTextBox.Focus();
+            SearchTextBox.SelectAll();
+        }
+
+        private void JobsDataGrid_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase)
+            {
+                return;
+            }
+
+            if (DataContext is not MainViewModel vm)
+            {
+                return;
+            }
+
+            if (e.Key == Key.Enter)
+            {
+                if (JobsDataGrid.SelectedItems.Count == 1 && vm.EditJobCommand.CanExecute(null))
+                {
+                    vm.EditJobCommand.Execute(null);
+                }
+
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Delete)
+            {
+                if (JobsDataGrid.SelectedItems.Count >= 1 && vm.DeleteJobCommand.CanExecute(null))
+                {
+                    vm.DeleteJobCommand.Execute(null);
+                    e.Handled = true;
+                }
+            }
+            else if (e.Key == Key.A && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+            {
+                if (JobsDataGrid.SelectionMode == DataGridSelectionMode.Extended)
+                {
+                    JobsDataGrid.SelectAll();
+                    e.Handled = true;
+                }
+            }
         }
 
         private void TrackNormalBounds()

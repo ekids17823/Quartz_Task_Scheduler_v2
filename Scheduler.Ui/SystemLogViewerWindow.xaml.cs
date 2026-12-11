@@ -29,6 +29,21 @@ public partial class SystemLogViewerWindow : FluentWindow
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
+        await LoadAuditLogsAsync();
+    }
+
+    private async void RefreshButton_Click(object sender, RoutedEventArgs e)
+    {
+        await LoadAuditLogsAsync();
+    }
+
+    private async void RefreshCommand_Executed(object sender, System.Windows.Input.ExecutedRoutedEventArgs e)
+    {
+        await LoadAuditLogsAsync();
+    }
+
+    private async Task LoadAuditLogsAsync()
+    {
         var logs = await _apiService.GetAuditLogsAsync();
         var formattedLogs = logs.Select(x => new SystemLogEntryViewModel(x)).ToList();
         LogsGrid.ItemsSource = formattedLogs;

@@ -7,6 +7,12 @@
         Icon="pack://application:,,,/Scheduler.Ui;component/Assets/scheduler-ui.ico"
         WindowStartupLocation="CenterOwner" Loaded="Window_Loaded"
         ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica" WindowCornerPreference="Round">
+    <ui:FluentWindow.InputBindings>
+        <KeyBinding Key="F5" Command="Refresh"/>
+    </ui:FluentWindow.InputBindings>
+    <ui:FluentWindow.CommandBindings>
+        <CommandBinding Command="Refresh" Executed="RefreshCommand_Executed"/>
+    </ui:FluentWindow.CommandBindings>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -27,10 +33,13 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         
-        <StackPanel Grid.Row="0" Margin="0,0,0,10" Orientation="Horizontal">
-            <TextBlock Text="📁" VerticalAlignment="Center" Margin="0,0,5,0" Foreground="Gray"/>
-            <TextBlock x:Name="LogCountText" VerticalAlignment="Center" FontSize="14"/>
-        </StackPanel>
+        <Grid Grid.Row="0" Margin="0,0,0,10">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="📁" VerticalAlignment="Center" Margin="0,0,5,0" Foreground="Gray"/>
+                <TextBlock x:Name="LogCountText" VerticalAlignment="Center" FontSize="14"/>
+            </StackPanel>
+            <ui:Button Content="重新整理" Icon="{ui:SymbolIcon ArrowClockwise24}" ToolTip="重新整理 (F5)" Click="RefreshButton_Click" HorizontalAlignment="Right" Padding="10,4"/>
+        </Grid>
         
         <DataGrid Grid.Row="1" x:Name="LogsGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
                   RowHeight="26" GridLinesVisibility="Horizontal" HeadersVisibility="Column" BorderThickness="0" Background="Transparent">

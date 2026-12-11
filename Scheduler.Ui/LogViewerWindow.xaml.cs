@@ -43,6 +43,11 @@ public partial class LogViewerWindow : FluentWindow
         await LoadLogsAsync();
     }
 
+    private async void RefreshCommand_Executed(object sender, System.Windows.Input.ExecutedRoutedEventArgs e)
+    {
+        await LoadLogsAsync();
+    }
+
     private async Task LoadLogsAsync()
     {
         var logs = await _apiService.GetJobLogsAsync(_jobGroup, _jobName);
