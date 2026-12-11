@@ -4,6 +4,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Quartz;
+using Scheduler.Core.Constants;
 using Scheduler.Core.Services;
 
 namespace Scheduler.Core.Jobs;
@@ -14,12 +15,18 @@ public sealed class LogCleanupJob : IJob
     private readonly ILogger<LogCleanupJob> _logger;
     private readonly IConfiguration _configuration;
     private readonly ISchedulerDatabase _database;
+    private readonly SystemJobStatusStore? _statusStore;
 
-    public LogCleanupJob(ILogger<LogCleanupJob> logger, IConfiguration configuration, ISchedulerDatabase database)
+    public LogCleanupJob(
+        ILogger<LogCleanupJob> logger,
+        IConfiguration configuration,
+        ISchedulerDatabase database,
+        SystemJobStatusStore? statusStore = null)
     {
         _logger = logger;
         _configuration = configuration;
         _database = database;
+        _statusStore = statusStore;
     }
 
     public async Task Execute(IJobExecutionContext context)
@@ -36,6 +43,8 @@ public sealed class LogCleanupJob : IJob
             jobCutoffDate, auditCutoffDate, options.DeleteTimeout, options.CheckpointTimeout,
             options.VacuumTimeout, options.TotalTimeout, options.DeleteBatchSize);
 
+        string finalResult = "成功";
+        string finalMessage = string.Empty;
         try
         {
             var executionDelete = await DeleteExpiredRowsAsync(
@@ -43,6 +52,8 @@ public sealed class LogCleanupJob : IJob
             if (totalTimeout.IsCancellationRequested)
             {
                 LogTotalTimeout(context, jobTimer, options);
+                finalResult = "失敗";
+                finalMessage = "清理逾時中止";
                 return;
             }
 
@@ -51,6 +62,8 @@ public sealed class LogCleanupJob : IJob
             if (totalTimeout.IsCancellationRequested)
             {
                 LogTotalTimeout(context, jobTimer, options);
+                finalResult = "失敗";
+                finalMessage = "清理逾時中止";
                 return;
             }
 
@@ -58,9 +71,12 @@ public sealed class LogCleanupJob : IJob
             if (totalTimeout.IsCancellationRequested)
             {
                 LogTotalTimeout(context, jobTimer, options);
+                finalResult = "失敗";
+                finalMessage = "清理逾時中止";
                 return;
             }
 
+            int totalDeleted = executionDelete.DeletedRows + auditDelete.DeletedRows + outputDelete.DeletedRows;
             _logger.LogInformation(
                 "[系統自動清理] 刪除階段完成。排程任務日誌={ExecutionCount} 筆，排程輸出日誌={OutputCount} 筆，稽核日誌={AuditCount} 筆，ElapsedMs={ElapsedMs}",
                 executionDelete.DeletedRows, outputDelete.DeletedRows, auditDelete.DeletedRows, jobTimer.ElapsedMilliseconds);
@@ -68,12 +84,16 @@ public sealed class LogCleanupJob : IJob
             if (!executionDelete.Completed || !auditDelete.Completed || !outputDelete.Completed)
             {
                 _logger.LogWarning("[系統自動清理] 至少一個刪除步驟未完整完成，本次跳過 WAL checkpoint 與 VACUUM，留待下次排程續作。");
+                finalResult = "略過";
+                finalMessage = $"刪除未完整完成（已刪除 {totalDeleted:N0} 筆），耗時 {jobTimer.Elapsed.TotalSeconds:0.#} 秒";
                 return;
             }
 
-            if (executionDelete.DeletedRows == 0 && auditDelete.DeletedRows == 0 && outputDelete.DeletedRows == 0)
+            if (totalDeleted == 0)
             {
                 _logger.LogInformation("[系統自動清理] 沒有過期資料，本次不執行 VACUUM。TotalElapsedMs={ElapsedMs}", jobTimer.ElapsedMilliseconds);
+                finalResult = "成功";
+                finalMessage = $"刪除 0 筆，耗時 {jobTimer.Elapsed.TotalSeconds:0.#} 秒";
                 return;
             }
 
@@ -82,6 +102,8 @@ public sealed class LogCleanupJob : IJob
                 _logger.LogInformation(
                     "[系統自動清理] 線上 VACUUM 已停用；已刪除的頁面將由 SQLite 重用，不進行可能阻塞 Scheduler 的實體縮檔。TotalElapsedMs={ElapsedMs}",
                     jobTimer.ElapsedMilliseconds);
+                finalResult = "成功";
+                finalMessage = $"刪除 {totalDeleted:N0} 筆，耗時 {jobTimer.Elapsed.TotalSeconds:0.#} 秒";
                 return;
             }
 
@@ -92,12 +114,16 @@ public sealed class LogCleanupJob : IJob
                 _logger.LogInformation(
                     "[系統自動清理] 可回收空間未達門檻，本次跳過 VACUUM。RequiredFreeMB={RequiredFreeMB}, RequiredFreePercent={RequiredFreePercent}, TotalElapsedMs={ElapsedMs}",
                     options.VacuumMinimumFreeMegabytes, options.VacuumMinimumFreePercent, jobTimer.ElapsedMilliseconds);
+                finalResult = "成功";
+                finalMessage = $"刪除 {totalDeleted:N0} 筆，耗時 {jobTimer.Elapsed.TotalSeconds:0.#} 秒";
                 return;
             }
 
             if (!await CheckpointWalAsync(options, totalTimeout.Token) || totalTimeout.IsCancellationRequested)
             {
                 _logger.LogWarning("[系統自動清理] WAL checkpoint 未完成或資料庫仍忙碌，本次跳過 VACUUM，避免阻塞 Scheduler 寫入。");
+                finalResult = "成功";
+                finalMessage = $"刪除 {totalDeleted:N0} 筆（略過 VACUUM），耗時 {jobTimer.Elapsed.TotalSeconds:0.#} 秒";
                 return;
             }
 
@@ -107,19 +133,26 @@ public sealed class LogCleanupJob : IJob
                 var after = await ReadDatabaseStatsAsync(options, totalTimeout.Token);
                 LogDatabaseStats("VACUUM 後", after);
             }
+            finalResult = "成功";
+            finalMessage = $"刪除 {totalDeleted:N0} 筆，耗時 {jobTimer.Elapsed.TotalSeconds:0.#} 秒";
         }
         catch (OperationCanceledException) when (totalTimeout.IsCancellationRequested)
         {
             LogTotalTimeout(context, jobTimer, options);
+            finalResult = "失敗";
+            finalMessage = "清理逾時中止";
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "[系統自動清理] 維護工作發生未預期錯誤。TotalElapsedMs={ElapsedMs}", jobTimer.ElapsedMilliseconds);
+            finalResult = "失敗";
+            finalMessage = ex.Message;
         }
         finally
         {
             await LogFinalDatabaseSummaryAsync(options);
             _logger.LogInformation("[系統自動清理] 維護工作結束。TotalElapsedMs={ElapsedMs}", jobTimer.ElapsedMilliseconds);
+            _statusStore?.Record(SystemJobs.LogCleanupJobName, DateTime.UtcNow, finalResult, finalMessage);
         }
     }
 

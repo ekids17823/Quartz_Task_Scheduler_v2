@@ -1269,7 +1269,13 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     [RelayCommand]
     private void OpenSystemStatus()
     {
-        // 將於第 7 批 A13 接上 SystemStatusWindow
+        var vm = new SystemStatusViewModel(_apiService);
+        var window = new SystemStatusWindow(vm);
+        if (System.Windows.Application.Current?.MainWindow is System.Windows.Window owner && owner != window)
+        {
+            window.Owner = owner;
+        }
+        window.ShowDialog();
     }
 
     public static List<JobItemViewModel> FilterJobsInGroupSubtree(IEnumerable<JobItemViewModel> jobs, string? groupPath)

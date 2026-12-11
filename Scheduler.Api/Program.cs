@@ -52,13 +52,16 @@ var schedulerDatabase = earlyDb;
 builder.Services.AddSingleton<ISchedulerDatabase>(schedulerDatabase);
 builder.Services.AddSingleton<IDiskSpaceProvider, SystemDiskSpaceProvider>();
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(new ApiRuntimeInfo(DateTime.UtcNow));
+builder.Services.AddSingleton<SystemJobStatusStore>();
 builder.Services.AddSingleton<DatabaseBackupService>(sp => new DatabaseBackupService(
     sp.GetRequiredService<ISchedulerDatabase>(),
     sp.GetRequiredService<IConfiguration>(),
     builder.Environment.ContentRootPath,
     sp.GetRequiredService<IDiskSpaceProvider>(),
     sp.GetRequiredService<ILogger<DatabaseBackupService>>(),
-    sp.GetRequiredService<TimeProvider>()));
+    sp.GetRequiredService<TimeProvider>(),
+    sp.GetRequiredService<SystemJobStatusStore>()));
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<IAuditContextAccessor, HttpContextAuditContextAccessor>();
 builder.Services.AddSingleton<IJobExecutionLogService, JobExecutionLogService>();
@@ -305,5 +308,7 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+public sealed record ApiRuntimeInfo(DateTime StartedAtUtc);
 
 public partial class Program { }

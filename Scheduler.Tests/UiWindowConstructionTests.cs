@@ -1765,6 +1765,72 @@ public sealed class UiWindowConstructionTests
         }
     }
 
+    [Fact]
+    public async Task A13_SystemStatusWindow_ConstructsAllThreeSectionsAndVersionParallel_OnSta()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"A13_Win_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            await RunOnStaAsync(async () =>
+            {
+                var vm = new SystemStatusViewModel(new SchedulerApiService(new HttpClient { BaseAddress = new Uri("http://127.0.0.1:5196/") }));
+                vm.ApplyStatus(new SystemStatusDto
+                {
+                    ApiVersion = "2026.12.11+oldhash",
+                    StartedAtUtc = DateTime.UtcNow.AddHours(-2),
+                    ProcessId = 4321,
+                    WorkingSetMB = 88.5,
+                    Database = new DatabaseStatusDto { Path = "C:\\data\\quartz.db", SizeMB = 12.3, WalSizeMB = 0.4, FreeDiskMB = 10240.0 },
+                    Jobs = new JobsSummaryStatusDto { Total = 10, Enabled = 8, Disabled = 2, Running = 1 },
+                    SystemJobs =
+                    {
+                        new SystemJobStatusItemDto { Name = "System_LogCleanup", Enabled = true, Schedule = "每天 03:00", LastResult = "(本次啟動後尚未執行)" },
+                        new SystemJobStatusItemDto { Name = "System_DatabaseBackup", Enabled = true, Schedule = "每天 03:30", LastResult = "成功", LastMessage = "quartz.db，12.3 MB", BackupDirectory = "C:\\data\\backups", BackupCount = 3 }
+                    }
+                });
+
+                var win = new SystemStatusWindow(vm, store);
+                try
+                {
+                    Assert.Equal("系統狀態", win.Title);
+                    Assert.StartsWith("2026.12.12", vm.UiVersion, StringComparison.Ordinal);
+                    Assert.Equal("2026.12.11+oldhash", vm.ApiVersion);
+                    Assert.Equal(2, vm.SystemJobs.Count);
+
+                    var openBtn = (Wpf.Ui.Controls.Button)win.FindName("OpenBackupFolderButton");
+                    System.Windows.Data.BindingOperations.GetBindingExpression(openBtn, UIElement.VisibilityProperty)?.UpdateTarget();
+                    Assert.Equal(Visibility.Visible, openBtn.Visibility);
+                    Assert.NotNull(win.FindName("StartupTaskGroupBox"));
+
+                    win.Width = 960;
+                }
+                finally
+                {
+                    win.Close();
+                }
+
+                var reloaded = new SystemStatusWindow(new SystemStatusViewModel(), store);
+                try
+                {
+                    Assert.Equal(960, reloaded.Width);
+                }
+                finally
+                {
+                    reloaded.Close();
+                }
+
+                await Task.CompletedTask;
+            });
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))

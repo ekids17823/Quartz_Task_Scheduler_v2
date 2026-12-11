@@ -332,6 +332,20 @@ public class SchedulerApiService : IDisposable
         }
     }
 
+    public async Task<SystemStatusDto> GetSystemStatusAsync(CancellationToken cancellationToken = default)
+    {
+        using var response = await _httpClient.GetAsync("api/admin/status", cancellationToken);
+        await EnsureSuccessAsync(response);
+        return await response.Content.ReadFromJsonAsync<SystemStatusDto>(cancellationToken: cancellationToken)
+            ?? new SystemStatusDto();
+    }
+
+    public async Task BackupDatabaseAsync(CancellationToken cancellationToken = default)
+    {
+        using var response = await _httpClient.PostAsync("api/admin/backup", null, cancellationToken);
+        await EnsureSuccessAsync(response);
+    }
+
     private static string BuildJobPath(string group, string name)
     {
         return $"api/jobs/{Uri.EscapeDataString(group)}/{Uri.EscapeDataString(name)}";

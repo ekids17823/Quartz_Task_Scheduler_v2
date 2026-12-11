@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Scheduler.Core.Constants;
 
 namespace Scheduler.Core.Services;
 
@@ -75,6 +76,7 @@ public sealed partial class DatabaseBackupService
     private readonly IDiskSpaceProvider _diskSpaceProvider;
     private readonly ILogger<DatabaseBackupService> _logger;
     private readonly TimeProvider _timeProvider;
+    private readonly SystemJobStatusStore? _statusStore;
 
     public DatabaseBackupService(
         ISchedulerDatabase database,
@@ -82,7 +84,8 @@ public sealed partial class DatabaseBackupService
         string contentRootPath,
         IDiskSpaceProvider diskSpaceProvider,
         ILogger<DatabaseBackupService> logger,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        SystemJobStatusStore? statusStore = null)
     {
         _database = database;
         _configuration = configuration;
@@ -90,6 +93,7 @@ public sealed partial class DatabaseBackupService
         _diskSpaceProvider = diskSpaceProvider;
         _logger = logger;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _statusStore = statusStore;
     }
 
     public async Task ExecuteBackupAsync(CancellationToken cancellationToken = default)
@@ -112,6 +116,11 @@ public sealed partial class DatabaseBackupService
                     availableBytes / 1024d / 1024d,
                     requiredBytes / 1024d / 1024d,
                     dbBytes / 1024d / 1024d);
+                _statusStore?.Record(
+                    SystemJobs.DatabaseBackupJobName,
+                    _timeProvider.GetUtcNow().UtcDateTime,
+                    "略過",
+                    $"可用磁碟空間不足（可用 {availableBytes / 1024d / 1024d:0.#} MB）");
                 return;
             }
 
@@ -149,6 +158,11 @@ public sealed partial class DatabaseBackupService
                 stopwatch.ElapsedMilliseconds,
                 deletedOldCount,
                 cleanedStaleTmpCount);
+            _statusStore?.Record(
+                SystemJobs.DatabaseBackupJobName,
+                _timeProvider.GetUtcNow().UtcDateTime,
+                "成功",
+                $"{Path.GetFileName(finalPath)}，{backupSizeMb:0.#} MB");
         }
         catch (Exception ex)
         {
@@ -163,6 +177,11 @@ public sealed partial class DatabaseBackupService
                 "[系統資料庫備份] 備份失敗。Directory={Directory}, ElapsedMs={ElapsedMs}",
                 options.Directory,
                 stopwatch.ElapsedMilliseconds);
+            _statusStore?.Record(
+                SystemJobs.DatabaseBackupJobName,
+                _timeProvider.GetUtcNow().UtcDateTime,
+                "失敗",
+                ex.Message);
         }
     }
 
@@ -238,6 +257,24 @@ public sealed partial class DatabaseBackupService
         }
 
         return deleted;
+    }
+
+    public static int CountBackupFiles(string directory)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+            {
+                return 0;
+            }
+
+            return Directory.EnumerateFiles(directory, "quartz-*.db")
+                .Count(path => BackupFileRegex().IsMatch(Path.GetFileName(path)));
+        }
+        catch
+        {
+            return 0;
+        }
     }
 
     private static long GetFileLength(string path)

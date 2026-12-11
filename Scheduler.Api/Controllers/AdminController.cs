@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Reflection;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Quartz;
@@ -17,18 +19,160 @@ public sealed class AdminController : ControllerBase
     private readonly ISchedulerFactory _schedulerFactory;
     private readonly ITriggerFactory _triggerFactory;
     private readonly IAuditLogService _auditLogService;
+    private readonly ISchedulerDatabase _database;
+    private readonly IDiskSpaceProvider _diskSpaceProvider;
+    private readonly IConfiguration _configuration;
+    private readonly IHostEnvironment _hostEnvironment;
+    private readonly SystemJobStatusStore _systemJobStatusStore;
+    private readonly ApiRuntimeInfo _apiRuntimeInfo;
     private readonly ILogger<AdminController> _logger;
 
     public AdminController(
         ISchedulerFactory schedulerFactory,
         ITriggerFactory triggerFactory,
         IAuditLogService auditLogService,
+        ISchedulerDatabase database,
+        IDiskSpaceProvider diskSpaceProvider,
+        IConfiguration configuration,
+        IHostEnvironment hostEnvironment,
+        SystemJobStatusStore systemJobStatusStore,
+        ApiRuntimeInfo apiRuntimeInfo,
         ILogger<AdminController> logger)
     {
         _schedulerFactory = schedulerFactory;
         _triggerFactory = triggerFactory;
         _auditLogService = auditLogService;
+        _database = database;
+        _diskSpaceProvider = diskSpaceProvider;
+        _configuration = configuration;
+        _hostEnvironment = hostEnvironment;
+        _systemJobStatusStore = systemJobStatusStore;
+        _apiRuntimeInfo = apiRuntimeInfo;
         _logger = logger;
+    }
+
+    [HttpGet("status")]
+    public async Task<ActionResult<SystemStatusDto>> GetStatus(CancellationToken cancellationToken = default)
+    {
+        var scheduler = await _schedulerFactory.GetScheduler(cancellationToken);
+        var allKeys = await scheduler.GetJobKeys(GroupMatcher<JobKey>.AnyGroup(), cancellationToken);
+        int total = 0;
+        int enabled = 0;
+        int disabled = 0;
+        foreach (var key in allKeys)
+        {
+            if (SystemJobs.IsSystemJob(key))
+            {
+                continue;
+            }
+
+            var detail = await scheduler.GetJobDetail(key, cancellationToken);
+            if (detail == null)
+            {
+                continue;
+            }
+
+            total++;
+            if (detail.JobDataMap.GetBoolOrDefault("IsDisabled", false))
+            {
+                disabled++;
+            }
+            else
+            {
+                enabled++;
+            }
+        }
+
+        var runningKeys = (await scheduler.GetCurrentlyExecutingJobs(cancellationToken))
+            .Select(x => x.JobDetail.Key)
+            .Where(k => !SystemJobs.IsSystemJob(k))
+            .Distinct()
+            .Count();
+
+        string dbPath = _database.DbPath;
+        double dbSizeMb = GetFileSizeMb(dbPath);
+        double walSizeMb = GetFileSizeMb(dbPath + "-wal");
+        string diskTargetDir = Path.GetDirectoryName(dbPath) ?? _hostEnvironment.ContentRootPath;
+        double freeDiskMb = Math.Round(_diskSpaceProvider.GetAvailableFreeBytes(diskTargetDir) / 1024d / 1024d, 1);
+
+        var cleanupNext = (await scheduler.GetTrigger(
+            new TriggerKey(SystemJobs.LogCleanupTriggerName, SystemJobs.SystemGroup),
+            cancellationToken))?.GetNextFireTimeUtc()?.UtcDateTime;
+        _systemJobStatusStore.TryGet(SystemJobs.LogCleanupJobName, out var cleanupRun);
+
+        var backupOpts = DatabaseBackupOptions.FromConfiguration(_configuration, _hostEnvironment.ContentRootPath);
+        var backupNext = (await scheduler.GetTrigger(
+            new TriggerKey(SystemJobs.DatabaseBackupTriggerName, SystemJobs.SystemGroup),
+            cancellationToken))?.GetNextFireTimeUtc()?.UtcDateTime;
+        _systemJobStatusStore.TryGet(SystemJobs.DatabaseBackupJobName, out var backupRun);
+
+        using var currentProc = Process.GetCurrentProcess();
+        string apiVersion = typeof(AdminController).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            ?? typeof(AdminController).Assembly.GetName().Version?.ToString()
+            ?? string.Empty;
+
+        var dto = new SystemStatusDto
+        {
+            ApiVersion = apiVersion,
+            StartedAtUtc = _apiRuntimeInfo.StartedAtUtc,
+            ProcessId = Environment.ProcessId,
+            WorkingSetMB = Math.Round(currentProc.WorkingSet64 / 1024d / 1024d, 1),
+            Database = new DatabaseStatusDto
+            {
+                Path = dbPath,
+                SizeMB = dbSizeMb,
+                WalSizeMB = walSizeMb,
+                FreeDiskMB = freeDiskMb
+            },
+            Jobs = new JobsSummaryStatusDto
+            {
+                Total = total,
+                Enabled = enabled,
+                Disabled = disabled,
+                Running = runningKeys
+            },
+            SystemJobs =
+            {
+                new SystemJobStatusItemDto
+                {
+                    Name = SystemJobs.LogCleanupJobName,
+                    Enabled = true,
+                    Schedule = "每天 03:00",
+                    NextFireTimeUtc = cleanupNext,
+                    LastRunTimeUtc = cleanupRun?.LastRunTimeUtc,
+                    LastResult = cleanupRun?.LastResult ?? SystemJobStatusStore.NotRunYetText,
+                    LastMessage = cleanupRun?.LastMessage ?? string.Empty
+                },
+                new SystemJobStatusItemDto
+                {
+                    Name = SystemJobs.DatabaseBackupJobName,
+                    Enabled = backupOpts.Enabled,
+                    Schedule = "每天 03:30",
+                    NextFireTimeUtc = backupNext,
+                    LastRunTimeUtc = backupRun?.LastRunTimeUtc,
+                    LastResult = backupRun?.LastResult ?? SystemJobStatusStore.NotRunYetText,
+                    LastMessage = backupRun?.LastMessage ?? string.Empty,
+                    BackupDirectory = backupOpts.Directory,
+                    BackupCount = DatabaseBackupService.CountBackupFiles(backupOpts.Directory)
+                }
+            }
+        };
+
+        return Ok(dto);
+    }
+
+    private static double GetFileSizeMb(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            return info.Exists ? Math.Round(info.Length / 1024d / 1024d, 1) : 0;
+        }
+        catch
+        {
+            return 0;
+        }
     }
 
     [HttpPost("rebuild-triggers")]

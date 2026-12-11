@@ -1,0 +1,142 @@
+<ui:FluentWindow x:Class="Scheduler.Ui.SystemStatusWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        xmlns:controls="clr-namespace:Scheduler.Ui.Controls"
+        Title="系統狀態" Height="700" Width="880"
+        Icon="pack://application:,,,/Scheduler.Ui;component/Assets/scheduler-ui.ico"
+        WindowStartupLocation="CenterOwner" Loaded="Window_Loaded"
+        ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica" WindowCornerPreference="Round">
+    <ui:FluentWindow.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+    </ui:FluentWindow.Resources>
+    <ui:FluentWindow.InputBindings>
+        <KeyBinding Key="F5" Command="{Binding RefreshCommand}"/>
+    </ui:FluentWindow.InputBindings>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Grid.Row="0" Title="系統狀態">
+            <ui:TitleBar.Icon>
+                <ui:ImageIcon Source="pack://application:,,,/Scheduler.Ui;component/Assets/scheduler-ui.ico" Width="16" Height="16"/>
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
+
+        <Grid Grid.Row="1" Margin="20,4,20,16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Margin="0,0,0,10">
+                <TextBlock x:Name="StatusMessageText" Text="{Binding StatusMessage}" VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
+                <ui:Button x:Name="RefreshButton" Content="重新整理" Icon="{ui:SymbolIcon ArrowClockwise24}"
+                           ToolTip="重新整理 (F5)" Command="{Binding RefreshCommand}" HorizontalAlignment="Right" Padding="10,5"/>
+            </Grid>
+
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <!-- 區塊一：API -->
+                    <GroupBox Header="API 與 UI 版本" Margin="0,0,0,12" Padding="10">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="120"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="120"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="API 版本：" Foreground="Gray" Margin="0,4"/>
+                            <TextBlock x:Name="ApiVersionText" Grid.Row="0" Grid.Column="1" Text="{Binding ApiVersion}" FontWeight="SemiBold" Margin="0,4"/>
+                            <TextBlock Grid.Row="0" Grid.Column="2" Text="UI 版本：" Foreground="Gray" Margin="0,4"/>
+                            <TextBlock x:Name="UiVersionText" Grid.Row="0" Grid.Column="3" Text="{Binding UiVersion}" FontWeight="SemiBold" Margin="0,4"/>
+
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="啟動時間：" Foreground="Gray" Margin="0,4"/>
+                            <TextBlock x:Name="StartedAtText" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding StartedAtDisplay}" Margin="0,4"/>
+
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="處理程序 PID：" Foreground="Gray" Margin="0,4"/>
+                            <TextBlock x:Name="ProcessIdText" Grid.Row="2" Grid.Column="1" Text="{Binding ProcessIdDisplay}" Margin="0,4"/>
+                            <TextBlock Grid.Row="2" Grid.Column="2" Text="記憶體用量：" Foreground="Gray" Margin="0,4"/>
+                            <TextBlock x:Name="WorkingSetText" Grid.Row="2" Grid.Column="3" Text="{Binding WorkingSetDisplay}" Margin="0,4"/>
+                        </Grid>
+                    </GroupBox>
+
+                    <!-- 區塊二：資料庫與排程 -->
+                    <GroupBox Header="資料庫與排程" Margin="0,0,0,12" Padding="10">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="120"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="120"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="資料庫路徑：" Foreground="Gray" Margin="0,4"/>
+                                <TextBlock x:Name="DbPathText" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding DatabasePath}" TextTrimming="CharacterEllipsis"
+                                           controls:TruncatedTextToolTipBehavior.AutoToolTipWhenTruncated="True" Margin="0,4"/>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="資料庫大小：" Foreground="Gray" Margin="0,4"/>
+                                <TextBlock x:Name="DbSizeText" Grid.Row="1" Grid.Column="1" Text="{Binding DatabaseSizeDisplay}" Margin="0,4"/>
+                                <TextBlock Grid.Row="1" Grid.Column="2" Text="WAL 大小：" Foreground="Gray" Margin="0,4"/>
+                                <TextBlock x:Name="WalSizeText" Grid.Row="1" Grid.Column="3" Text="{Binding WalSizeDisplay}" Margin="0,4"/>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="磁碟剩餘空間：" Foreground="Gray" Margin="0,4"/>
+                                <TextBlock x:Name="FreeDiskText" Grid.Row="2" Grid.Column="1" Text="{Binding FreeDiskDisplay}" Margin="0,4"/>
+                                <TextBlock Grid.Row="2" Grid.Column="2" Text="排程統計：" Foreground="Gray" Margin="0,4"/>
+                                <TextBlock x:Name="JobsSummaryText" Grid.Row="2" Grid.Column="3" Text="{Binding JobsSummaryDisplay}" Margin="0,4"/>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="備份資料夾：" Foreground="Gray" Margin="0,4"/>
+                                <TextBlock x:Name="BackupDirText" Grid.Row="3" Grid.Column="1" Text="{Binding BackupDirectory}" TextTrimming="CharacterEllipsis"
+                                           controls:TruncatedTextToolTipBehavior.AutoToolTipWhenTruncated="True" Margin="0,4"/>
+                                <TextBlock Grid.Row="3" Grid.Column="2" Text="備份檔數量：" Foreground="Gray" Margin="0,4"/>
+                                <TextBlock x:Name="BackupCountText" Grid.Row="3" Grid.Column="3" Text="{Binding BackupCountDisplay}" Margin="0,4"/>
+                            </Grid>
+
+                            <DataGrid x:Name="SystemJobsGrid" ItemsSource="{Binding SystemJobs}" AutoGenerateColumns="False" IsReadOnly="True"
+                                      HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="26" Margin="0,4,0,10" Background="White">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="系統排程" Binding="{Binding Name}" Width="160"/>
+                                    <DataGridTextColumn Header="狀態" Binding="{Binding EnabledDisplay}" Width="65"/>
+                                    <DataGridTextColumn Header="排程" Binding="{Binding Schedule}" Width="100"/>
+                                    <DataGridTextColumn Header="下次執行" Binding="{Binding NextFireTimeDisplay}" Width="155"/>
+                                    <DataGridTextColumn Header="最後執行" Binding="{Binding LastRunTimeDisplay}" Width="155"/>
+                                    <DataGridTextColumn Header="結果" Binding="{Binding LastResult}" Width="140"/>
+                                    <DataGridTextColumn Header="訊息" Binding="{Binding LastMessage}" Width="*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+
+                            <StackPanel Orientation="Horizontal">
+                                <ui:Button x:Name="BackupNowButton" Content="立即備份" Icon="{ui:SymbolIcon Save24}" Appearance="Primary"
+                                           Command="{Binding BackupNowCommand}" Margin="0,0,10,0" Padding="12,5"/>
+                                <ui:Button x:Name="OpenBackupFolderButton" Content="開啟備份資料夾" Icon="{ui:SymbolIcon FolderOpen24}"
+                                           Command="{Binding OpenBackupFolderCommand}"
+                                           Visibility="{Binding IsLocalApi, Converter={StaticResource BoolToVis}}" Padding="12,5"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </GroupBox>
+
+                    <!-- 區塊三：自動啟動（預留於 A9 接入） -->
+                    <GroupBox x:Name="StartupTaskGroupBox" Header="自動啟動" Padding="10">
+                        <TextBlock Text="本機登入自動啟動狀態將於設定載入後顯示。" Foreground="Gray"/>
+                    </GroupBox>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</ui:FluentWindow>

@@ -1,0 +1,17 @@
+<Project>
+  <PropertyGroup>
+    <!-- 統一方案版本號（日期版號，SourceRevisionId 於建置時帶入 git 短碼） -->
+    <Version>2026.12.12</Version>
+    <IncludeSourceRevisionInInformationalVersion>true</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <Target Name="_ResolveGitShortRevision" BeforeTargets="InitializeSourceControlInformation;GetAssemblyVersion;GenerateAssemblyInfo" Condition="'$(SourceRevisionId)' == ''">
+    <Exec Command="git rev-parse --short HEAD" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="Low" StandardErrorImportance="Low">
+      <Output TaskParameter="ExitCode" PropertyName="_GitRevExitCode" />
+      <Output TaskParameter="ConsoleOutput" PropertyName="_GitShortHash" />
+    </Exec>
+    <PropertyGroup Condition="'$(_GitRevExitCode)' == '0' AND '$(_GitShortHash)' != ''">
+      <SourceRevisionId>$(_GitShortHash.Trim())</SourceRevisionId>
+    </PropertyGroup>
+  </Target>
+</Project>
