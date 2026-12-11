@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>多個 Exec 動作</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <CalendarTrigger>
+      <StartBoundary>2030-01-01T12:00:00</StartBoundary>
+      <Enabled>true</Enabled>
+      <ScheduleByDay>
+        <DaysInterval>1</DaysInterval>
+      </ScheduleByDay>
+    </CalendarTrigger>
+  </Triggers>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>C:\Tasks\first.exe</Command>
+      <Arguments>--step 1</Arguments>
+    </Exec>
+    <Exec>
+      <Command>C:\Tasks\second.exe</Command>
+      <Arguments>--step 2</Arguments>
+    </Exec>
+  </Actions>
+</Task>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>傳送電子郵件（已淘汰動作）</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <CalendarTrigger>
+      <StartBoundary>2030-01-01T08:00:00</StartBoundary>
+      <Enabled>true</Enabled>
+      <ScheduleByDay>
+        <DaysInterval>1</DaysInterval>
+      </ScheduleByDay>
+    </CalendarTrigger>
+  </Triggers>
+  <Actions Context="Author">
+    <SendEmail>
+      <Server>mail.example.invalid</Server>
+      <Subject>Demo</Subject>
+      <To>user@example.invalid</To>
+      <From>noreply@example.invalid</From>
+      <Body>Test</Body>
+    </SendEmail>
+  </Actions>
+</Task>

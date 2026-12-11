@@ -400,6 +400,7 @@ public partial class EditTriggerViewModel : ObservableObject
             else if (dow != "*" && dow != "?" && (dow.Contains("#") || dow.EndsWith("L")))
             {
                 IsMonthly = true;
+                IsMonthlyModeDays = false;
                 IsMonthlyModeOn = true;
                 string dw = dow.Substring(0, 3);
                 string[] dows = { "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" };
@@ -414,6 +415,7 @@ public partial class EditTriggerViewModel : ObservableObject
             else if (dom != "*" && dom != "?")
             {
                 IsMonthly = true;
+                IsMonthlyModeOn = false;
                 IsMonthlyModeDays = true;
                 MonthlyDaysText = dom;
                 var days = new System.Collections.Generic.HashSet<string>(dom.Split(','));
