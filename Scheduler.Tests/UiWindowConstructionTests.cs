@@ -1709,6 +1709,62 @@ public sealed class UiWindowConstructionTests
         }
     }
 
+    [Fact]
+    public async Task B13_MainWindowContextMenu_HasViewLastOutputCommandBinding_OnSta()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"B13_Win_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            await RunOnStaAsync(async () =>
+            {
+                var win = new MainWindow(store);
+                try
+                {
+                    var grid = (DataGrid)win.FindName("JobsDataGrid");
+                    var contextMenuSetter = grid.RowStyle.Setters
+                        .OfType<Setter>()
+                        .First(s => s.Property == FrameworkElement.ContextMenuProperty);
+                    var menu = Assert.IsType<ContextMenu>(contextMenuSetter.Value);
+                    var menuItem = menu.Items
+                        .OfType<MenuItem>()
+                        .FirstOrDefault(m => string.Equals(m.Header?.ToString(), "查看最近一次輸出(O)", StringComparison.Ordinal));
+
+                    Assert.NotNull(menuItem);
+                    var binding = System.Windows.Data.BindingOperations.GetBinding(menuItem!, MenuItem.CommandProperty);
+                    Assert.NotNull(binding);
+                    Assert.Equal("PlacementTarget.Tag.ViewLastOutputCommand", binding!.Path.Path);
+
+                    if (win.DataContext is MainViewModel vm)
+                    {
+                        await vm.DisposeAsync();
+                    }
+                }
+                finally
+                {
+                    win.Close();
+                }
+
+                var addWin = new AddJobWindow(new AddJobViewModel(new JobItemViewModel { JobGroup = "G", JobName = "N" }, null, store), store);
+                try
+                {
+                    var scroller = addWin.FindName("HistoryOutputScrollViewer") as ScrollViewer;
+                    Assert.NotNull(scroller);
+                }
+                finally
+                {
+                    addWin.Close();
+                }
+            });
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))

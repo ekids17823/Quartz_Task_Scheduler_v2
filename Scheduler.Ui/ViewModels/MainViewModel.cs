@@ -650,11 +650,13 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         DuplicateJobCommand.NotifyCanExecuteChanged();
         DeleteJobCommand.NotifyCanExecuteChanged();
         ViewLogsCommand.NotifyCanExecuteChanged();
+        ViewLastOutputCommand.NotifyCanExecuteChanged();
         ExportSelectedJobCommand.NotifyCanExecuteChanged();
     }
 
     private bool CanStartNewAction() => !IsBatchRunning;
     private bool HasSelectedJob() => !IsBatchRunning && SelectedJob != null && SelectedJobs.Count <= 1;
+    public bool CanViewLastOutput() => HasSelectedJob() && SelectedJob != null && SelectedJob.LastResultKind != LastResultKind.NeverRun;
     private bool HasAnySelectedJob() => !IsBatchRunning && (SelectedJobs.Count > 0 || SelectedJob != null);
     private bool CanUseActiveJob()
     {
@@ -1161,6 +1163,23 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (SelectedJob == null) return;
         var window = new LogViewerWindow(SelectedJob.JobGroup, SelectedJob.JobName, _apiService);
         window.ShowDialog();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanViewLastOutput))]
+    private void ViewLastOutput()
+    {
+        if (SelectedJob == null) return;
+        var vm = new AddJobViewModel(SelectedJob, _apiService);
+        vm.FocusLatestExecutionResult();
+        var window = new AddJobWindow(vm);
+        if (window.ShowDialog() == true)
+        {
+            if (vm.ResultRequest != null)
+            {
+                RequestRevealJob(vm.ResultRequest.JobGroup, vm.ResultRequest.JobName);
+            }
+            _ = LoadJobsAsync();
+        }
     }
 
     [RelayCommand]

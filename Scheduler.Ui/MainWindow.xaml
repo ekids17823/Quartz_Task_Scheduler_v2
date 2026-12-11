@@ -258,6 +258,7 @@
                                         <MenuItem Header="啟用(N)" Command="{Binding PlacementTarget.Tag.EnableJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                         <MenuItem Header="匯出(X)..." Command="{Binding PlacementTarget.Tag.ExportSelectedJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                         <MenuItem Header="執行紀錄(L)" Command="{Binding PlacementTarget.Tag.ViewLogsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                        <MenuItem Header="查看最近一次輸出(O)" Command="{Binding PlacementTarget.Tag.ViewLastOutputCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                         <MenuItem Header="複製(C)..." Command="{Binding PlacementTarget.Tag.DuplicateJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                         <MenuItem Header="內容(P)" InputGestureText="Enter" Command="{Binding PlacementTarget.Tag.EditJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                         <MenuItem Header="刪除(D)" InputGestureText="Delete" Command="{Binding PlacementTarget.Tag.DeleteJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />

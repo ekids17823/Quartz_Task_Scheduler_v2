@@ -68,8 +68,16 @@ public partial class AddJobViewModel : ObservableObject
     private bool _suppressAdvancedPrefSave;
     private bool _suppressTemplatePrompt;
     private long? _pendingTargetLogId;
+    private bool _selectLatestExecutionResult;
+    private int _loadLogsVersion;
+    private Task? _activeLoadLogsTask;
 
     public event Action? RequestScrollHistoryOutputToTop;
+
+    public static bool IsExecutionOutputResultEvent(int eventId) => eventId is
+        SchedulerEventIds.ActionCompleted
+        or SchedulerEventIds.ActionFailed
+        or SchedulerEventIds.ActionStopped;
 
     public IReadOnlyList<string> LogTimeRangeOptions => LogTimeRangeHelper.SingleJobOptions;
 
@@ -86,6 +94,7 @@ public partial class AddJobViewModel : ObservableObject
 
     public void FocusHistoryLogById(long logId)
     {
+        _selectLatestExecutionResult = false;
         _pendingTargetLogId = logId;
         SelectedTabIndex = 4;
         var matched = Logs.FirstOrDefault(l => l.Original.Id == logId);
@@ -93,10 +102,34 @@ public partial class AddJobViewModel : ObservableObject
         {
             _pendingTargetLogId = null;
             SelectedLog = matched;
+            RequestScrollHistoryOutputToTop?.Invoke();
             return;
         }
 
-        _ = LoadLogsAsync();
+        if (_activeLoadLogsTask == null || _activeLoadLogsTask.IsCompleted)
+        {
+            _ = LoadLogsAsync();
+        }
+    }
+
+    public void FocusLatestExecutionResult()
+    {
+        _pendingTargetLogId = null;
+        _selectLatestExecutionResult = true;
+        SelectedTabIndex = 4;
+        var matched = Logs.FirstOrDefault(l => IsExecutionOutputResultEvent(l.Original.EventId));
+        if (matched != null)
+        {
+            _selectLatestExecutionResult = false;
+            SelectedLog = matched;
+            RequestScrollHistoryOutputToTop?.Invoke();
+            return;
+        }
+
+        if (_activeLoadLogsTask == null || _activeLoadLogsTask.IsCompleted)
+        {
+            _ = LoadLogsAsync();
+        }
     }
 
     internal Func<string, bool>? ConfirmOverwriteHandler { get; set; }
@@ -532,22 +565,44 @@ public partial class AddJobViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public async Task LoadLogsAsync()
+    public Task LoadLogsAsync()
+    {
+        var task = LoadLogsCoreAsync();
+        _activeLoadLogsTask = task;
+        return task;
+    }
+
+    private async Task LoadLogsCoreAsync()
     {
         if (string.IsNullOrWhiteSpace(JobGroup) || string.IsNullOrWhiteSpace(JobName))
         {
             return;
         }
 
+        int requestVersion = ++_loadLogsVersion;
         try
         {
             var (fromUtc, toUtc) = LogTimeRangeHelper.ResolvePresetRange(SelectedLogTimeRange);
             var rawLogs = await _apiService.GetJobLogsAsync(JobGroup, JobName, fromUtc, toUtc);
+            if (requestVersion != _loadLogsVersion)
+            {
+                return;
+            }
+
             if (_pendingTargetLogId.HasValue
                 && rawLogs.All(l => l.Id != _pendingTargetLogId.Value)
                 && !string.Equals(SelectedLogTimeRange, LogTimeRangeHelper.Last30Days, StringComparison.Ordinal))
             {
                 // 若預設 7 天內找不到跨排程跳轉指定的紀錄，自動放寬為最近 30 天重查
+                SelectedLogTimeRange = LogTimeRangeHelper.Last30Days;
+                return;
+            }
+
+            if (_selectLatestExecutionResult
+                && rawLogs.All(l => !IsExecutionOutputResultEvent(l.EventId))
+                && !string.Equals(SelectedLogTimeRange, LogTimeRangeHelper.Last30Days, StringComparison.Ordinal))
+            {
+                // 若預設 7 天內找不到 201/203/328 結果事件，自動放寬為最近 30 天重查
                 SelectedLogTimeRange = LogTimeRangeHelper.Last30Days;
                 return;
             }
@@ -566,6 +621,16 @@ public partial class AddJobViewModel : ObservableObject
                 if (target != null)
                 {
                     SelectedLog = target;
+                    RequestScrollHistoryOutputToTop?.Invoke();
+                }
+            }
+            else if (_selectLatestExecutionResult)
+            {
+                _selectLatestExecutionResult = false;
+                var latestResult = Logs.FirstOrDefault(l => IsExecutionOutputResultEvent(l.Original.EventId));
+                if (latestResult != null)
+                {
+                    SelectedLog = latestResult;
                     RequestScrollHistoryOutputToTop?.Invoke();
                 }
             }

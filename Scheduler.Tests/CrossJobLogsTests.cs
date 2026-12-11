@@ -202,6 +202,99 @@ public sealed class CrossJobLogsTests
         Assert.Contains("31 天", vm.StatusText);
     }
 
+    [Fact]
+    public async Task B13_AddJobViewModel_FocusLatestExecutionResult_SelectsLatestResultAndLoadsOutput()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"B13_AddJob_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            var logs = new List<JobLogEntry>
+            {
+                new() { Id = 105, JobGroup = "G", JobName = "N", EventId = SchedulerEventIds.WorkStarted, FireTimeUtc = DateTime.UtcNow.AddMinutes(-1) },
+                new() { Id = 104, JobGroup = "G", JobName = "N", EventId = SchedulerEventIds.ActionFailed, FireTimeUtc = DateTime.UtcNow.AddMinutes(-2), HasOutput = true, ExitCode = 2 },
+                new() { Id = 103, JobGroup = "G", JobName = "N", EventId = SchedulerEventIds.ActionCompleted, FireTimeUtc = DateTime.UtcNow.AddMinutes(-10), HasOutput = true, ExitCode = 0 }
+            };
+
+            var handler = new StubHttpMessageHandler(req =>
+            {
+                if (req.RequestUri!.PathAndQuery.Contains("/logs/104/output"))
+                {
+                    return JsonOk(new JobLogOutputDto { StdOut = "latest-stdout", StdErr = "latest-stderr" });
+                }
+
+                return JsonOk(logs);
+            });
+
+            using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1:5196/") };
+            using var apiService = new SchedulerApiService(httpClient);
+
+            var job = new JobItemViewModel
+            {
+                JobGroup = "G",
+                JobName = "N",
+                LastRunResult = "執行失敗 (2)"
+            };
+
+            var vm = new AddJobViewModel(job, apiService, store);
+            int scrollTopCount = 0;
+            vm.RequestScrollHistoryOutputToTop += () => scrollTopCount++;
+
+            vm.FocusLatestExecutionResult();
+            await Task.Delay(80);
+
+            Assert.Equal(4, vm.SelectedTabIndex);
+            Assert.NotNull(vm.SelectedLog);
+            Assert.Equal(104, vm.SelectedLog!.Original.Id);
+            Assert.Equal(SchedulerEventIds.ActionFailed, vm.SelectedLog.Original.EventId);
+            Assert.Equal("latest-stdout", vm.SelectedStdOut);
+            Assert.True(scrollTopCount >= 1);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task B13_MainViewModel_CanViewLastOutput_ReflectsSelectionAndLastResultKind()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"B13_MainVm_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            var neverRunJob = new JobItemViewModel { JobGroup = "G", JobName = "J1", LastRunResult = "(從未執行)" };
+            var successJob = new JobItemViewModel { JobGroup = "G", JobName = "J2", LastRunResult = "成功執行 (0)" };
+            var vm = new MainViewModel(new SchedulerApiService(new HttpClient { BaseAddress = new Uri("http://127.0.0.1:59999/") }));
+
+            try
+            {
+                Assert.False(vm.ViewLastOutputCommand.CanExecute(null));
+
+                vm.SelectedJob = neverRunJob;
+                Assert.False(vm.ViewLastOutputCommand.CanExecute(null));
+
+                vm.SelectedJob = successJob;
+                Assert.True(vm.ViewLastOutputCommand.CanExecute(null));
+
+                vm.SetSelectedJobs(new[] { neverRunJob, successJob });
+                Assert.False(vm.ViewLastOutputCommand.CanExecute(null));
+            }
+            finally
+            {
+                await vm.DisposeAsync();
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
     private static HttpResponseMessage JsonOk<T>(T value)
     {
         return new HttpResponseMessage(HttpStatusCode.OK)
