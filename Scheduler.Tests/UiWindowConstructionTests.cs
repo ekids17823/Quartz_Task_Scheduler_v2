@@ -1831,6 +1831,50 @@ public sealed class UiWindowConstructionTests
         }
     }
 
+    [Fact]
+    public async Task A8_MainWindow_StartApiButtonBindings_OnSta()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"A8_MainWin_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            await RunOnStaAsync(async () =>
+            {
+                var win = new MainWindow(store);
+                try
+                {
+                    var vm = Assert.IsType<MainViewModel>(win.DataContext);
+                    var startBtn = (Wpf.Ui.Controls.Button)win.FindName("StartLocalApiButton");
+                    var statusText = (TextBlock)win.FindName("StatusBarMessageText");
+
+                    vm.LocalApiExePath = "C:\\fake\\Scheduler.Api.exe";
+                    vm.ConnectionVisualState = "Disconnected";
+
+                    System.Windows.Data.BindingOperations.GetBindingExpression(startBtn, UIElement.VisibilityProperty)?.UpdateTarget();
+                    System.Windows.Data.BindingOperations.GetBindingExpression(startBtn, System.Windows.Controls.ContentControl.ContentProperty)?.UpdateTarget();
+                    Assert.Equal(Visibility.Visible, startBtn.Visibility);
+                    Assert.Equal("啟動 API", startBtn.Content);
+
+                    vm.StatusBarMessage = "API 未在 30 秒內回應";
+                    System.Windows.Data.BindingOperations.GetBindingExpression(statusText, TextBlock.TextProperty)?.UpdateTarget();
+                    Assert.Equal("API 未在 30 秒內回應", statusText.Text);
+
+                    await vm.DisposeAsync();
+                }
+                finally
+                {
+                    win.Close();
+                }
+            });
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))

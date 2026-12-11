@@ -81,7 +81,41 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     private string _apiStatusText = "連線中...";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanShowStartApiButton))]
+    [NotifyCanExecuteChangedFor(nameof(StartLocalApiCommand))]
     private string _connectionVisualState = "Checking";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StartApiButtonText))]
+    [NotifyPropertyChangedFor(nameof(CanShowStartApiButton))]
+    [NotifyCanExecuteChangedFor(nameof(StartLocalApiCommand))]
+    private bool _isStartingApi;
+
+    [ObservableProperty]
+    private string _statusBarMessage = string.Empty;
+
+    private string? _localApiExePath;
+    internal string? LocalApiExePath
+    {
+        get => _localApiExePath;
+        set
+        {
+            _localApiExePath = value;
+            OnPropertyChanged(nameof(CanShowStartApiButton));
+            StartLocalApiCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    internal TimeSpan ApiLaunchTimeout { get; set; } = TimeSpan.FromSeconds(30);
+    internal Func<string, bool>? LaunchApiHandler { get; set; }
+    private CancellationTokenSource? _apiLaunchCts;
+
+    public bool CanShowStartApiButton =>
+        _apiService.IsLocalApi
+        && !string.IsNullOrWhiteSpace(LocalApiExePath)
+        && (string.Equals(ConnectionVisualState, "Disconnected", StringComparison.Ordinal) || IsStartingApi);
+
+    public string StartApiButtonText => IsStartingApi ? "啟動中..." : "啟動 API";
 
     [ObservableProperty]
     private string _lastUpdatedText = string.Empty;
@@ -108,6 +142,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         _apiService = apiService ?? App.GetSharedApiService();
         _connectionLog = new ConnectionDiagnosticsLog();
         ApiHostName = _apiService.BaseUrl;
+        _localApiExePath = LocalApiLauncher.ResolveApiExePath();
 
         JobsView = CollectionViewSource.GetDefaultView(Jobs);
         JobsView.Filter = FilterJob;
@@ -272,6 +307,88 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         ConnectionVisualState = update.VisualState;
         ApiStatusText = update.StatusText;
         LastUpdatedText = update.LastUpdatedText;
+
+        if (update.IsConnected && IsStartingApi)
+        {
+            _apiLaunchCts?.Cancel();
+            IsStartingApi = false;
+            if (string.Equals(StatusBarMessage, "API 未在 30 秒內回應", StringComparison.Ordinal))
+            {
+                StatusBarMessage = string.Empty;
+            }
+        }
+    }
+
+    private bool CanStartLocalApi() => !IsStartingApi && CanShowStartApiButton;
+
+    [RelayCommand(CanExecute = nameof(CanStartLocalApi))]
+    private async Task StartLocalApiAsync()
+    {
+        if (string.IsNullOrWhiteSpace(LocalApiExePath) || IsStartingApi)
+        {
+            return;
+        }
+
+        _apiLaunchCts?.Cancel();
+        _apiLaunchCts?.Dispose();
+        var launchCts = new CancellationTokenSource(ApiLaunchTimeout);
+        _apiLaunchCts = launchCts;
+
+        StatusBarMessage = string.Empty;
+        IsStartingApi = true;
+
+        try
+        {
+            var launcher = LaunchApiHandler ?? LocalApiLauncher.StartApiProcess;
+            if (!launcher(LocalApiExePath))
+            {
+                StatusBarMessage = "無法啟動本機 API 執行檔。";
+                return;
+            }
+
+            while (!launchCts.Token.IsCancellationRequested)
+            {
+                try
+                {
+                    using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(launchCts.Token);
+                    probeCts.CancelAfter(HealthCheckTimeout);
+                    var health = await _apiService.CheckHealthAsync(probeCts.Token);
+                    if (health != null)
+                    {
+                        var probeId = Interlocked.Increment(ref _nextProbeId);
+                        ApplyConnectionState(_connectionState.ApplySuccess(probeId));
+                        _ = RefreshJobsAsync(probeId, "api-launch");
+                        StatusBarMessage = string.Empty;
+                        return;
+                    }
+                }
+                catch (OperationCanceledException) when (launchCts.Token.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch
+                {
+                }
+
+                try
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(350), launchCts.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+            }
+
+            if (!IsConnected)
+            {
+                StatusBarMessage = "API 未在 30 秒內回應";
+            }
+        }
+        finally
+        {
+            IsStartingApi = false;
+        }
     }
 
     private async Task RefreshJobsAsync(long probeId, string source)
@@ -609,6 +726,8 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _apiLaunchCts?.Cancel();
+        _apiLaunchCts?.Dispose();
         _refreshTimer.Stop();
         _searchDebounceTimer.Stop();
         _apiService.Dispose();
