@@ -227,6 +227,14 @@ public class ProcessRunnerJob : IJob
                         fileName = combinedPath; // 修正為絕對路徑
                     }
                 }
+                else if (string.IsNullOrWhiteSpace(workingDirectory)
+                    && !string.IsNullOrWhiteSpace(fileName)
+                    && System.IO.Path.IsPathRooted(fileName)
+                    && System.IO.File.Exists(fileName))
+                {
+                    // 未指定「開始於」且執行檔為完整路徑時，預設以執行檔所在資料夾作為工作目錄
+                    workingDirectory = System.IO.Path.GetDirectoryName(fileName) ?? string.Empty;
+                }
 
                 var processStartInfo = new ProcessStartInfo
                 {

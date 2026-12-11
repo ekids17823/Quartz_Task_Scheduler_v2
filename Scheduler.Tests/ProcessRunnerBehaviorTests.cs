@@ -236,4 +236,86 @@ public sealed class ProcessRunnerBehaviorTests
         Assert.Equal(0, terminal.ExitCode);
         Assert.Contains("READLINE_NULL", terminal.StdOut ?? string.Empty);
     }
+
+    [Fact]
+    public async Task A6_EmptyWorkingDirectory_WithFullPathExe_UsesExeDirectory()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"A6_FullPath_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var batPath = Path.Combine(tempDir, "pwd_check.bat");
+            await File.WriteAllTextAsync(batPath, "@echo off\r\necho CWD=%CD%\r\n");
+
+            var logService = new CapturingLogService();
+            var terminal = await RunJobOnceViaQuartzAsync(
+                logService,
+                "A6_FullPath",
+                batPath,
+                string.Empty,
+                workingDirectory: string.Empty,
+                isHidden: true,
+                timeout: TimeSpan.FromSeconds(5));
+
+            Assert.Equal(SchedulerEventIds.ActionCompleted, terminal.EventId);
+            Assert.Equal(0, terminal.ExitCode);
+            Assert.Contains($"CWD={tempDir}", terminal.StdOut ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task A6_EmptyWorkingDirectory_WithBareFileName_KeepsCurrentBehavior()
+    {
+        var logService = new CapturingLogService();
+        var terminal = await RunJobOnceViaQuartzAsync(
+            logService,
+            "A6_BareName",
+            "cmd.exe",
+            "/c echo CWD=%CD%",
+            workingDirectory: string.Empty,
+            isHidden: true,
+            timeout: TimeSpan.FromSeconds(5));
+
+        Assert.Equal(SchedulerEventIds.ActionCompleted, terminal.EventId);
+        Assert.Equal(0, terminal.ExitCode);
+        var currentDir = Environment.CurrentDirectory;
+        Assert.Contains($"CWD={currentDir}", terminal.StdOut ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task A6_ExplicitWorkingDirectory_OverridesExeDirectory()
+    {
+        var exeDir = Path.Combine(Path.GetTempPath(), $"A6_ExeDir_{Guid.NewGuid():N}");
+        var workDir = Path.Combine(Path.GetTempPath(), $"A6_WorkDir_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(exeDir);
+        Directory.CreateDirectory(workDir);
+        try
+        {
+            var batPath = Path.Combine(exeDir, "pwd_override.bat");
+            await File.WriteAllTextAsync(batPath, "@echo off\r\necho CWD=%CD%\r\n");
+
+            var logService = new CapturingLogService();
+            var terminal = await RunJobOnceViaQuartzAsync(
+                logService,
+                "A6_Explicit",
+                batPath,
+                string.Empty,
+                workingDirectory: workDir,
+                isHidden: true,
+                timeout: TimeSpan.FromSeconds(5));
+
+            Assert.Equal(SchedulerEventIds.ActionCompleted, terminal.EventId);
+            Assert.Equal(0, terminal.ExitCode);
+            Assert.Contains($"CWD={workDir}", terminal.StdOut ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            try { Directory.Delete(exeDir, true); } catch { }
+            try { Directory.Delete(workDir, true); } catch { }
+        }
+    }
 }
