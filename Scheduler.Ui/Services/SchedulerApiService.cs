@@ -110,11 +110,32 @@ public class SchedulerApiService : IDisposable
         return await _httpClient.GetFromJsonAsync<JobExportPackage>($"{BuildJobPath(group, name)}/export") ?? new JobExportPackage();
     }
 
-    public async Task<JobImportResult> ImportJobsAsync(JobExportPackage package)
+    public async Task<JobImportResult> ImportJobsAsync(JobExportPackage package, string mode = "overwrite", bool dryRun = false)
     {
-        var response = await _httpClient.PostAsJsonAsync("api/jobs/import", package);
+        var url = $"api/jobs/import?mode={Uri.EscapeDataString(mode)}&dryRun={(dryRun ? "true" : "false")}";
+        var response = await _httpClient.PostAsJsonAsync(url, package);
         await EnsureSuccessAsync(response);
         return await response.Content.ReadFromJsonAsync<JobImportResult>() ?? new JobImportResult();
+    }
+
+    public async Task<LocalWindowsTasksResponse> GetLocalWindowsTasksAsync(bool includeMicrosoft = false)
+    {
+        var url = $"api/windows-tasks?includeMicrosoft={(includeMicrosoft ? "true" : "false")}";
+        return await _httpClient.GetFromJsonAsync<LocalWindowsTasksResponse>(url) ?? new LocalWindowsTasksResponse();
+    }
+
+    public async Task<List<WindowsTaskConversion>> ConvertWindowsTasksAsync(List<WindowsTaskConvertItem> items)
+    {
+        var response = await _httpClient.PostAsJsonAsync("api/windows-tasks/convert", items);
+        await EnsureSuccessAsync(response);
+        return await response.Content.ReadFromJsonAsync<List<WindowsTaskConversion>>() ?? new List<WindowsTaskConversion>();
+    }
+
+    public async Task<List<WindowsTaskConversion>> ConvertLocalWindowsTasksAsync(List<string> paths)
+    {
+        var response = await _httpClient.PostAsJsonAsync("api/windows-tasks/convert-local", new ConvertLocalWindowsTasksRequest { Paths = paths });
+        await EnsureSuccessAsync(response);
+        return await response.Content.ReadFromJsonAsync<List<WindowsTaskConversion>>() ?? new List<WindowsTaskConversion>();
     }
 
     public async Task<TriggerPreviewResponse> PreviewTriggerAsync(TriggerPreviewRequest request)

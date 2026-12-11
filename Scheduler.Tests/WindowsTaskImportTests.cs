@@ -453,7 +453,7 @@ public sealed class WindowsTaskImportTests
             convertResp.EnsureSuccessStatusCode();
             var converted = await convertResp.Content.ReadFromJsonAsync<List<WindowsTaskConversion>>();
             Assert.NotNull(converted);
-            Assert.Equal(2, converted!.Count);
+            Assert.Equal(2, converted.Count);
             Assert.Equal("Full", converted[0].Status);
             Assert.NotNull(converted[0].Request);
             Assert.Equal("公司", converted[0].Request!.JobGroup);
@@ -508,6 +508,61 @@ public sealed class WindowsTaskImportTests
             Assert.Null(item.Error);
             Assert.False(string.IsNullOrWhiteSpace(item.Xml));
         }
+    }
+
+    [Fact]
+    public void F6_WindowsImportViewModel_EditPreviewMarksModifiedAndCancelDoesNotMutate()
+    {
+        var vm = new WindowsImportViewModel(new Scheduler.Ui.Services.SchedulerApiService());
+        Assert.Equal("停用", vm.SelectedPostImportState);
+        Assert.True(vm.IsDisabledAfterImport);
+
+        var unsupported = new WindowsImportPreviewItemViewModel(new WindowsTaskConversion
+        {
+            SourcePath = "\\Bad\\Task",
+            Status = "Unsupported",
+            Notes = { "動作：找不到" }
+        });
+        Assert.False(unsupported.CanSelect);
+        unsupported.IsSelected = true;
+        Assert.False(unsupported.IsSelected);
+
+        var withValidationErr = new WindowsImportPreviewItemViewModel(new WindowsTaskConversion
+        {
+            SourcePath = "\\Invalid\\Task",
+            Status = "Full",
+            Request = new ScheduleRequest { JobName = "T", JobGroup = "G", FileName = "cmd.exe" },
+            ValidationErrors = { "模擬驗證失敗" }
+        });
+        Assert.True(withValidationErr.CanSelect);
+        Assert.False(withValidationErr.IsSelected);
+
+        var validConv = WindowsTaskXmlConverter.Convert(@"\公司\EditableTask", File.ReadAllText(Path.Combine(ResolveSampleDir(), "02_daily.xml")));
+        var previewItem = new WindowsImportPreviewItemViewModel(validConv);
+        Assert.True(previewItem.IsSelected);
+        Assert.False(previewItem.IsModified);
+
+        // 模擬開啟匯入前編輯後按取消（Clone 後修改不應影響原請求）
+        var clonedForCancel = WindowsImportViewModel.CloneRequest(previewItem.Request!);
+        clonedForCancel.JobName = "ChangedButCancelled";
+        Assert.Equal("EditableTask", previewItem.NameDisplay);
+        Assert.False(previewItem.IsModified);
+
+        // 模擬按確定更新預覽並標記已修改
+        var edited = WindowsImportViewModel.CloneRequest(previewItem.Request!);
+        edited.JobName = "EditedTaskName";
+        edited.JobGroup = "CustomGroup";
+        previewItem.ApplyEdit(edited, Array.Empty<string>());
+        Assert.True(previewItem.IsModified);
+        Assert.Equal("已修改", previewItem.ModifiedText);
+        Assert.Equal("EditedTaskName", previewItem.NameDisplay);
+        Assert.Equal("CustomGroup", previewItem.GroupDisplay);
+
+        // 驗證 UTF-16 與 UTF-8 XML 讀取偵測
+        var utf16Text = WindowsImportViewModel.ReadXmlTextWithEncodingDetection(Path.Combine(ResolveSampleDir(), "02_daily.xml"));
+        var utf8Text = WindowsImportViewModel.ReadXmlTextWithEncodingDetection(Path.Combine(ResolveSampleDir(), "18_expand_env_windir.xml"));
+        Assert.Contains("ScheduleByDay", utf16Text);
+        Assert.Contains("%windir%", utf8Text);
     }
 
     private static string ResolveTablesSqlitePath()

@@ -148,6 +148,7 @@
                         <ui:Button Appearance="Primary" Icon="{ui:SymbolIcon Add24}" Content="新增排程" Command="{Binding OpenAddJobCommand}" Margin="0,0,10,6"/>
                         <ui:Button Icon="{ui:SymbolIcon ArrowClockwise24}" Content="重新整理" Command="{Binding LoadJobsCommand}" Margin="0,0,10,6"/>
                         <ui:Button Icon="{ui:SymbolIcon ArrowUpload24}" Content="匯入" Command="{Binding ImportJobsCommand}" Margin="0,0,10,6"/>
+                        <ui:Button Icon="{ui:SymbolIcon FolderOpen24}" Content="從 Windows 匯入" Command="{Binding OpenWindowsImportCommand}" Margin="0,0,10,6"/>
                         <ui:Button Icon="{ui:SymbolIcon ArrowDownload24}" Content="匯出全部" Command="{Binding ExportAllJobsCommand}" Margin="0,0,10,6"/>
                         <ui:Button Icon="{ui:SymbolIcon Save24}" Content="匯出選取" Command="{Binding ExportSelectedJobCommand}" Margin="0,0,10,6"/>
 

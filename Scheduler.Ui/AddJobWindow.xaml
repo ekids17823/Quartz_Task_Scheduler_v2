@@ -23,10 +23,10 @@
                 <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Margin="0,10,0,0" Padding="20">
                     <StackPanel>
                     <TextBlock Text="名稱(M):" FontWeight="Bold"/>
-                    <TextBox Text="{Binding JobName, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsCreationMode}" Margin="0,5,0,15"/>
+                    <TextBox Text="{Binding JobName, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanEditIdentity}" Margin="0,5,0,15"/>
                     
                     <TextBlock Text="群組(G):" FontWeight="Bold"/>
-                    <TextBox Text="{Binding JobGroup, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsCreationMode}" Margin="0,5,0,15"/>
+                    <TextBox Text="{Binding JobGroup, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanEditIdentity}" Margin="0,5,0,15"/>
                     
                     <TextBlock Text="描述(D):" FontWeight="Bold"/>
                     <TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" Height="80" TextWrapping="Wrap" AcceptsReturn="True" Margin="0,5,0,15"/>
@@ -135,7 +135,7 @@
             </TabItem>
 
             <!-- 5. 歷程記錄 -->
-            <TabItem Header="歷程記錄">
+            <TabItem Header="歷程記錄" Visibility="{Binding ShowHistoryTab, Converter={StaticResource BoolToVis}}">
                 <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Margin="0,10,0,0" Padding="10">
                     <Grid>
                     <Grid.RowDefinitions>
@@ -220,7 +220,7 @@
         </TabControl>
         
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,20,20">
-            <ui:Button Appearance="Primary" Content="儲存設定" Command="{Binding CreateOrUpdateCommand}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}" Width="100" Margin="0,0,10,0"/>
+            <ui:Button Appearance="Primary" Content="{Binding PrimaryActionText}" Command="{Binding CreateOrUpdateCommand}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}" Width="100" Margin="0,0,10,0"/>
             <ui:Button Content="取消" Click="Cancel_Click" Width="80"/>
         </StackPanel>
     </Grid>

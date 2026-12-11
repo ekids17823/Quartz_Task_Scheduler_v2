@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Scheduler.Core.Constants;
+using Scheduler.Core.Helpers;
 using Scheduler.Core.Models;
 using Scheduler.Core.Services;
 using Scheduler.Ui.Services;
@@ -59,15 +60,30 @@ public partial class AddJobViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsCreationMode))]
+    [NotifyPropertyChangedFor(nameof(CanEditIdentity))]
     [NotifyPropertyChangedFor(nameof(WindowTitle))]
     private bool _isEditMode;
     public bool IsCreationMode => !IsEditMode;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditIdentity))]
+    [NotifyPropertyChangedFor(nameof(ShowHistoryTab))]
+    [NotifyPropertyChangedFor(nameof(PrimaryActionText))]
+    [NotifyPropertyChangedFor(nameof(WindowTitle))]
+    private bool _isImportPreviewMode;
+
+    public bool CanEditIdentity => IsCreationMode || IsImportPreviewMode;
+    public bool ShowHistoryTab => !IsImportPreviewMode;
+    public string PrimaryActionText => IsImportPreviewMode ? "確定" : "儲存設定";
+    public ScheduleRequest? ResultRequest { get; private set; }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(WindowTitle))]
     private string _jobName = string.Empty;
 
-    public string WindowTitle => IsCreationMode ? "建立新排程" : $"{JobName} 內容";
+    public string WindowTitle => IsImportPreviewMode
+        ? $"匯入前檢視：{JobName}"
+        : (IsCreationMode ? "建立新排程" : $"{JobName} 內容");
 
     [ObservableProperty]
     private string _jobGroup = "預設群組";
@@ -184,6 +200,43 @@ public partial class AddJobViewModel : ObservableObject
         };
         vm.CopyFromJobItem(source, generateNewTriggerNames: true);
         vm.JobName = suggestedName;
+        return vm;
+    }
+
+    public static AddJobViewModel CreateForImportPreview(
+        ScheduleRequest source,
+        SchedulerApiService? apiService = null)
+    {
+        var vm = new AddJobViewModel(existingJob: null, apiService: apiService)
+        {
+            IsEditMode = false,
+            IsImportPreviewMode = true
+        };
+
+        var tempItem = new JobItemViewModel();
+        tempItem.UpdateFromInfo(new JobInfo
+        {
+            JobName = source.JobName,
+            JobGroup = source.JobGroup,
+            Description = source.Description,
+            FileName = source.FileName,
+            Arguments = source.Arguments,
+            WorkingDirectory = source.WorkingDirectory,
+            MaxRunTimeSeconds = source.MaxRunTimeSeconds,
+            MisfireActionFireAndProceed = source.MisfireActionFireAndProceed,
+            MisfireGraceMinutes = source.MisfireGraceMinutes,
+            RetryCount = source.RetryCount,
+            RetryDelaySeconds = source.RetryDelaySeconds,
+            ConcurrencyRule = source.ConcurrencyRule,
+            IsHidden = source.IsHidden,
+            MaxOutputKB = source.MaxOutputKB,
+            OutputEncoding = source.OutputEncoding,
+            SuccessExitCodes = source.SuccessExitCodes,
+            Author = source.Author,
+            Triggers = source.Triggers.ToList()
+        });
+
+        vm.CopyFromJobItem(tempItem, generateNewTriggerNames: false);
         return vm;
     }
 
@@ -418,7 +471,26 @@ public partial class AddJobViewModel : ObservableObject
 
         try
         {
+            ScheduleRequestValidator.Validate(request);
+        }
+        catch (System.ArgumentException ex)
+        {
+            MessageBox.Show(ex.Message);
+            return;
+        }
+
+        if (IsImportPreviewMode)
+        {
+            ResultRequest = request;
+            window.DialogResult = true;
+            window.Close();
+            return;
+        }
+
+        try
+        {
             await _apiService.CreateJobAsync(request, IsCreationMode);
+            ResultRequest = request;
             window.DialogResult = true;
             window.Close();
         }

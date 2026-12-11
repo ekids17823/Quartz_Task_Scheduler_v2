@@ -774,6 +774,16 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         window.ShowDialog();
     }
 
+    [RelayCommand]
+    private void OpenWindowsImport()
+    {
+        var window = new WindowsImportWindow(_apiService);
+        if (window.ShowDialog() == true)
+        {
+            _ = LoadJobsAsync();
+        }
+    }
+
     private static string SanitizeFileName(string value)
     {
         var invalid = System.IO.Path.GetInvalidFileNameChars();

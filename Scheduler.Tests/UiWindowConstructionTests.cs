@@ -219,4 +219,40 @@ public sealed class UiWindowConstructionTests
             window.Close();
         });
     }
+
+    [Fact]
+    public void F6_WindowsImportWindow_ConstructsOnSta()
+    {
+        RunOnSta(() =>
+        {
+            var window = new WindowsImportWindow();
+            var vm = Assert.IsType<WindowsImportViewModel>(window.DataContext);
+            Assert.Equal("停用", vm.SelectedPostImportState);
+            Assert.True(vm.IsDisabledAfterImport);
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public void F6_AddJobWindow_ImportPreviewMode_ConstructsOnSta()
+    {
+        RunOnSta(() =>
+        {
+            var req = new Scheduler.Core.Models.ScheduleRequest
+            {
+                JobName = "ImportPreviewTask",
+                JobGroup = "Windows\\Group",
+                FileName = "cmd.exe",
+                Arguments = "/c echo test"
+            };
+            var vm = AddJobViewModel.CreateForImportPreview(req);
+            var window = new AddJobWindow(vm);
+            Assert.True(vm.IsImportPreviewMode);
+            Assert.True(vm.CanEditIdentity);
+            Assert.False(vm.ShowHistoryTab);
+            Assert.Equal("匯入前檢視：ImportPreviewTask", vm.WindowTitle);
+            Assert.Equal("確定", vm.PrimaryActionText);
+            window.Close();
+        });
+    }
 }
