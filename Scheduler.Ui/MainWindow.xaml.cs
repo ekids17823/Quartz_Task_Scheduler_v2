@@ -372,5 +372,20 @@ namespace Scheduler.Ui
                 vm.SelectGroupNode(e.NewValue as GroupTreeNodeViewModel);
             }
         }
+
+        private void GroupTreeView_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            var dep = e.OriginalSource as DependencyObject;
+            while (dep != null && dep is not System.Windows.Controls.TreeViewItem)
+            {
+                dep = System.Windows.Media.VisualTreeHelper.GetParent(dep);
+            }
+
+            if (dep is System.Windows.Controls.TreeViewItem item)
+            {
+                item.IsSelected = true;
+                item.Focus();
+            }
+        }
     }
 }

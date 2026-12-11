@@ -23,6 +23,8 @@ public partial class GroupTreeNodeViewModel : ObservableObject
 
     public string DisplayText => $"{Name} ({Count})";
 
+    public bool CanRenameGroup => !string.IsNullOrEmpty(FullPath);
+
     public ObservableCollection<GroupTreeNodeViewModel> Children { get; } = new();
 
     public GroupTreeNodeViewModel(string name, string? fullPath, int count, bool isSelected = false)

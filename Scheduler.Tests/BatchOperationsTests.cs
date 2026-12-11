@@ -235,6 +235,35 @@ public sealed class BatchOperationsTests
         Assert.Equal(string.Empty, vm.SearchText);
         Assert.Contains(revealed, vm.JobsView.Cast<JobItemViewModel>());
     }
+
+    [Fact]
+    public async Task B12_GroupTreeContextMenu_ResolvesSubgroupJobsAndHidesRenameOnAll()
+    {
+        await using var vm = new MainViewModel(new SchedulerApiService());
+        vm.ApplyJobsSnapshot(new[]
+        {
+            new JobInfo { JobGroup = "Corp\\Finance", JobName = "F1", State = "就緒" },
+            new JobInfo { JobGroup = "Corp\\Finance\\Monthly", JobName = "F2", State = "已停用" },
+            new JobInfo { JobGroup = "Other", JobName = "O1", State = "就緒" }
+        });
+
+        var allNode = vm.GroupTreeRoots[0];
+        Assert.False(allNode.CanRenameGroup);
+
+        var corpNode = allNode.Children.First(c => c.FullPath == "Corp");
+        Assert.True(corpNode.CanRenameGroup);
+
+        var financeNode = corpNode.Children.First(c => c.FullPath == "Corp\\Finance");
+        Assert.True(financeNode.CanRenameGroup);
+
+        var financeSubtree = MainViewModel.FilterJobsInGroupSubtree(vm.Jobs, financeNode.FullPath);
+        Assert.Equal(2, financeSubtree.Count);
+        Assert.Contains(financeSubtree, j => j.JobName == "F1");
+        Assert.Contains(financeSubtree, j => j.JobName == "F2");
+
+        var allSubtree = MainViewModel.FilterJobsInGroupSubtree(vm.Jobs, allNode.FullPath);
+        Assert.Equal(3, allSubtree.Count);
+    }
 }
 
 [Collection("ApiIntegration")]

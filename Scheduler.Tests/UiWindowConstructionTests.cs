@@ -1486,6 +1486,49 @@ public sealed class UiWindowConstructionTests
         }
     }
 
+    [Fact]
+    public async Task B12_MainWindow_GroupContextMenu_OnSta()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"B12_Win_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var store = new UiSettingsStore(Path.Combine(tempDir, "ui-settings.json"));
+
+        try
+        {
+            await RunOnStaAsync(async () =>
+            {
+                var win = new MainWindow(store);
+                try
+                {
+                    var tree = (TreeView)win.FindName("GroupTreeView");
+                    Assert.NotNull(tree.ItemContainerStyle);
+                    var setter = tree.ItemContainerStyle.Setters.OfType<Setter>().FirstOrDefault(s => s.Property == FrameworkElement.ContextMenuProperty);
+                    Assert.NotNull(setter);
+                    var menu = Assert.IsType<ContextMenu>(setter!.Value);
+                    var headers = menu.Items.OfType<MenuItem>().Select(m => m.Header?.ToString()).ToList();
+                    Assert.Contains("在此群組新增排程…", headers);
+                    Assert.Contains("停用此群組全部排程", headers);
+                    Assert.Contains("啟用此群組全部排程", headers);
+                    Assert.Contains("匯出此群組…", headers);
+                    Assert.Contains("重新命名群組…", headers);
+
+                    if (win.DataContext is MainViewModel vm)
+                    {
+                        await vm.DisposeAsync();
+                    }
+                }
+                finally
+                {
+                    win.Close();
+                }
+            });
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))

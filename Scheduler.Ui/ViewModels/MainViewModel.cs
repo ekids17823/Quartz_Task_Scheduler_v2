@@ -1180,6 +1180,257 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
+    public static List<JobItemViewModel> FilterJobsInGroupSubtree(IEnumerable<JobItemViewModel> jobs, string? groupPath)
+    {
+        if (groupPath == null)
+        {
+            return jobs.ToList();
+        }
+
+        return jobs.Where(j => MatchesGroupFilter(j, groupPath)).ToList();
+    }
+
+    public GroupTreeNodeViewModel? FindSelectedGroupNode()
+    {
+        return FindSelectedRecursive(GroupTreeRoots);
+    }
+
+    private static GroupTreeNodeViewModel? FindSelectedRecursive(IEnumerable<GroupTreeNodeViewModel> nodes)
+    {
+        foreach (var node in nodes)
+        {
+            if (node.IsSelected)
+            {
+                return node;
+            }
+            var child = FindSelectedRecursive(node.Children);
+            if (child != null)
+            {
+                return child;
+            }
+        }
+        return null;
+    }
+
+    [RelayCommand]
+    private void AddJobInGroup(GroupTreeNodeViewModel? node)
+    {
+        var target = node ?? FindSelectedGroupNode();
+        var vm = new AddJobViewModel(null, _apiService);
+        if (target != null && !string.IsNullOrWhiteSpace(target.FullPath))
+        {
+            vm.JobGroup = target.FullPath;
+            vm.MarkCleanSnapshot();
+        }
+
+        var window = new AddJobWindow(vm);
+        if (window.ShowDialog() == true)
+        {
+            if (vm.ResultRequest != null)
+            {
+                RequestRevealJob(vm.ResultRequest.JobGroup, vm.ResultRequest.JobName);
+            }
+            _ = LoadJobsAsync();
+        }
+    }
+
+    [RelayCommand]
+    private async Task DisableGroupJobsAsync(GroupTreeNodeViewModel? node)
+    {
+        var target = node ?? FindSelectedGroupNode();
+        var targets = FilterJobsInGroupSubtree(Jobs, target?.FullPath);
+        if (targets.Count == 0)
+        {
+            System.Windows.MessageBox.Show("此群組內沒有任何排程。", "停用群組排程");
+            return;
+        }
+
+        var groupLabel = string.IsNullOrEmpty(target?.FullPath) ? (target?.Name ?? "全部排程") : target.FullPath;
+        var confirm = System.Windows.MessageBox.Show(
+            $"確定要停用「{groupLabel}」內的全部排程（共 {targets.Count} 筆）嗎？",
+            "確認停用群組",
+            System.Windows.MessageBoxButton.YesNo,
+            System.Windows.MessageBoxImage.Question);
+        if (confirm != System.Windows.MessageBoxResult.Yes) return;
+
+        var result = await RunBatchAsync(
+            targets,
+            j => j.IsActiveState,
+            j => _apiService.PauseJobAsync(j.JobGroup, j.JobName));
+        await LoadJobsAsync();
+        ShowBatchResultDialog("批次停用結果", result);
+    }
+
+    [RelayCommand]
+    private async Task EnableGroupJobsAsync(GroupTreeNodeViewModel? node)
+    {
+        var target = node ?? FindSelectedGroupNode();
+        var targets = FilterJobsInGroupSubtree(Jobs, target?.FullPath);
+        if (targets.Count == 0)
+        {
+            System.Windows.MessageBox.Show("此群組內沒有任何排程。", "啟用群組排程");
+            return;
+        }
+
+        var groupLabel = string.IsNullOrEmpty(target?.FullPath) ? (target?.Name ?? "全部排程") : target.FullPath;
+        var confirm = System.Windows.MessageBox.Show(
+            $"確定要啟用「{groupLabel}」內的全部排程（共 {targets.Count} 筆）嗎？",
+            "確認啟用群組",
+            System.Windows.MessageBoxButton.YesNo,
+            System.Windows.MessageBoxImage.Question);
+        if (confirm != System.Windows.MessageBoxResult.Yes) return;
+
+        var result = await RunBatchAsync(
+            targets,
+            j => j.IsDisabledState,
+            j => _apiService.ResumeJobAsync(j.JobGroup, j.JobName));
+        await LoadJobsAsync();
+        ShowBatchResultDialog("批次啟用結果", result);
+    }
+
+    [RelayCommand]
+    private async Task ExportGroupJobsAsync(GroupTreeNodeViewModel? node)
+    {
+        var target = node ?? FindSelectedGroupNode();
+        var targets = FilterJobsInGroupSubtree(Jobs, target?.FullPath);
+        if (targets.Count == 0)
+        {
+            System.Windows.MessageBox.Show("此群組內沒有任何排程。", "匯出群組");
+            return;
+        }
+
+        var label = string.IsNullOrWhiteSpace(target?.FullPath) ? "all-groups" : SanitizeFileName(target.FullPath);
+        var saveDialog = new SaveFileDialog
+        {
+            Title = "匯出群組排程",
+            Filter = "Quartz Scheduler 匯出檔 (*.json)|*.json|所有檔案 (*.*)|*.*",
+            FileName = $"group-{label}-{DateTime.Now:yyyyMMdd-HHmmss}.json"
+        };
+        if (saveDialog.ShowDialog() != true)
+        {
+            return;
+        }
+
+        var merged = new JobExportPackage();
+        var result = await RunBatchAsync(
+            targets,
+            _ => true,
+            async j =>
+            {
+                var pkg = await _apiService.ExportJobAsync(j.JobGroup, j.JobName);
+                merged.Jobs.AddRange(pkg.Jobs);
+            });
+
+        if (merged.Jobs.Count > 0)
+        {
+            await System.IO.File.WriteAllTextAsync(saveDialog.FileName, JsonSerializer.Serialize(merged, ExportJsonOptions));
+        }
+
+        ShowBatchResultDialog("匯出群組結果", result);
+    }
+
+    [RelayCommand]
+    private async Task RenameGroupAsync(GroupTreeNodeViewModel? node)
+    {
+        var target = node ?? FindSelectedGroupNode();
+        if (target == null || !target.CanRenameGroup || string.IsNullOrWhiteSpace(target.FullPath))
+        {
+            return;
+        }
+
+        var newGroup = PromptNewGroupName(target.FullPath);
+        if (string.IsNullOrWhiteSpace(newGroup) || string.Equals(newGroup.Trim(), target.FullPath, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        newGroup = newGroup.Trim();
+
+        try
+        {
+            var dryResult = await _apiService.RenameGroupAsync(target.FullPath, newGroup, dryRun: true);
+            if (dryResult.Failed.Count > 0)
+            {
+                var errLines = dryResult.Failed.Take(15).Select(f => $"• {f.From}：{f.Error}");
+                System.Windows.MessageBox.Show(
+                    $"無法重新命名群組：{Environment.NewLine}{Environment.NewLine}{string.Join(Environment.NewLine, errLines)}",
+                    "重新命名群組失敗");
+                return;
+            }
+
+            var realResult = await _apiService.RenameGroupAsync(target.FullPath, newGroup, dryRun: false);
+            if (realResult.Failed.Count > 0)
+            {
+                var errLines = realResult.Failed.Take(15).Select(f => $"• {f.From}：{f.Error}");
+                System.Windows.MessageBox.Show(
+                    $"重新命名群組部分失敗：{Environment.NewLine}{Environment.NewLine}{string.Join(Environment.NewLine, errLines)}",
+                    "重新命名群組");
+            }
+            else
+            {
+                SelectedGroupPath = newGroup;
+                System.Windows.MessageBox.Show($"已重新命名 {realResult.Renamed.Count} 筆", "重新命名群組");
+            }
+
+            await LoadJobsAsync();
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show($"重新命名群組失敗: {ex.Message}", "重新命名群組失敗");
+        }
+    }
+
+    private static string? PromptNewGroupName(string currentGroup)
+    {
+        string? result = null;
+        var prompt = new System.Windows.Window
+        {
+            Owner = System.Windows.Application.Current?.MainWindow,
+            Title = "重新命名群組",
+            Width = 420,
+            Height = 175,
+            WindowStartupLocation = System.Windows.WindowStartupLocation.CenterOwner,
+            ResizeMode = System.Windows.ResizeMode.NoResize,
+            ShowInTaskbar = false
+        };
+
+        var grid = new System.Windows.Controls.Grid { Margin = new System.Windows.Thickness(18) };
+        grid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = System.Windows.GridLength.Auto });
+        grid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = System.Windows.GridLength.Auto });
+        grid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = new System.Windows.GridLength(1, System.Windows.GridUnitType.Star) });
+
+        var label = new System.Windows.Controls.TextBlock { Text = "新群組名稱：", Margin = new System.Windows.Thickness(0, 0, 0, 6) };
+        System.Windows.Controls.Grid.SetRow(label, 0);
+
+        var input = new System.Windows.Controls.TextBox { Text = currentGroup, Margin = new System.Windows.Thickness(0, 0, 0, 14) };
+        input.SelectAll();
+        System.Windows.Controls.Grid.SetRow(input, 1);
+
+        var buttons = new System.Windows.Controls.StackPanel
+        {
+            Orientation = System.Windows.Controls.Orientation.Horizontal,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+            VerticalAlignment = System.Windows.VerticalAlignment.Bottom
+        };
+        System.Windows.Controls.Grid.SetRow(buttons, 2);
+
+        var okBtn = new Wpf.Ui.Controls.Button { Content = "確定", Appearance = Wpf.Ui.Controls.ControlAppearance.Primary, Width = 80, IsDefault = true, Margin = new System.Windows.Thickness(0, 0, 8, 0) };
+        okBtn.Click += (_, _) => { result = input.Text; prompt.Close(); };
+        var cancelBtn = new Wpf.Ui.Controls.Button { Content = "取消", Width = 80, IsCancel = true };
+        cancelBtn.Click += (_, _) => { result = null; prompt.Close(); };
+
+        buttons.Children.Add(okBtn);
+        buttons.Children.Add(cancelBtn);
+
+        grid.Children.Add(label);
+        grid.Children.Add(input);
+        grid.Children.Add(buttons);
+        prompt.Content = grid;
+        prompt.Loaded += (_, _) => input.Focus();
+        prompt.ShowDialog();
+        return result;
+    }
+
     private static string SanitizeFileName(string value)
     {
         var invalid = System.IO.Path.GetInvalidFileNameChars();

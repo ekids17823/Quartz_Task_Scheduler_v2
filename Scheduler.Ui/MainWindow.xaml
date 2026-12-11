@@ -115,11 +115,38 @@
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <TextBlock Grid.Row="0" Text="群組" FontWeight="SemiBold" Margin="6,2,6,8"/>
-                        <TreeView Grid.Row="1" ItemsSource="{Binding GroupTreeRoots}" SelectedItemChanged="GroupTreeView_SelectedItemChanged" BorderThickness="0" Background="Transparent">
+                        <TreeView x:Name="GroupTreeView" Grid.Row="1" ItemsSource="{Binding GroupTreeRoots}"
+                                  SelectedItemChanged="GroupTreeView_SelectedItemChanged"
+                                  PreviewMouseRightButtonDown="GroupTreeView_PreviewMouseRightButtonDown"
+                                  BorderThickness="0" Background="Transparent">
                             <TreeView.ItemContainerStyle>
                                 <Style TargetType="TreeViewItem">
                                     <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
                                     <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}"/>
+                                    <Setter Property="Tag" Value="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                    <Setter Property="ContextMenu">
+                                        <Setter.Value>
+                                            <ContextMenu>
+                                                <MenuItem Header="在此群組新增排程…"
+                                                          Command="{Binding PlacementTarget.Tag.AddJobInGroupCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                          CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                                <Separator/>
+                                                <MenuItem Header="停用此群組全部排程"
+                                                          Command="{Binding PlacementTarget.Tag.DisableGroupJobsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                          CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                                <MenuItem Header="啟用此群組全部排程"
+                                                          Command="{Binding PlacementTarget.Tag.EnableGroupJobsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                          CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                                <MenuItem Header="匯出此群組…"
+                                                          Command="{Binding PlacementTarget.Tag.ExportGroupJobsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                          CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                                <MenuItem Header="重新命名群組…"
+                                                          Visibility="{Binding PlacementTarget.DataContext.CanRenameGroup, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVis}}"
+                                                          Command="{Binding PlacementTarget.Tag.RenameGroupCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                          CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                            </ContextMenu>
+                                        </Setter.Value>
+                                    </Setter>
                                 </Style>
                             </TreeView.ItemContainerStyle>
                             <TreeView.ItemTemplate>
