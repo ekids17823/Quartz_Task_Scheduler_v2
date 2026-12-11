@@ -185,4 +185,38 @@ public sealed class UiWindowConstructionTests
             }
         });
     }
+
+    [Fact]
+    public void F3_AddJobWindow_DuplicateMode_ConstructsOnSta()
+    {
+        RunOnSta(() =>
+        {
+            var source = new JobItemViewModel();
+            source.UpdateFromInfo(new Scheduler.Core.Models.JobInfo
+            {
+                JobName = "SrcJob",
+                JobGroup = "Ops",
+                FileName = "cmd.exe",
+                State = "已停用",
+                Triggers =
+                {
+                    new Scheduler.Core.Models.TriggerDto
+                    {
+                        TriggerName = "old-trigger-id",
+                        TriggerGroup = "DefaultGroup",
+                        UiTabType = "OnStartup",
+                        StartupDelaySeconds = 15
+                    }
+                }
+            });
+
+            var vm = AddJobViewModel.CreateForDuplicate(source, "SrcJob - 複本");
+            var window = new AddJobWindow(vm);
+            Assert.True(vm.IsCreationMode);
+            Assert.Equal("建立新排程", vm.WindowTitle);
+            Assert.Equal("SrcJob - 複本", vm.JobName);
+            Assert.NotEqual("old-trigger-id", vm.Triggers[0].TriggerName);
+            window.Close();
+        });
+    }
 }

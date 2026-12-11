@@ -494,6 +494,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         DisableJobCommand.NotifyCanExecuteChanged();
         EnableJobCommand.NotifyCanExecuteChanged();
         EditJobCommand.NotifyCanExecuteChanged();
+        DuplicateJobCommand.NotifyCanExecuteChanged();
         DeleteJobCommand.NotifyCanExecuteChanged();
         ViewLogsCommand.NotifyCanExecuteChanged();
         ExportSelectedJobCommand.NotifyCanExecuteChanged();
@@ -521,6 +522,50 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (window.ShowDialog() == true)
         {
             _ = LoadJobsAsync(); // Reload jobs after addition
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasSelectedJob))]
+    private void DuplicateJob()
+    {
+        if (SelectedJob == null) return;
+        var suggestedName = GenerateDuplicateName(
+            SelectedJob.JobName,
+            SelectedJob.JobGroup,
+            Jobs.Select(j => (j.JobGroup, j.JobName)));
+        var vm = AddJobViewModel.CreateForDuplicate(SelectedJob, suggestedName, _apiService);
+        var window = new AddJobWindow(vm);
+        if (window.ShowDialog() == true)
+        {
+            _ = LoadJobsAsync();
+        }
+    }
+
+    public static string GenerateDuplicateName(
+        string sourceName,
+        string sourceGroup,
+        IEnumerable<(string Group, string Name)> existingJobs)
+    {
+        var sameGroupNames = existingJobs
+            .Where(x => string.Equals(x.Group, sourceGroup, StringComparison.OrdinalIgnoreCase))
+            .Select(x => x.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var candidate = $"{sourceName} - 複本";
+        if (!sameGroupNames.Contains(candidate))
+        {
+            return candidate;
+        }
+
+        int index = 2;
+        while (true)
+        {
+            var numbered = $"{sourceName} - 複本 ({index})";
+            if (!sameGroupNames.Contains(numbered))
+            {
+                return numbered;
+            }
+            index++;
         }
     }
 

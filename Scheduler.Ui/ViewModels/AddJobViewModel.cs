@@ -164,66 +164,84 @@ public partial class AddJobViewModel : ObservableObject
         if (existingJob != null)
         {
             IsEditMode = true;
-            JobName = existingJob.JobName;
-            JobGroup = existingJob.JobGroup;
-            Description = existingJob.Description ?? string.Empty;
-            FileName = existingJob.FileName ?? string.Empty;
-            Arguments = existingJob.Arguments ?? string.Empty;
-            WorkingDirectory = existingJob.WorkingDirectory ?? string.Empty;
-            if (existingJob.MaxRunTimeSeconds.HasValue)
-            {
-                HasMaxRunTime = true;
-                int secs = existingJob.MaxRunTimeSeconds.Value;
-                if (secs >= 86400 && secs % 86400 == 0) { MaxRunTimeValue = secs / 86400; MaxRunTimeUnitIndex = 3; }
-                else if (secs >= 3600 && secs % 3600 == 0) { MaxRunTimeValue = secs / 3600; MaxRunTimeUnitIndex = 2; }
-                else if (secs >= 60 && secs % 60 == 0) { MaxRunTimeValue = secs / 60; MaxRunTimeUnitIndex = 1; }
-                else { MaxRunTimeValue = System.Math.Max(1, secs); MaxRunTimeUnitIndex = 0; }
-            }
-            MisfireActionFireAndProceed = existingJob.MisfireActionFireAndProceed;
-            MisfireGraceMinutes = existingJob.MisfireGraceMinutes;
-            RetryCount = existingJob.RetryCount;
-            RetryDelaySeconds = existingJob.RetryDelaySeconds;
-            IsHidden = existingJob.IsHidden;
-            MaxOutputKB = existingJob.MaxOutputKB ?? 16;
-            OutputEncoding = string.IsNullOrWhiteSpace(existingJob.OutputEncoding) ? "OEM" : existingJob.OutputEncoding;
-            SuccessExitCodes = string.IsNullOrWhiteSpace(existingJob.SuccessExitCodes) ? "0" : existingJob.SuccessExitCodes;
-            Author = existingJob.Author;
-            
-            SelectedConcurrency = existingJob.ConcurrencyRule switch
-            {
-                "DoNotStart" => "不要啟動新執行個體",
-                "StopExisting" => "停止現有的執行個體",
-                _ => "以平行方式執行新執行個體"
-            };
-
-            foreach(var t in existingJob.Triggers)
-            {
-                Triggers.Add(new TriggerDto
-                {
-                    TriggerName = t.TriggerName,
-                    TriggerGroup = t.TriggerGroup,
-                    Description = t.Description,
-                    CronExpression = t.CronExpression,
-                    StartAt = t.StartAt,
-                    EndAt = t.EndAt,
-                    RepeatIntervalMinutes = t.RepeatIntervalMinutes,
-                    RepeatInterval = t.RepeatInterval,
-                    RepeatIntervalUnit = t.RepeatIntervalUnit,
-                    RepeatDuration = t.RepeatDuration,
-                    RepeatDurationUnit = t.RepeatDurationUnit,
-                    WeeklyInterval = t.WeeklyInterval,
-                    DailyInterval = t.DailyInterval,
-                    StartupDelaySeconds = t.StartupDelaySeconds,
-                    UiTabType = t.UiTabType,
-                    State = t.State
-                });
-            }
-
+            CopyFromJobItem(existingJob, generateNewTriggerNames: false);
             _ = LoadLogsAsync();
         }
         else
         {
             Author = System.Environment.UserDomainName + "\\" + System.Environment.UserName;
+        }
+    }
+
+    public static AddJobViewModel CreateForDuplicate(
+        JobItemViewModel source,
+        string suggestedName,
+        SchedulerApiService? apiService = null)
+    {
+        var vm = new AddJobViewModel(existingJob: null, apiService: apiService)
+        {
+            IsEditMode = false
+        };
+        vm.CopyFromJobItem(source, generateNewTriggerNames: true);
+        vm.JobName = suggestedName;
+        return vm;
+    }
+
+    private void CopyFromJobItem(JobItemViewModel source, bool generateNewTriggerNames)
+    {
+        JobName = source.JobName;
+        JobGroup = source.JobGroup;
+        Description = source.Description ?? string.Empty;
+        FileName = source.FileName ?? string.Empty;
+        Arguments = source.Arguments ?? string.Empty;
+        WorkingDirectory = source.WorkingDirectory ?? string.Empty;
+        if (source.MaxRunTimeSeconds.HasValue)
+        {
+            HasMaxRunTime = true;
+            int secs = source.MaxRunTimeSeconds.Value;
+            if (secs >= 86400 && secs % 86400 == 0) { MaxRunTimeValue = secs / 86400; MaxRunTimeUnitIndex = 3; }
+            else if (secs >= 3600 && secs % 3600 == 0) { MaxRunTimeValue = secs / 3600; MaxRunTimeUnitIndex = 2; }
+            else if (secs >= 60 && secs % 60 == 0) { MaxRunTimeValue = secs / 60; MaxRunTimeUnitIndex = 1; }
+            else { MaxRunTimeValue = System.Math.Max(1, secs); MaxRunTimeUnitIndex = 0; }
+        }
+        MisfireActionFireAndProceed = source.MisfireActionFireAndProceed;
+        MisfireGraceMinutes = source.MisfireGraceMinutes;
+        RetryCount = source.RetryCount;
+        RetryDelaySeconds = source.RetryDelaySeconds;
+        IsHidden = source.IsHidden;
+        MaxOutputKB = source.MaxOutputKB ?? 16;
+        OutputEncoding = string.IsNullOrWhiteSpace(source.OutputEncoding) ? "OEM" : source.OutputEncoding;
+        SuccessExitCodes = string.IsNullOrWhiteSpace(source.SuccessExitCodes) ? "0" : source.SuccessExitCodes;
+        Author = source.Author;
+
+        SelectedConcurrency = source.ConcurrencyRule switch
+        {
+            "DoNotStart" => "不要啟動新執行個體",
+            "StopExisting" => "停止現有的執行個體",
+            _ => "以平行方式執行新執行個體"
+        };
+
+        foreach (var t in source.Triggers)
+        {
+            Triggers.Add(new TriggerDto
+            {
+                TriggerName = generateNewTriggerNames ? System.Guid.NewGuid().ToString() : t.TriggerName,
+                TriggerGroup = t.TriggerGroup,
+                Description = t.Description,
+                CronExpression = t.CronExpression,
+                StartAt = t.StartAt,
+                EndAt = t.EndAt,
+                RepeatIntervalMinutes = t.RepeatIntervalMinutes,
+                RepeatInterval = t.RepeatInterval,
+                RepeatIntervalUnit = t.RepeatIntervalUnit,
+                RepeatDuration = t.RepeatDuration,
+                RepeatDurationUnit = t.RepeatDurationUnit,
+                WeeklyInterval = t.WeeklyInterval,
+                DailyInterval = t.DailyInterval,
+                StartupDelaySeconds = t.StartupDelaySeconds,
+                UiTabType = t.UiTabType,
+                State = generateNewTriggerNames ? string.Empty : t.State
+            });
         }
     }
 
