@@ -232,6 +232,9 @@ using (var connection = new SqliteConnection(connString))
 // 3. 註冊啟動前一次性舊觸發器遷移（必須在 AddQuartzHostedService 之前，避免舊觸發器在啟動瞬間產生補跑風暴）
 builder.Services.AddHostedService<StartupLegacyTriggerMigrationService>();
 
+// 3a. 停用資料庫備份時，於 Quartz 啟動前移除先前保存的備份排程
+builder.Services.AddHostedService<DisabledBackupCleanupService>();
+
 // 3b. 註冊 API 啟動時觸發服務（StartAsync 於 Quartz 啟動前清理殘留 SystemStartup 觸發器，ApplicationStarted 時再排入一次性啟動觸發器）
 builder.Services.AddSingleton<StartupTriggerService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<StartupTriggerService>());

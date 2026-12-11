@@ -311,6 +311,70 @@ public sealed class DatabaseBackupTests
     }
 
     [Fact]
+    public async Task M6_BackupDisabledAfterBeingEnabled_RemovesPersistedBackupJob()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "M6BackupTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        File.Copy(ResolveTablesSqlitePath(), Path.Combine(tempDir, "tables_sqlite.sql"));
+
+        WebApplicationFactory<Program> CreateFactory(bool enabled) => new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseEnvironment("Testing");
+                builder.UseContentRoot(tempDir);
+                builder.UseSetting("Kestrel:Endpoints:Http:Url", "http://localhost:0");
+                builder.UseSetting("DatabaseBackup:Enabled", enabled ? "true" : "false");
+                builder.ConfigureServices(services =>
+                {
+                    var eventLogDescriptors = services
+                        .Where(d => d.ServiceType == typeof(ILoggerProvider)
+                            && d.ImplementationType?.FullName?.Contains("EventLogLoggerProvider", StringComparison.Ordinal) == true)
+                        .ToList();
+                    foreach (var descriptor in eventLogDescriptors)
+                    {
+                        services.Remove(descriptor);
+                    }
+                });
+            });
+
+        try
+        {
+            var enabledFactory = CreateFactory(enabled: true);
+            try
+            {
+                _ = enabledFactory.CreateClient();
+                var scheduler = await enabledFactory.Services.GetRequiredService<ISchedulerFactory>().GetScheduler();
+                Assert.NotEmpty(await scheduler.GetTriggersOfJob(SystemJobs.DatabaseBackupJobKey));
+            }
+            finally
+            {
+                await ShutdownFactoryAsync(enabledFactory);
+                Quartz.Logging.LogContext.SetCurrentLogProvider(NullLoggerFactory.Instance);
+                SqliteConnection.ClearAllPools();
+            }
+
+            var disabledFactory = CreateFactory(enabled: false);
+            try
+            {
+                _ = disabledFactory.CreateClient();
+                var scheduler = await disabledFactory.Services.GetRequiredService<ISchedulerFactory>().GetScheduler();
+                Assert.False(await scheduler.CheckExists(SystemJobs.DatabaseBackupJobKey));
+                Assert.Empty(await scheduler.GetTriggersOfJob(SystemJobs.DatabaseBackupJobKey));
+            }
+            finally
+            {
+                await ShutdownFactoryAsync(disabledFactory);
+                Quartz.Logging.LogContext.SetCurrentLogProvider(NullLoggerFactory.Instance);
+                SqliteConnection.ClearAllPools();
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
     public async Task F1_BackupDisabledInConfig_DoesNotRegisterSystemBackupTrigger()
     {
         string tempDir = Path.Combine(Path.GetTempPath(), "F1DisabledTests", Guid.NewGuid().ToString("N"));
