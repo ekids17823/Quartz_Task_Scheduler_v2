@@ -340,7 +340,7 @@ public partial class EditTriggerViewModel : ObservableObject
             {
                 HasRepeatDuration = true;
                 RepeatDuration = Math.Max(1, existing.RepeatDuration.Value);
-                if (existing.RepeatDurationUnit == "Minute") RepeatDurationUnitIndex = 0;
+                if (existing.RepeatDurationUnit is null or "" or "Minute") RepeatDurationUnitIndex = 0;
                 else if (existing.RepeatDurationUnit == "Hour") RepeatDurationUnitIndex = 1;
                 else RepeatDurationUnitIndex = 2;
             }

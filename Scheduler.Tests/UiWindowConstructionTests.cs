@@ -57,6 +57,15 @@ public sealed partial class UiWindowConstructionTests
     });
 
     [Fact]
+    public void c3c_DefaultDuration_OnSta() => RunOnSta(() =>
+    {
+        using var api = new SchedulerApiService("http://127.0.0.1:1/");
+        var vm = new EditTriggerViewModel(new TriggerDto { UiTabType = "Daily",
+            CronExpression = "0 0 9 * * ?", RepeatInterval = 1, RepeatDuration = 10 }, api);
+        Assert.Equal("Minute", vm.ToDto().RepeatDurationUnit);
+    });
+
+    [Fact]
     public void s10_NineResults_OnSta() => RunOnSta(() =>
     {
         using var api = new SchedulerApiService("http://127.0.0.1:1/");
