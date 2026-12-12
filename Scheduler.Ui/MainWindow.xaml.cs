@@ -236,6 +236,9 @@ namespace Scheduler.Ui
 
             UiSettingsStore.ApplyColumns(JobsDataGrid, layout.Columns, nonHideableHeader: "名稱");
 
+            // WPF 只能凍結最左側欄位，保留使用者已儲存的其他順序。
+            JobsDataGrid.FrozenColumnCount = JobsDataGrid.Columns[0].DisplayIndex <= 0 ? 1 : 0;
+
             if (!string.IsNullOrWhiteSpace(layout.SortColumn) &&
                 Enum.TryParse<ListSortDirection>(layout.SortDirection, true, out var dir))
             {
@@ -309,7 +312,7 @@ namespace Scheduler.Ui
         private void RebuildColumnVisibilityMenu(ContextMenu menu)
         {
             menu.Items.Clear();
-            foreach (var col in JobsDataGrid.Columns)
+            foreach (var col in JobsDataGrid.Columns.OrderBy(c => c.DisplayIndex))
             {
                 var header = col.Header?.ToString();
                 if (string.IsNullOrWhiteSpace(header))

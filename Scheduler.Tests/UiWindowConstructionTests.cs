@@ -67,6 +67,74 @@ public sealed class UiWindowConstructionTests
         StaDispatcher.Value.Invoke(action);
     }
 
+    [Theory]
+    [InlineData(1280, 672)]
+    [InlineData(2048, 1104)]
+    public async Task u1_KeyColumnsRemainReadableAndRestoreWidths_OnSta(int width, int height)
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var directory = Directory.CreateTempSubdirectory();
+            var store = new UiSettingsStore(Path.Combine(directory.FullName, "ui-settings.json"));
+            var area = new Rect(0, 0, width, height);
+            var headers = new[] { "名稱", "群組", "狀態", "下次執行時間", "上次執行結果" };
+            var minimum = new double[] { 152, 96, 80, 168, 144 };
+            try
+            {
+                for (int pass = 0; pass < 3; pass++)
+                {
+                    var window = new MainWindow(store);
+                    try
+                    {
+                        WindowPlacementHelper.ApplyWorkArea(window, new Rect(0, 0, 1600, 900), area, area);
+                        var grid = (DataGrid)window.FindName("JobsDataGrid");
+                        window.Show();
+                        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                        var model = (MainViewModel)window.DataContext;
+                        model.ApplyJobsSnapshot(new[]
+                        {
+                            new JobInfo { JobName = "訂單同步", JobGroup = "資料交換", State = "就緒" },
+                            new JobInfo { JobName = "舊版備份", JobGroup = "備份", State = "已停用", LastRunResult = "失敗 (7)" }
+                        });
+                        window.UpdateLayout();
+                        Assert.Equal(headers, grid.Columns.Take(5).Select(c => c.Header));
+                        Assert.Equal("描述", grid.Columns.Last().Header);
+                        Assert.Equal(pass == 2 ? 0 : 1, grid.FrozenColumnCount);
+                        for (int i = 0; i < headers.Length; i++)
+                        {
+                            Assert.Equal(minimum[i], grid.Columns[i].MinWidth);
+                            Assert.True(grid.Columns[i].ActualWidth >= minimum[i]);
+                        }
+                        foreach (var value in new[] { "訂單同步", "資料交換", "已停用", "失敗 (7)" })
+                        {
+                            var cell = Assert.Single(FindVisualChildren<TextBlock>(grid), t => t.Text == value);
+                            var text = new FormattedText(value, System.Globalization.CultureInfo.CurrentCulture,
+                                cell.FlowDirection, new Typeface(cell.FontFamily, cell.FontStyle, cell.FontWeight, cell.FontStretch),
+                                cell.FontSize, cell.Foreground, VisualTreeHelper.GetDpi(cell).PixelsPerDip);
+                            Assert.True(cell.IsVisible && cell.ActualWidth >= text.Width - 1,
+                                $"{pass} {value} {cell.ActualWidth} / {text.Width}");
+                        }
+                        if (pass == 1)
+                        {
+                            grid.Columns[0].Width = new DataGridLength(240);
+                            grid.Columns[1].DisplayIndex = 0;
+                            window.UpdateLayout();
+                        }
+                        if (pass == 2)
+                        {
+                            Assert.Equal(240, grid.Columns[0].Width.Value, 0);
+                            Assert.Equal(1, grid.Columns[0].DisplayIndex);
+                        }
+                    }
+                    finally { window.Close(); }
+                    if (pass == 0)
+                        store.Update(data => data.MainWindow.Columns.ForEach(c => c.Width = 22));
+                }
+            }
+            finally { directory.Delete(true); }
+        });
+    }
+
     [Fact]
     public void m6_PlacementFitsDefaultAndSavedBoundsOnAllWorkAreas_OnSta()
     {

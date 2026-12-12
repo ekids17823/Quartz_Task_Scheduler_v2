@@ -298,13 +298,11 @@
                     </DataGrid.Resources>
                     
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="名稱" Binding="{Binding JobName}" Width="150" ElementStyle="{StaticResource CellTextStyle}"/>
-                        <DataGridTextColumn Header="群組" Binding="{Binding JobGroup}" Width="140" ElementStyle="{StaticResource CellTextStyle}"/>
-                        <DataGridTextColumn Header="狀態" Binding="{Binding State}" Width="80" ElementStyle="{StaticResource StateCellTextStyle}"/>
-                        <DataGridTextColumn Header="觸發程序" Binding="{Binding TriggerDescription}" Width="310" ElementStyle="{StaticResource CellTextStyle}"/>
-                        <DataGridTextColumn Header="下次執行時間" Binding="{Binding NextFireTimeDisplay}" SortMemberPath="NextFireTime" Width="275" ElementStyle="{StaticResource CellTextStyle}"/>
-                        <DataGridTextColumn Header="上次執行時間" Binding="{Binding PreviousFireTime, StringFormat=\{0:yyyy/MM/dd HH:mm:ss\}, TargetNullValue='無'}" Width="160" ElementStyle="{StaticResource CellTextStyle}"/>
-                        <DataGridTemplateColumn Header="上次執行結果" SortMemberPath="LastRunResult" Width="210">
+                        <DataGridTextColumn Header="名稱" Binding="{Binding JobName}" Width="152" MinWidth="152" ElementStyle="{StaticResource CellTextStyle}"/>
+                        <DataGridTextColumn Header="群組" Binding="{Binding JobGroup}" Width="140" MinWidth="96" ElementStyle="{StaticResource CellTextStyle}"/>
+                        <DataGridTextColumn Header="狀態" Binding="{Binding State}" Width="80" MinWidth="80" ElementStyle="{StaticResource StateCellTextStyle}"/>
+                        <DataGridTextColumn Header="下次執行時間" Binding="{Binding NextFireTimeDisplay}" SortMemberPath="NextFireTime" Width="275" MinWidth="168" ElementStyle="{StaticResource CellTextStyle}"/>
+                        <DataGridTemplateColumn Header="上次執行結果" SortMemberPath="LastRunResult" Width="210" MinWidth="144">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate DataType="{x:Type vm:JobItemViewModel}">
                                     <Grid Margin="10,0,10,0" VerticalAlignment="Center">
@@ -371,9 +369,11 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="觸發程序" Binding="{Binding TriggerDescription}" Width="310" ElementStyle="{StaticResource CellTextStyle}"/>
+                        <DataGridTextColumn Header="上次執行時間" Binding="{Binding PreviousFireTime, StringFormat=\{0:yyyy/MM/dd HH:mm:ss\}, TargetNullValue='無'}" Width="160" ElementStyle="{StaticResource CellTextStyle}"/>
                         <DataGridTextColumn Header="作者" Binding="{Binding Author}" Width="150" ElementStyle="{StaticResource CellTextStyle}" />
                         <DataGridTextColumn Header="建立日期" Binding="{Binding CreationDate, StringFormat=\{0:yyyy/MM/dd HH:mm:ss\}}" Width="160" ElementStyle="{StaticResource CellTextStyle}" />
-                        <DataGridTextColumn Header="描述" Binding="{Binding DisplayDescription}" Width="*" MinWidth="200" ElementStyle="{StaticResource CellTextStyle}"/>
+                        <DataGridTextColumn Header="描述" Binding="{Binding DisplayDescription}" Width="200" MinWidth="200" ElementStyle="{StaticResource CellTextStyle}"/>
                     </DataGrid.Columns>
                 </DataGrid>
                     </Border>

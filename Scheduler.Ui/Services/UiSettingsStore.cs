@@ -219,7 +219,7 @@ public sealed class UiSettingsStore
 
             if (setting.Width > 20)
             {
-                col.Width = new DataGridLength(setting.Width);
+                col.Width = new DataGridLength(Math.Max(col.MinWidth, setting.Width));
             }
 
             if (!string.Equals(header, nonHideableHeader, StringComparison.Ordinal))
