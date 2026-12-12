@@ -12,6 +12,7 @@ using Scheduler.Core.Models;
 using Scheduler.Ui;
 using Scheduler.Ui.Services;
 using Scheduler.Ui.ViewModels;
+using Wpf.Ui.Appearance;
 using Xunit;
 using SymbolRegular = Wpf.Ui.Controls.SymbolRegular;
 
@@ -1228,6 +1229,87 @@ public sealed class UiWindowConstructionTests
                 if (window.DataContext is MainViewModel vm) await vm.DisposeAsync();
                 window.Close();
                 File.Delete(store.FilePath);
+            }
+        });
+    }
+
+    [Fact]
+    public async Task u23_OpenWindowsFollowSystemTheme_OnSta()
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var app = (App)Application.Current;
+            using var api = new SchedulerApiService("http://127.0.0.1:1/");
+            var directory = Directory.CreateTempSubdirectory();
+            var store = new UiSettingsStore(Path.Combine(directory.FullName, "ui-settings.json"));
+            var job = new JobItemViewModel { JobGroup = "G", JobName = "Demo" };
+            var windows = new List<Window>();
+
+            void CheckTheme(ApplicationTheme theme)
+            {
+                Assert.Equal(theme, ApplicationThemeManager.GetAppTheme());
+                bool dark = theme == ApplicationTheme.Dark;
+                foreach (var window in windows)
+                {
+                    Assert.True(window.IsLoaded);
+                    var background = Assert.IsType<SolidColorBrush>(window.Background).Color;
+                    var foreground = Assert.IsType<SolidColorBrush>(window.Foreground).Color;
+                    Assert.True(background.A == 0 || dark == (Luminance(background) < 0.2),
+                        $"{window.GetType().Name} {theme} background {background}");
+                    Assert.True(dark == (Luminance(foreground) > 0.5),
+                        $"{window.GetType().Name} {theme} foreground {foreground}");
+                    Assert.Equal(dark, Luminance(Assert.IsType<SolidColorBrush>(window.FindResource("PanelBrush")).Color) < 0.2);
+                    if (window is LogViewerWindow)
+                    {
+                        // The detailed system log is embedded in LogDetail.
+                        var detail = Assert.IsType<Scheduler.Ui.Controls.LogDetail>(window.FindName("DetailsView"));
+                        var error = Assert.Single(FindVisualChildren<TextBlock>(detail),
+                            t => t.GetBindingExpression(TextBlock.TextProperty)?.ParentBinding.Path.Path == "Original.ErrorMessage");
+                        Assert.Same(window.FindResource("ErrorTextBrush"), error.Foreground);
+                    }
+                }
+            }
+
+            async Task Open(Window window)
+            {
+                windows.Add(window);
+                if (window != windows[0])
+                    window.Owner = windows[0];
+                window.Show();
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                CheckTheme(ApplicationTheme.Dark);
+            }
+
+            try
+            {
+                app.SyncSystemTheme(ApplicationTheme.Dark);
+                await Open(new MainWindow(store, api));
+                await Open(new AddJobWindow(new AddJobViewModel(job, api, store), store));
+                await Open(new AddJobWindow(new AddJobViewModel(null, api, store), store));
+                await Open(new EditTriggerWindow(new EditTriggerViewModel(null, api, store)));
+                await Open(new ExecutionHistoryWindow(new ExecutionHistoryViewModel(api), store));
+                await Open(new LogViewerWindow(job.JobGroup, job.JobName, api, store));
+                await Open(new SystemLogViewerWindow(api, store));
+                await Open(new TimelineWindow(new TimelineViewModel(api), store));
+                await Open(new SystemStatusWindow(new SystemStatusViewModel(api, new FakeStaStartupService(), @"C:\Demo\Scheduler.Api.exe"), store));
+                await Open(new JsonImportWindow(new JsonImportViewModel(new JobExportPackage(), api), store));
+                await Open(new WindowsImportWindow(new WindowsImportViewModel(api)));
+                await Open(new BatchResultWindow("結果", "結果", Array.Empty<string>(), api));
+                await Open(new DeleteConfirmationWindow("確認刪除", job.JobName));
+
+                foreach (var theme in new[] { ApplicationTheme.Light, ApplicationTheme.Dark })
+                {
+                    app.SyncSystemTheme(theme);
+                    await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    CheckTheme(theme);
+                }
+            }
+            finally
+            {
+                app.ApplyTheme(ApplicationTheme.Light);
+                foreach (var window in windows.AsEnumerable().Reverse())
+                    window.Close();
+                directory.Delete(true);
             }
         });
     }

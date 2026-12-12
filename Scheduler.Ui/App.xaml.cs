@@ -2,6 +2,7 @@
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using Scheduler.Ui.Services;
 using Wpf.Ui.Appearance;
 
@@ -34,6 +35,40 @@ public partial class App : Application
         else
             dictionaries[dictionaries.IndexOf(_palette)] = palette;
         _palette = palette;
+
+        // Native backdrops do not follow DynamicResource changes.
+        foreach (var window in Windows.OfType<Wpf.Ui.Controls.FluentWindow>().Where(w => w.IsLoaded))
+            WindowBackgroundManager.UpdateBackground(window, theme, window.WindowBackdropType);
+    }
+
+    private static ApplicationTheme ReadSystemTheme()
+    {
+        if (SystemParameters.HighContrast)
+            return ApplicationTheme.HighContrast;
+
+        try
+        {
+            // Windows can use different modes for the shell and applications.
+            using var key = Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            return key?.GetValue("AppsUseLightTheme") is 0 ? ApplicationTheme.Dark : ApplicationTheme.Light;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return ApplicationTheme.Light;
+        }
+    }
+
+    private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+    {
+        // SystemEvents can notify on a background thread, several times per change.
+        Dispatcher.InvokeAsync(() => SyncSystemTheme(ReadSystemTheme()));
+    }
+
+    internal void SyncSystemTheme(ApplicationTheme theme)
+    {
+        if (_palette == null || ApplicationThemeManager.GetAppTheme() != theme)
+            ApplyTheme(theme);
     }
 
     protected override void OnStartup(StartupEventArgs e)
@@ -44,7 +79,8 @@ public partial class App : Application
 
         try
         {
-            ApplyTheme(ApplicationTheme.Light);
+            SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+            SyncSystemTheme(ReadSystemTheme());
             var mainWindow = new MainWindow();
             MainWindow = mainWindow;
             mainWindow.Show();
@@ -58,6 +94,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         ApiService.Dispose();
         base.OnExit(e);
     }
