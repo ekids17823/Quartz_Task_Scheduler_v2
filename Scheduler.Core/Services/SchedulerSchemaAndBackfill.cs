@@ -93,7 +93,7 @@ public static class SchedulerSchemaAndBackfill
                     SELECT JobGroup, JobName, EventId, FireTimeUtc, IsSuccess, ExitCode, ErrorMessage,
                            ROW_NUMBER() OVER (PARTITION BY JobGroup, JobName ORDER BY FireTimeUtc DESC, Id DESC) AS rn
                     FROM JobExecutionLogs
-                    WHERE EventId IN (201, 203, 322, 323, 328, 330, 331)
+                    WHERE EventId IN (201, 203, 322, 323, 328, 330, 331, 332)
                        OR EventId IS NULL
                        OR EventId = 0
                 ),

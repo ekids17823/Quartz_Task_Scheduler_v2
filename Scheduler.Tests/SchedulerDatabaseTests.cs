@@ -8,6 +8,23 @@ namespace Scheduler.Tests;
 public sealed class SchedulerDatabaseTests
 {
     [Fact]
+    public void b2b_BackfillIncludesDisabledResult()
+    {
+        using var conn = new SqliteConnection("Data Source=:memory:");
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            CREATE TABLE JobExecutionLogs (Id INTEGER PRIMARY KEY, JobGroup, JobName, FireTimeUtc, EventId, IsSuccess, ExitCode, ErrorMessage);
+            INSERT INTO JobExecutionLogs VALUES (1,'B2','Disabled','2026-01-01',201,1,0,NULL),
+                                               (2,'B2','Disabled','2026-01-02',332,0,NULL,'disabled');
+            """;
+        cmd.ExecuteNonQuery();
+        SchedulerSchemaAndBackfill.EnsureSchemaAndBackfill(conn);
+        cmd.CommandText = "SELECT LastResultEventId FROM JobRunSummary";
+        Assert.Equal(332L, cmd.ExecuteScalar());
+    }
+
+    [Fact]
     public void CreateMaintenanceConnection_IsPrivateNonPooledAndUsesShortBusyTimeout()
     {
         var contentRoot = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
