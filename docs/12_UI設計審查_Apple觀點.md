@@ -145,7 +145,7 @@
 |4|U-14 歷程頁隱藏進階開關|完成 `fc5bf43`|`u14_HistorySkipsAdvancedToggleAndKeepsPreference_OnSta`||
 |4|U-15 Esc 取消一致|完成 `f8e487d`|`u15_EscapeClosesCalendarBeforeDialog_OnSta`||
 |4|U-16 執行紀錄查詢合併按鈕|完成 `fa2f024`|`u16_SearchShortcutsShareQueryAndPaging_OnSta`||
-|4|U-17 管理記錄標題與選取|完成 `0f56863`|`u17_AuditDetailsFollowUniqueIdAcrossRefresh_OnSta`||
+|4|U-17 管理記錄標題與選取|完成 `0f56863`|`u17_AuditDetailsFollowUniqueIdAcrossRefresh_OnSta`|完整 dotnet test：340 通過、0 失敗、0 略過。隔離耐久測試（50 排程 × 每 10 秒 × 10 分鐘）：第 2～10 分鐘私有記憶體 81.2 → 85.0 MB（+3.8 MB），Handle 719、705、690、649、810，無持續成長，database is locked 0 次，抽查 Trial1 事件 201 共 62 筆。|
 |5|U-19 系統狀態動作按鈕|未開始|||
 |5|U-20 Windows 匯入主次按鈕|未開始|||
 |5|U-21 批次結果分組|未開始|||
