@@ -282,6 +282,13 @@ public sealed class JobRenameService : IJobRenameService
         foreach (var (oldTrigger, oldState) in triggerSnapshots)
         {
             var cloned = CloneTriggerForNewJob(oldTrigger, oldKey, newKey, originalTriggerNames);
+            if (cloned.Key.Group == SystemJobs.SystemStartupTriggerGroup &&
+                !cloned.Key.Equals(oldTrigger.Key) && await scheduler.CheckExists(cloned.Key, cancellationToken))
+            {
+                cloned = cloned.GetTriggerBuilder()
+                    .WithIdentity($"{cloned.Key.Name}_{Guid.NewGuid():N}", cloned.Key.Group)
+                    .Build();
+            }
             clonedTriggers.Add((cloned, oldState));
         }
 

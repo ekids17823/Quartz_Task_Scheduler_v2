@@ -92,6 +92,7 @@ public sealed class StartupTriggerService : IHostedService
 
             var jobKeys = await scheduler.GetJobKeys(GroupMatcher<JobKey>.AnyGroup(), _applicationLifetime.ApplicationStopping);
             int scheduledCount = 0;
+            var triggerNames = new HashSet<string>(StringComparer.Ordinal);
 
             foreach (var jobKey in jobKeys.OrderBy(k => k.Group).ThenBy(k => k.Name))
             {
@@ -126,6 +127,9 @@ public sealed class StartupTriggerService : IHostedService
                 {
                     int delaySeconds = Math.Clamp(dto.StartupDelaySeconds ?? 30, 0, 3600);
                     var triggerName = $"{jobKey.Group}_{jobKey.Name}_{dto.TriggerName}";
+                    // 群組、工作與觸發器名稱本身都可含底線。
+                    while (!triggerNames.Add(triggerName))
+                        triggerName += $"_{Guid.NewGuid():N}";
                     var trigger = TriggerBuilder.Create()
                         .WithIdentity(triggerName, SystemJobs.SystemStartupTriggerGroup)
                         .ForJob(jobKey)

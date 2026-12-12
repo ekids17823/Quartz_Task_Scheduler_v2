@@ -31,6 +31,55 @@ public sealed class StartupTriggerTests
     }
 
     [Fact]
+    public async Task b2c_StartupIdentityCollisionDoesNotSkipOtherJobs()
+    {
+        var root = Directory.CreateTempSubdirectory("B2Startup");
+        try
+        {
+            File.Copy(ResolveTablesSqlitePath(), Path.Combine(root.FullName, "tables_sqlite.sql"));
+            await using (var first = CreateTempFactory(root.FullName))
+            {
+                using var client = first.CreateClient();
+                using var firstLog = first.Services.GetServices<ILoggerProvider>().OfType<ScheduleExecutionFileLoggerProvider>().SingleOrDefault();
+                foreach (var (group, name) in new[] { ("A_B", "C"), ("A", "B_C"), ("Z", "Last") })
+                {
+                    var req = CreateOnStartupRequest(name, 1);
+                    req.JobName = name;
+                    req.JobGroup = group;
+                    req.Triggers[0].TriggerName = "Boot";
+                    req.Triggers[0].TriggerGroup = group;
+                    (await client.PostAsJsonAsync("/api/jobs", req)).EnsureSuccessStatusCode();
+                }
+                await ShutdownSchedulerAsync(first.Services);
+            }
+            Quartz.Logging.LogContext.SetCurrentLogProvider(NullLoggerFactory.Instance);
+            SqliteConnection.ClearAllPools();
+            await using var second = CreateTempFactory(root.FullName);
+            using var restarted = second.CreateClient();
+            using var secondLog = second.Services.GetServices<ILoggerProvider>().OfType<ScheduleExecutionFileLoggerProvider>().SingleOrDefault();
+            await second.Services.GetRequiredService<StartupTriggerService>().SchedulingCompletedTask.WaitAsync(TimeSpan.FromSeconds(10));
+            foreach (var path in new[] { "A/B_C", "A_B/C", "Z/Last" })
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                List<JobLogEntry>? logs;
+                do
+                {
+                    await Task.Delay(100);
+                    logs = await restarted.GetFromJsonAsync<List<JobLogEntry>>($"/api/jobs/{path}/logs");
+                } while (sw.Elapsed < TimeSpan.FromSeconds(6) && !logs!.Any(l => l.EventId == 201));
+                Assert.Single(logs!, l => l.EventId == 201);
+            }
+            await ShutdownSchedulerAsync(second.Services);
+        }
+        finally
+        {
+            Quartz.Logging.LogContext.SetCurrentLogProvider(NullLoggerFactory.Instance);
+            SqliteConnection.ClearAllPools();
+            root.Delete(true);
+        }
+    }
+
+    [Fact]
     public async Task F5_OnStartupTrigger_FiresOnceAfterApiStart_WithEvent107Message()
     {
         string tempDir = Path.Combine(Path.GetTempPath(), "F5StartupFireTests", Guid.NewGuid().ToString("N"));
