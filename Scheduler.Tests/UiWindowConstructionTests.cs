@@ -3204,4 +3204,45 @@ public sealed class UiWindowConstructionTests
             }
         });
     }
+
+    [Theory]
+    [InlineData(1280, 672)]
+    [InlineData(2048, 1104)]
+    public async Task u13_RetryDelayAndAdvancedValuesSurviveToggle_OnSta(int width, int height)
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var directory = Directory.CreateTempSubdirectory();
+            var store = new UiSettingsStore(Path.Combine(directory.FullName, "ui-settings.json"));
+            var area = new Rect(0, 0, width, height);
+            var model = new AddJobViewModel(null, null, store);
+            var window = new AddJobWindow(model, store);
+            try
+            {
+                WindowPlacementHelper.ApplyWorkArea(window, new Rect(0, 0, 900, 780), area, area);
+                window.Show();
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                model.SelectedTabIndex = 3;
+                model.ShowAdvancedSettings = true;
+                model.SuccessExitCodes = "0,7";
+                var delay = (TextBox)window.FindName("RetryDelaySecondsInput");
+                Assert.False(delay.IsEnabled);
+                model.ShowAdvancedSettings = false;
+                model.RetryCount = 1;
+                Assert.True(delay.IsEnabled);
+                Assert.Equal("60", delay.Text);
+                model.ShowAdvancedSettings = true;
+                Assert.Equal("0,7", model.SuccessExitCodes);
+                window.UpdateLayout();
+                var save = (Button)window.FindName("SaveButton");
+                Assert.True(save.IsVisible);
+                Assert.InRange(save.TranslatePoint(new Point(0, save.ActualHeight), window).Y, 32, height);
+            }
+            finally
+            {
+                window.Close();
+                directory.Delete(true);
+            }
+        });
+    }
 }

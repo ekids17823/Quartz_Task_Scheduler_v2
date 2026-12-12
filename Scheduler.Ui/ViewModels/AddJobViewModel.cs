@@ -237,7 +237,10 @@ public partial class AddJobViewModel : ObservableObject
     private int _misfireGraceMinutes = 10;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditRetryDelay))]
     private int _retryCount = 0;
+
+    public bool CanEditRetryDelay => RetryCount > 0;
 
     [ObservableProperty]
     private int _retryDelaySeconds = 60;
