@@ -5,7 +5,7 @@
         xmlns:local="clr-namespace:Scheduler.Ui.Controls"
         Title="新增/編輯觸發程序" Height="760" Width="840"
         Icon="pack://application:,,,/Scheduler.Ui;component/Assets/scheduler-ui.ico"
-        WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResize" MinWidth="600" MinHeight="360"
         ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica" WindowCornerPreference="Round">
 
     <ui:FluentWindow.Resources>
@@ -26,13 +26,18 @@
         
         <Grid Grid.Row="1" Margin="20,0,20,20">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        
+        <ScrollViewer x:Name="TriggerEditorScroll" VerticalScrollBarVisibility="Auto">
+        <Grid MinHeight="{Binding ViewportHeight, ElementName=TriggerEditorScroll}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*" MinHeight="165"/>
+        </Grid.RowDefinitions>
+
         <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,15">
             <TextBlock Text="開始工作(G): " VerticalAlignment="Center"/>
             <ComboBox SelectedIndex="0" Width="250" Margin="10,0,0,0">
@@ -241,8 +246,11 @@
             <ListBox ItemsSource="{Binding PreviewTimes}" FontFamily="Consolas" FontSize="12"/>
         </GroupBox>
 
+        </Grid>
+        </ScrollViewer>
+
         <!-- 按鈕 -->
-        <Grid Grid.Row="4">
+        <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>

@@ -10,6 +10,8 @@ public partial class App : Application
 {
     public SchedulerApiService ApiService { get; } = new();
 
+    public App() => WindowPlacementHelper.Register();
+
     public static SchedulerApiService GetSharedApiService()
     {
         return (Current as App)?.ApiService ?? new SchedulerApiService();

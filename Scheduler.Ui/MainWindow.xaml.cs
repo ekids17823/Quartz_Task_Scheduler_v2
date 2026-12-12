@@ -217,14 +217,11 @@ namespace Scheduler.Ui
             _savedGroupPaneWidth = Math.Max(140, layout.GroupPaneWidth);
             GroupColumn.Width = new GridLength(_savedGroupPaneWidth);
 
-            Rect? desired = (layout.Left.HasValue && layout.Top.HasValue)
-                ? new Rect(layout.Left.Value, layout.Top.Value, layout.Width, layout.Height)
-                : new Rect(0, 0, layout.Width, layout.Height);
-
-            var areas = WindowPlacementHelper.GetMonitorWorkAreas(this);
+            var areas = WindowPlacementHelper.GetMonitorWorkAreas();
             Rect resolved = layout.Left.HasValue && layout.Top.HasValue
-                ? WindowPlacementHelper.ResolvePlacement(desired, areas, SystemParameters.WorkArea)
-                : WindowPlacementHelper.ResolvePlacement(null, areas, SystemParameters.WorkArea);
+                ? WindowPlacementHelper.ResolvePlacement(
+                    new Rect(layout.Left.Value, layout.Top.Value, layout.Width, layout.Height), areas, SystemParameters.WorkArea)
+                : WindowPlacementHelper.FitToWorkArea(new Rect(0, 0, layout.Width, layout.Height), SystemParameters.WorkArea, center: true);
 
             Left = resolved.Left;
             Top = resolved.Top;

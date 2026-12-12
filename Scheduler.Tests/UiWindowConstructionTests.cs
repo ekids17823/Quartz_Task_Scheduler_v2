@@ -68,6 +68,121 @@ public sealed class UiWindowConstructionTests
     }
 
     [Fact]
+    public void m6_PlacementFitsDefaultAndSavedBoundsOnAllWorkAreas_OnSta()
+    {
+        RunOnSta(() =>
+        {
+            foreach (var size in new[] { new Size(1280, 672), new Size(1366, 720), new Size(1280, 752), new Size(2560, 1392) })
+            {
+                var area = new Rect(new Point(-1300, 40), size);
+                foreach (var savedSize in new[]
+                {
+                    new Size(1600, 900), new Size(840, 760), new Size(1280, 880), new Size(900, 780),
+                    new Size(1220, 760), new Size(1180, 740), new Size(1000, 700), new Size(920, 640),
+                    new Size(1100, 600), new Size(960, 640), new Size(660, 440), new Size(340, 150),
+                    new Size(420, 210), new Size(2520, 1360)
+                })
+                {
+                    var misplaced = new Rect(new Point(area.Right - 10, area.Bottom - 10), savedSize);
+                    var output = WindowPlacementHelper.ResolvePlacement(misplaced, new[] { area }, area);
+                    Assert.True(area.Contains(output));
+                    Assert.InRange(output.Width, 1, area.Width * 0.95);
+                    Assert.InRange(output.Height, 1, area.Height * 0.95);
+                }
+            }
+        });
+    }
+
+    [Fact]
+    public async Task m6_AllWindowsKeepPrimaryButtonsInside1280x672_OnSta()
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var directory = Path.Combine(Path.GetTempPath(), $"m6-{Guid.NewGuid():N}");
+            var store = new UiSettingsStore(Path.Combine(directory, "ui-settings.json"));
+            using var api = new SchedulerApiService("http://127.0.0.1:1/");
+            var systemVm = new SystemStatusViewModel(api, new FakeStaStartupService(), @"C:\Demo\Scheduler.Api.exe");
+            var windowsImport = new WindowsImportViewModel(api);
+            windowsImport.LocalTasks.Add(new LocalWindowsTaskItemViewModel(new LocalWindowsTaskSummary { Name = "Demo" }));
+            var cases = new (Func<Window> Create, string[] Actions)[]
+            {
+                (() => new MainWindow(store), new[] { "新增排程" }),
+                (() => new AddJobWindow(new AddJobViewModel(null, api, store), store), new[] { "儲存設定", "取消" }),
+                (() => new AddJobWindow(AddJobViewModel.CreateForImportPreview(new ScheduleRequest(), api, store), store), new[] { "確定", "取消" }),
+                (() => new EditTriggerWindow(new EditTriggerViewModel(null, api, store) { ShowAdvancedSettings = true }), new[] { "確定", "取消" }),
+                (() => new WindowsImportWindow(windowsImport), new[] { "匯入", "取消" }),
+                (() => new JsonImportWindow(new JsonImportViewModel(new JobExportPackage(), api), store), new[] { "匯入", "取消" }),
+                (() => new SystemStatusWindow(systemVm, store), new[] { "重新整理" }),
+                (() => new TimelineWindow(new TimelineViewModel(api), store), new[] { "重新整理" }),
+                (() => new ExecutionHistoryWindow(new ExecutionHistoryViewModel(api), store), new[] { "查詢", "重新整理" }),
+                (() => new LogViewerWindow("Demo", "Demo", api, store), new[] { "重新整理" }),
+                (() => new SystemLogViewerWindow(api, store), new[] { "重新整理" }),
+                (() => new BatchResultWindow("結果", "結果", Array.Empty<string>()), new[] { "關閉" }),
+                (() => AddJobWindow.CreateSaveChangesPrompt(_ => { }), new[] { "儲存", "取消" }),
+                (() => MainViewModel.CreateGroupRenamePrompt("Demo", _ => { }), new[] { "確定", "取消" })
+            };
+            var workArea = new Rect(0, 0, 1280, 672);
+            var ownerBounds = new Rect(850, 350, 400, 300);
+
+            try
+            {
+                foreach (var (create, actions) in cases)
+                {
+                    var window = create();
+                    try
+                    {
+                        Assert.InRange(window.MinWidth, 0, 1240);
+                        Assert.InRange(window.MinHeight, 0, 640);
+                        var desired = new Rect(900, 500, window.Width, window.Height);
+                        var fit = WindowPlacementHelper.ApplyWorkArea(window, desired, workArea, ownerBounds);
+                        window.WindowStartupLocation = WindowStartupLocation.Manual;
+                        window.Left = fit.Left;
+                        window.Top = fit.Top;
+                        window.Show();
+                        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                        window.UpdateLayout();
+                        Assert.True(workArea.Contains(fit), window.Title);
+                        Assert.InRange(window.ActualWidth, 1, workArea.Width * 0.95);
+                        Assert.InRange(window.ActualHeight, 1, workArea.Height * 0.95);
+                        var content = (FrameworkElement)window.Content;
+                        var viewport = new Rect(0, 0, content.ActualWidth, content.ActualHeight);
+                        viewport.Inflate(0.01, 0.01); // Fractional DIP layout at scaled DPI.
+                        foreach (var action in actions)
+                        {
+                            var button = Assert.Single(FindVisualChildren<System.Windows.Controls.Primitives.ButtonBase>(content),
+                                b => b is not System.Windows.Controls.Primitives.DataGridColumnHeader
+                                    && b.IsVisible && Equals(b.Content, action));
+                            var position = button.TranslatePoint(new Point(), content);
+                            Assert.True(button.ActualWidth > 0 && button.ActualHeight > 0
+                                && viewport.Contains(new Rect(position, button.RenderSize)), $"{window.Title} / {action}");
+                        }
+                    }
+                    finally
+                    {
+                        window.Close();
+                    }
+                }
+            }
+            finally
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        });
+    }
+
+    [Fact]
+    public void m6_UiExecutableEmbedsPerMonitorV2Manifest_OnSta()
+    {
+        RunOnSta(() =>
+        {
+            var executable = Path.Combine(AppContext.BaseDirectory, "Scheduler.Ui.exe");
+            var image = System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(executable));
+            Assert.Contains("<dpiAwareness xmlns=\"http://schemas.microsoft.com/SMI/2016/WindowsSettings\">PerMonitorV2</dpiAwareness>", image);
+            Assert.Contains(">true/pm</dpiAware>", image);
+        });
+    }
+
+    [Fact]
     public void B7_MainViewModel_HasPublicParameterlessConstructor()
     {
         var ctor = typeof(MainViewModel).GetConstructor(Type.EmptyTypes);

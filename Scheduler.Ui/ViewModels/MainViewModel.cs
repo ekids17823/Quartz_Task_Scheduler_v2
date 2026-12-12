@@ -1653,7 +1653,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             Title = "重新命名群組",
             Width = 420,
-            Height = 175,
+            Height = 210,
             WindowStartupLocation = System.Windows.WindowStartupLocation.CenterOwner,
             ResizeMode = System.Windows.ResizeMode.NoResize,
             ShowInTaskbar = false
