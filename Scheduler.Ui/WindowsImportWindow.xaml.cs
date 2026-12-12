@@ -17,7 +17,7 @@ public partial class WindowsImportWindow : FluentWindow
     {
         InitializeComponent();
         DataContext = viewModel;
-        Title = viewModel.ApiService.FormatWindowTitle(Title);
+        viewModel.ApiService.TrackWindow(this, Title);
         viewModel.PropertyChanged += PreviewStateChanged;
         Closed += (_, _) => viewModel.PropertyChanged -= PreviewStateChanged;
     }

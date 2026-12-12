@@ -1053,6 +1053,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             Owner = System.Windows.Application.Current?.MainWindow
         };
+        _apiService.TrackWindow(dialog, "確認刪除");
         return dialog.ShowDialog() == true;
     }
 
@@ -1663,7 +1664,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         string? result = null;
         var prompt = CreateGroupRenamePrompt(currentGroup, value => result = value);
-        prompt.Title = _apiService.FormatWindowTitle(prompt.Title);
+        _apiService.TrackWindow(prompt, prompt.Title);
         prompt.Owner = System.Windows.Application.Current?.MainWindow;
         prompt.ShowDialog();
         return result;

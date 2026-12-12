@@ -19,7 +19,7 @@ public partial class SystemStatusWindow : FluentWindow
         _settingsStore = settingsStore ?? UiSettingsStore.Default;
         InitializeComponent();
         DataContext = viewModel;
-        Title = viewModel.ApiService.FormatWindowTitle(Title);
+        viewModel.ApiService.TrackWindow(this, Title);
         UiSettingsStore.ApplyWindowSize(this, _settingsStore, "SystemStatusWindow");
         Closed += (_, _) => UiSettingsStore.SaveWindowSize(this, _settingsStore, "SystemStatusWindow");
     }

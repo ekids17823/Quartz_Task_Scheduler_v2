@@ -12,8 +12,63 @@ public class SchedulerApiService : IDisposable
 {
     private readonly HttpClient _httpClient;
     public string BaseUrl => _httpClient.BaseAddress?.ToString() ?? "Unknown";
+    internal InstanceInfo? Instance { get; private set; }
+    internal event Action? InstanceChanged;
+    private int _revision;
+
+    internal void SetInstance(InstanceInfo? instance)
+    {
+        _revision++;
+        if (Instance == instance) return;
+        Instance = instance;
+        InstanceChanged?.Invoke();
+    }
+
+    internal async Task RefreshInstanceAsync()
+    {
+        var revision = _revision;
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var response = await _httpClient.GetAsync("api/admin/instance", timeout.Token);
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                if (revision == _revision) SetInstance(null);
+                return;
+            }
+            response.EnsureSuccessStatusCode();
+            var info = await response.Content.ReadFromJsonAsync<InstanceInfo>(cancellationToken: timeout.Token);
+            if (revision == _revision && info != null && !string.IsNullOrWhiteSpace(info.EffectiveDisplayName)
+                && Core.Constants.InstanceColors.Palette.ContainsKey(info.AccentColor ?? ""))
+                SetInstance(info);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException
+            or System.Text.Json.JsonException or ObjectDisposedException)
+        {
+            // Preserve the last successful response while offline.
+        }
+    }
+
+    internal void TrackWindow(System.Windows.Window window, string caption, Action? changed = null)
+    {
+        void Update()
+        {
+            if (changed == null) window.Title = FormatWindowTitle(caption);
+            else changed();
+            var brush = Instance == null ? null : InstanceVisuals.BrushFor(Instance.AccentColor);
+            window.TaskbarItemInfo ??= new();
+            window.TaskbarItemInfo.Overlay = brush == null ? null : InstanceVisuals.Overlay(brush);
+            if (window is MainWindow main) main.UpdateIdentity(Instance?.EffectiveDisplayName, brush);
+        }
+
+        Update();
+        InstanceChanged += Update;
+        window.Closed += (_, _) => InstanceChanged -= Update;
+    }
+
     public string FormatWindowTitle(string caption)
     {
+        if (Instance != null) return $"{Instance.EffectiveDisplayName} — {caption}";
         var endpoint = _httpClient.BaseAddress;
         return endpoint == null ? caption : $"{endpoint.Port} · {endpoint.Host} — {caption}";
     }

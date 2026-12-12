@@ -26,6 +26,7 @@ public partial class AddJobWindow : FluentWindow
         _settingsStore = settingsStore ?? UiSettingsStore.Default;
         InitializeComponent();
         DataContext = viewModel;
+        viewModel.ApiService.TrackWindow(this, "", viewModel.RefreshTitle);
         viewModel.RequestScrollHistoryOutputToTop += OnRequestScrollHistoryOutputToTop;
         UiSettingsStore.ApplyWindowSize(this, _settingsStore, "AddJobWindow", HistoryLogsGrid);
         Closed += (_, _) =>
@@ -93,7 +94,7 @@ public partial class AddJobWindow : FluentWindow
         var result = System.Windows.MessageBoxResult.Cancel;
         var prompt = CreateSaveChangesPrompt(value => result = value);
         if (owner.DataContext is AddJobViewModel model)
-            prompt.Title = model.ApiService.FormatWindowTitle(prompt.Title);
+            model.ApiService.TrackWindow(prompt, prompt.Title);
         prompt.Owner = owner;
         prompt.ShowDialog();
         return result;

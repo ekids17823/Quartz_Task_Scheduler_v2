@@ -23,7 +23,7 @@ public partial class TimelineWindow : FluentWindow
         _settingsStore = settingsStore ?? UiSettingsStore.Default;
         InitializeComponent();
         DataContext = viewModel;
-        Title = viewModel.ApiService.FormatWindowTitle(Title);
+        viewModel.ApiService.TrackWindow(this, Title);
         UiSettingsStore.ApplyWindowSize(this, _settingsStore, "TimelineWindow");
 
         _nowLineTimer = new DispatcherTimer

@@ -48,9 +48,12 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <StackPanel Grid.Column="0">
-                    <ui:TextBlock FontTypography="Title" Text="排程總覽" Margin="0,0,0,5"/>
-                </StackPanel>
+                <DockPanel Grid.Column="0" Margin="0,0,16,5">
+                    <ui:TextBlock FontTypography="Title" Text="排程總覽"/>
+                    <Ellipse x:Name="InstanceDot" Width="12" Height="12" Margin="16,0,8,0" Visibility="Collapsed"/>
+                    <TextBlock x:Name="InstanceLabel" VerticalAlignment="Center" FontWeight="SemiBold"
+                               FontSize="16" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                </DockPanel>
                 <!-- API 連線狀態燈號 -->
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,5,0">
                     <TextBlock Text="{Binding ApiHostName}" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>

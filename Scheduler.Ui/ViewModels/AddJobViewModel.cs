@@ -202,6 +202,8 @@ public partial class AddJobViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(WindowTitle), nameof(EndpointWindowTitle))]
     private string _jobName = string.Empty;
 
+    internal void RefreshTitle() => OnPropertyChanged(nameof(EndpointWindowTitle));
+
     public string EndpointWindowTitle => _apiService.FormatWindowTitle(WindowTitle);
 
     public string WindowTitle => IsImportPreviewMode

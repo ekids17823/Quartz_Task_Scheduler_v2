@@ -21,7 +21,7 @@ public partial class ExecutionHistoryWindow : FluentWindow
         _settingsStore = settingsStore ?? UiSettingsStore.Default;
         InitializeComponent();
         DataContext = viewModel;
-        Title = viewModel.ApiService.FormatWindowTitle(Title);
+        viewModel.ApiService.TrackWindow(this, Title);
         UiSettingsStore.ApplyWindowSize(this, _settingsStore, "ExecutionHistoryWindow", ExecutionLogsGrid);
         Closed += (_, _) => UiSettingsStore.SaveWindowSize(this, _settingsStore, "ExecutionHistoryWindow", ExecutionLogsGrid);
     }

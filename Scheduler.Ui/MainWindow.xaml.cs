@@ -30,7 +30,15 @@ namespace Scheduler.Ui
             var model = new MainViewModel(apiService);
             DataContext = model;
             InitializeComponent();
-            Title = model.ApiService.FormatWindowTitle(Title);
+            model.ApiService.TrackWindow(this, Title);
+            var identityTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+            identityTimer.Tick += async (_, _) => await model.ApiService.RefreshInstanceAsync();
+            Loaded += async (_, _) =>
+            {
+                identityTimer.Start();
+                await model.ApiService.RefreshInstanceAsync();
+            };
+            Closed += (_, _) => identityTimer.Stop();
             ApplyPersistedSettings();
             InitializeColumnHeaderContextMenu();
 
@@ -61,6 +69,13 @@ namespace Scheduler.Ui
                     await viewModel.DisposeAsync();
                 }
             };
+        }
+
+        internal void UpdateIdentity(string? name, System.Windows.Media.Brush? brush)
+        {
+            InstanceLabel.Text = name ?? "";
+            InstanceDot.Fill = brush;
+            InstanceDot.Visibility = brush == null ? Visibility.Collapsed : Visibility.Visible;
         }
 
         private double _wideActionsWidth;

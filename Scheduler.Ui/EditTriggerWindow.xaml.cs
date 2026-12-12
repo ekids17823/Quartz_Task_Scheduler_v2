@@ -21,7 +21,7 @@ public partial class EditTriggerWindow : FluentWindow
             ViewModel.PreviewReady -= ShowPreview;
             ViewModel.InvalidField -= FocusInvalidField;
         };
-        Title = ViewModel.ApiService.FormatWindowTitle(Title);
+        ViewModel.ApiService.TrackWindow(this, Title);
     }
 
     private void ShowPreview()

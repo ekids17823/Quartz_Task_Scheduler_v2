@@ -20,6 +20,33 @@ namespace Scheduler.Tests;
 
 public sealed class UiWindowConstructionTests
 {
+    [Fact]
+    public void n5_WindowIdentity_UpdatesMainAndChildOnSta() => RunOnSta(() =>
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        var store = new UiSettingsStore(Path.Combine(dir.FullName, "ui-settings.json"));
+        using var api = new SchedulerApiService("http://127.0.0.1:1/");
+        var main = new MainWindow(store, api);
+        var child = new AddJobWindow(new AddJobViewModel(null, api, store), store);
+        try
+        {
+            main.Show();
+            child.Show();
+            Assert.StartsWith("1 · 127.0.0.1 — ", main.Title);
+            api.SetInstance(new InstanceInfo(Guid.NewGuid(), "報表", "紅", "報表"));
+            Assert.Equal("報表", main.InstanceLabel.Text);
+            foreach (var window in new Window[] { main, child })
+            {
+                Assert.StartsWith("報表 — ", window.Title);
+                Assert.NotNull(window.TaskbarItemInfo.Overlay);
+            }
+            api.SetInstance(null);
+            Assert.Null(main.TaskbarItemInfo.Overlay);
+            Assert.StartsWith("1 · 127.0.0.1 — ", child.Title);
+        }
+        finally { child.Close(); main.Close(); dir.Delete(true); }
+    });
+
     private static readonly Lazy<Dispatcher> StaDispatcher = new(StartStaDispatcher, isThreadSafe: true);
 
     private static Dispatcher StartStaDispatcher()
