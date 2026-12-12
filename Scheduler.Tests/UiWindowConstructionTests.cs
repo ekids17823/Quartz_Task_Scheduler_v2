@@ -20,6 +20,35 @@ namespace Scheduler.Tests;
 
 public sealed partial class UiWindowConstructionTests
 {
+    [Fact]
+    public void s1_RemoveSelection_OnSta() => RunOnSta(() =>
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        var store = new UiSettingsStore(Path.Combine(dir.FullName, "prefs.json"));
+        var registry = new ConnectionWindows(store);
+        var main = registry.Open("http://127.0.0.1:1/");
+        store.Update(data => data.Connections.Add(new SavedConnection("http://localhost:2/", "B", "", DateTime.UtcNow)));
+        var dialog = new ConnectionDialog(main, registry, true);
+        try
+        {
+            dialog.Show();
+            Assert.False(dialog.Remove.IsEnabled);
+            for (int left = 1; left >= 0; left--)
+            {
+                dialog.Saved.SelectedIndex = 0;
+                Assert.True(dialog.Remove.IsEnabled);
+                dialog.Remove.Focus();
+                dialog.Remove.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Equal(left, dialog.Saved.Items.Count);
+                Assert.Null(dialog.Saved.SelectedItem);
+                Assert.False(dialog.Remove.IsEnabled);
+                Assert.True(left == 0 ? dialog.Cancel.IsFocused : dialog.Saved.IsKeyboardFocusWithin);
+                Assert.True(main.IsVisible);
+            }
+        }
+        finally { dialog.Close(); main.Close(); dir.Delete(true); }
+    });
+
     [Theory]
     [InlineData("http://127.0.0.1:2/", " · :1", " · :2")]
     [InlineData("http://localhost:1/", " · 127.0.0.1:1", " · localhost:1")]

@@ -19,6 +19,8 @@ public partial class ConnectionDialog : Window
         {
             AddPanel.Visibility = Connect.Visibility = Visibility.Collapsed;
             Cancel.Content = "關閉";
+            Remove.IsEnabled = false;
+            Saved.SelectionChanged += (_, _) => Remove.IsEnabled = Saved.SelectedItem is SavedConnection;
             Saved.ItemsSource = connections.List();
         }
         else
@@ -41,6 +43,9 @@ public partial class ConnectionDialog : Window
         if (Saved.SelectedItem is not SavedConnection current) return;
         _connections.Remove(current.Url);
         Saved.ItemsSource = _connections.List();
+        Saved.SelectedIndex = -1;
+        if (Saved.HasItems) Saved.Focus();
+        else Cancel.Focus();
     }
 
     private bool _invalidAddress;
