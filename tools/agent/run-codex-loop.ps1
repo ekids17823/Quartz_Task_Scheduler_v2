@@ -19,13 +19,19 @@ param(
     [string]$RepoDir = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path,
     [string]$PromptFile = (Join-Path $PSScriptRoot "codex-ui-round5.prompt.md"),
     [string]$ProgressFile = "docs\12_UI設計審查_Apple觀點.md",
-    [double]$Threshold = 85,
+    [double]$Threshold = 95,
     [double]$WeeklyStop = 97,
     [int]$MaxRuns = 40,
     [int]$FallbackWaitMinutes = 30,
     [double]$ResetGraceMinutes = 2,
     [switch]$FullAccess,
-    [string]$Model,
+    [string]$Model = "gpt-6.3-astra",
+    [ValidateSet("low", "medium", "high", "xhigh")]
+    [string]$ReasoningEffort = "medium",
+    # 重置券：等待時間超過 CouponHintMinutes 且在到期前，跳出桌面通知提醒可以使用
+    [datetime]$CouponExpiry = [datetime]"2026-12-13 05:39",
+    [int]$CouponHintMinutes = 90,
+    [switch]$NoNotify,
     [string]$CodexCommand = "codex",
     [string]$UsageFile,
     [string]$LogDir = (Join-Path $env:LOCALAPPDATA "QuartzTaskScheduler\codex-loop")
@@ -79,26 +85,58 @@ function Get-State {
     return "（找不到整體狀態）"
 }
 
+$resumeFlag = Join-Path $LogDir "resume-now"
+
+function Show-Notification([string]$title, [string]$text) {
+    if ($NoNotify) { return }
+    $ps = @"
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+`$n = New-Object System.Windows.Forms.NotifyIcon
+`$n.Icon = [System.Drawing.SystemIcons]::Information
+`$n.Visible = `$true
+`$n.ShowBalloonTip(15000, '$($title.Replace("'", "''"))', '$($text.Replace("'", "''"))', 'Info')
+Start-Sleep -Seconds 20
+`$n.Dispose()
+"@
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($ps))
+    Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile", "-EncodedCommand", $encoded | Out-Null
+}
+
 function Wait-Until([datetime]$until, [string]$reason) {
     $until = $until.AddMinutes($ResetGraceMinutes)
-    Write-Log "$reason，等待到 $($until.ToString('MM/dd HH:mm')) 後繼續。"
-    while ((Get-Date) -lt $until) {
-        Start-Sleep -Seconds ([Math]::Min(300, [Math]::Max(1, ($until - (Get-Date)).TotalSeconds)))
+    if (Test-Path $resumeFlag) { Remove-Item $resumeFlag -Force }
+    Write-Log "$reason，等待到 $($until.ToString('MM/dd HH:mm')) 後繼續。使用重置券後，建立檔案 $resumeFlag 即可立即繼續。"
+    $minutes = ($until - (Get-Date)).TotalMinutes
+    if ($minutes -ge $CouponHintMinutes -and (Get-Date) -lt $CouponExpiry) {
+        $msg = "codex 額度已用完，需等待 {0:N0} 分鐘（到 {1:HH:mm}）。重置券於 {2:MM/dd HH:mm} 到期，現在是使用的好時機；使用後執行 New-Item '{3}' 即可立即繼續。" -f $minutes, $until, $CouponExpiry, $resumeFlag
+        Write-Log $msg
+        Show-Notification "Codex 額度：可使用重置券" $msg
     }
+    while ((Get-Date) -lt $until) {
+        if (Test-Path $resumeFlag) {
+            Remove-Item $resumeFlag -Force
+            Write-Log "偵測到 resume-now，略過等待立即繼續。"
+            return $true
+        }
+        Start-Sleep -Seconds ([Math]::Min(30, [Math]::Max(1, ($until - (Get-Date)).TotalSeconds)))
+    }
+    return $false
 }
 
 $codexArgs = @("exec", "-C", $RepoDir)
 if ($FullAccess) { $codexArgs += "--dangerously-bypass-approvals-and-sandbox" }
 else { $codexArgs += "--approve-for-me" }   # workspace-write 沙箱；需要提升權限的指令（git commit 等）交由自動審核
 if ($Model) { $codexArgs += @("-m", $Model) }
+if ($ReasoningEffort) { $codexArgs += @("-c", "model_reasoning_effort=$ReasoningEffort") }
 $codexArgs += "-"
 
 $prompt = Get-Content -Raw -Encoding utf8 $PromptFile
 $limitPattern = 'usage limit|rate limit|hit your .*limit|429|Too Many Requests|try again (in|at)'
 $failures = 0
 $noProgress = 0
+$skipUsageCheck = $false
 
-Write-Log "開始。repo=$RepoDir prompt=$PromptFile 記錄檔=$logFile"
+Write-Log "開始。repo=$RepoDir 模型=$Model 推理強度=$ReasoningEffort 門檻=$Threshold% 記錄檔=$logFile"
 Set-KeepAwake $true
 try {
     for ($run = 1; $run -le $MaxRuns; $run++) {
@@ -106,12 +144,13 @@ try {
         if ($state -eq "全部完成") { Write-Log "進度表已標示全部完成，結束。"; exit 0 }
         if ($state -like "需要擁有者*") { Write-Log "停止：$state"; exit 2 }
 
-        $usage = Get-Usage
+        $usage = if ($skipUsageCheck) { $null } else { Get-Usage }
+        $skipUsageCheck = $false
         if ($usage) {
             Write-Log ("額度：5 小時 {0}%（{1:MM/dd HH:mm} 重置），本週 {2}%（{3:MM/dd HH:mm} 重置）" -f $usage.Primary, $usage.PrimaryReset, $usage.Weekly, $usage.WeeklyReset)
             if ($usage.Weekly -ge $WeeklyStop) { Write-Log "停止：本週額度已用 $($usage.Weekly)%，於 $($usage.WeeklyReset) 重置後再執行本腳本。"; exit 3 }
             if ($usage.Primary -ge $Threshold -and $usage.PrimaryReset -gt (Get-Date)) {
-                Wait-Until $usage.PrimaryReset "5 小時額度已用 $($usage.Primary)%"
+                $skipUsageCheck = Wait-Until $usage.PrimaryReset "5 小時額度已用 $($usage.Primary)%"
             }
         }
 
@@ -130,8 +169,8 @@ try {
         if ($usage -and $usage.Primary -ge 99) { $hitLimit = $true }
         if ($hitLimit) {
             $failures = 0
-            if ($usage -and $usage.PrimaryReset -gt (Get-Date)) { Wait-Until $usage.PrimaryReset "額度用盡" }
-            else { Wait-Until (Get-Date).AddMinutes($FallbackWaitMinutes) "額度用盡（讀不到重置時間）" }
+            if ($usage -and $usage.PrimaryReset -gt (Get-Date)) { $skipUsageCheck = Wait-Until $usage.PrimaryReset "額度用盡" }
+            else { $skipUsageCheck = Wait-Until (Get-Date).AddMinutes($FallbackWaitMinutes) "額度用盡（讀不到重置時間）" }
             continue
         }
 
