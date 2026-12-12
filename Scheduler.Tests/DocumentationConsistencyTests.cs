@@ -29,6 +29,25 @@ public class DocumentationConsistencyTests
     }
 
     [Fact]
+    public void u23_ManualsAndRound6NotesDescribeThemeAndStatusIcons()
+    {
+        var root = FindRepoRoot();
+        var notes = File.ReadAllText(Path.Combine(root, "docs", "09_版本更新說明.md"));
+        var start = notes.IndexOf("### 第 6 輪 UI 改善", StringComparison.Ordinal);
+        Assert.True(start >= 0);
+        var section = notes[start..].Split("\n### ", 2)[0];
+        foreach (var id in new[] { "U-23a", "U-23b", "U-23c" })
+            Assert.Contains(id, section);
+
+        foreach (var text in new[] { section, File.ReadAllText(Path.Combine(root, "USER_MANUAL.md")),
+            File.ReadAllText(Path.Combine(root, "docs", "01_前端使用者操作手冊.md")) })
+        {
+            foreach (var term in new[] { "跟隨 Windows 的應用程式模式", "淺色", "深色", "已開啟", "選取", "勾號", "驚嘆號" })
+                Assert.Contains(term, text);
+        }
+    }
+
+    [Fact]
     public void u1_u21_Round5ManualsAndReleaseNotesMatchUi()
     {
         var root = FindRepoRoot();
