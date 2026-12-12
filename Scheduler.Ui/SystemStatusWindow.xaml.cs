@@ -1,4 +1,6 @@
 using System.Windows;
+using Scheduler.Core.Models;
+using Scheduler.Core.Constants;
 using Scheduler.Ui.Services;
 using Scheduler.Ui.ViewModels;
 using Wpf.Ui.Controls;
@@ -19,9 +21,54 @@ public partial class SystemStatusWindow : FluentWindow
         _settingsStore = settingsStore ?? UiSettingsStore.Default;
         InitializeComponent();
         DataContext = viewModel;
+        _api = viewModel.ApiService;
+        IdentityColor.ItemsSource = InstanceColors.Palette.Keys
+            .Select(name => new { Name = name, Brush = InstanceVisuals.BrushFor(name) }).ToArray();
+        _api.InstanceChanged += PopulateIdentity;
+        Closed += (_, _) => _api.InstanceChanged -= PopulateIdentity;
+        PopulateIdentity();
         viewModel.ApiService.TrackWindow(this, Title);
         UiSettingsStore.ApplyWindowSize(this, _settingsStore, "SystemStatusWindow");
         Closed += (_, _) => UiSettingsStore.SaveWindowSize(this, _settingsStore, "SystemStatusWindow");
+    }
+
+    private readonly SchedulerApiService _api;
+    private InstanceInfo? _original;
+
+    private void PopulateIdentity()
+    {
+        if (_api.Instance is not { } info || info.InstanceId == Guid.Empty)
+        {
+            IdentitySection.Visibility = Visibility.Collapsed;
+            return;
+        }
+        IdentitySection.Visibility = Visibility.Visible;
+        if (_original != null && (IdentityName.Text != _original.DisplayName ||
+            IdentityColor.SelectedValue as string != _original.AccentColor)) return;
+        _original = info;
+        IdentityName.Text = info.DisplayName;
+        IdentityColor.SelectedValue = info.AccentColor;
+    }
+
+    private async void ApplyIdentity_Click(object sender, RoutedEventArgs e) => await ApplyIdentityAsync();
+
+    internal async Task ApplyIdentityAsync()
+    {
+        var update = new InstanceUpdate(IdentityName.Text, IdentityColor.SelectedValue as string ?? "");
+        IdentityError.Text = string.Join(" ", update.Validate().Values.SelectMany(x => x));
+        if (IdentityError.Text.Length != 0) return;
+        IdentitySection.IsEnabled = false;
+        try
+        {
+            await _api.UpdateInstanceAsync(update);
+            _original = null;
+            PopulateIdentity();
+        }
+        catch (Exception ex)
+        {
+            IdentityError.Text = $"套用失敗：{ex.Message}";
+        }
+        finally { IdentitySection.IsEnabled = true; }
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)

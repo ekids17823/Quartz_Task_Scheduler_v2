@@ -40,6 +40,38 @@
 
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
+                    <GroupBox x:Name="IdentitySection" Header="識別" Margin="0,0,0,16" Padding="12" Visibility="Collapsed">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="144"/>
+                                <ColumnDefinition Width="100"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="名稱" Margin="0,0,0,4"/>
+                            <TextBlock Grid.Column="1" Text="識別色" Margin="0,0,0,4"/>
+                            <ui:TextBox Grid.Row="1" x:Name="IdentityName" Margin="0,0,8,0" AutomationProperties.Name="名稱"/>
+                            <ComboBox Grid.Row="1" Grid.Column="1" x:Name="IdentityColor" Margin="0,0,8,0"
+                                      HorizontalAlignment="Stretch" AutomationProperties.Name="識別色" SelectedValuePath="Name">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Ellipse Fill="{Binding Brush}" Width="12" Height="12" Margin="0,0,8,0"/>
+                                            <TextBlock Text="{Binding Name}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <ui:Button Grid.Row="1" Grid.Column="2" x:Name="ApplyIdentityButton" Content="套用"
+                                       Width="100" MinHeight="32" Click="ApplyIdentity_Click"/>
+                            <TextBlock x:Name="IdentityError" Grid.Row="2" Grid.ColumnSpan="3" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource ConnectionErrorBrush}"/>
+                        </Grid>
+                    </GroupBox>
                     <!-- 區塊一：API -->
                     <GroupBox Header="API 與 UI 版本" Margin="0,0,0,12" Padding="10">
                         <Grid>

@@ -47,6 +47,39 @@ public sealed class UiWindowConstructionTests
         finally { child.Close(); main.Close(); dir.Delete(true); }
     });
 
+    [Fact]
+    public Task n6_IdentityEditor_PreservesInputAndAppliesResponseOnSta() => RunOnStaAsync(async () =>
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        var store = new UiSettingsStore(Path.Combine(dir.FullName, "ui-settings.json"));
+        var id = Guid.NewGuid();
+        bool fail = true;
+        using var api = new SchedulerApiService(new HttpClient(new PreviewHandler(request =>
+            Task.FromResult(fail ? new HttpResponseMessage(System.Net.HttpStatusCode.BadRequest)
+                : new HttpResponseMessage { Content = JsonContent.Create(new InstanceInfo(id,"報表","紫","報表")) })))
+            { BaseAddress = new Uri("http://127.0.0.1:1/") });
+        api.SetInstance(new InstanceInfo(id, "", "藍", "測試"));
+        var status = new SystemStatusWindow(new SystemStatusViewModel(api, new FakeStaStartupService()), store);
+        try
+        {
+            Assert.Equal(6, status.IdentityColor.Items.Count);
+            status.IdentityName.Text = new string('字', 41);
+            await status.ApplyIdentityAsync();
+            Assert.Contains("40", status.IdentityError.Text);
+            status.IdentityName.Text = " 報表 ";
+            status.IdentityColor.SelectedValue = "紫";
+            await status.ApplyIdentityAsync();
+            Assert.Equal(" 報表 ", status.IdentityName.Text);
+            Assert.StartsWith("測試 — ", status.Title);
+            fail = false;
+            await status.ApplyIdentityAsync();
+            Assert.Equal("報表", status.IdentityName.Text);
+            Assert.StartsWith("報表 — ", status.Title);
+            Assert.Equal("紫", api.Instance!.AccentColor);
+        }
+        finally { status.Close(); dir.Delete(true); }
+    });
+
     private static readonly Lazy<Dispatcher> StaDispatcher = new(StartStaDispatcher, isThreadSafe: true);
 
     private static Dispatcher StartStaDispatcher()

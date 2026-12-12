@@ -408,12 +408,30 @@ public class SchedulerApiService : IDisposable
             ?? new UpcomingScheduleResponse();
     }
 
+    internal async Task UpdateInstanceAsync(InstanceUpdate update)
+    {
+        using var response = await _httpClient.PutAsJsonAsync("api/admin/instance", update);
+        await EnsureSuccessAsync(response);
+        var instance = await response.Content.ReadFromJsonAsync<InstanceInfo>();
+        if (instance == null || string.IsNullOrWhiteSpace(instance.EffectiveDisplayName)
+            || !Core.Constants.InstanceColors.Palette.ContainsKey(instance.AccentColor ?? ""))
+            throw new HttpRequestException("無法取得 API 識別資料。");
+        SetInstance(instance);
+    }
+
     public async Task<SystemStatusDto> GetSystemStatusAsync(CancellationToken cancellationToken = default)
     {
+        var revision = _revision;
         using var response = await _httpClient.GetAsync("api/admin/status", cancellationToken);
         await EnsureSuccessAsync(response);
-        return await response.Content.ReadFromJsonAsync<SystemStatusDto>(cancellationToken: cancellationToken)
+        var status = await response.Content.ReadFromJsonAsync<SystemStatusDto>(cancellationToken: cancellationToken)
             ?? new SystemStatusDto();
+        if (revision == _revision)
+            SetInstance(!string.IsNullOrWhiteSpace(status.EffectiveDisplayName)
+                && Core.Constants.InstanceColors.Palette.ContainsKey(status.AccentColor ?? "")
+                ? new InstanceInfo(status.InstanceId, status.DisplayName, status.AccentColor!, status.EffectiveDisplayName)
+                : null);
+        return status;
     }
 
     public async Task BackupDatabaseAsync(CancellationToken cancellationToken = default)
