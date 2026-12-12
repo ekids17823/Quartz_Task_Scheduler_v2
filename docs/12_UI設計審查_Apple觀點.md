@@ -336,5 +336,5 @@ U-18、U-22 依第 2 節建議施作。U-22 接受觸發摘要不再與 Windows 
 |編號|狀態|commit|測試|備註|
 |---|---|---|---|---|
 |U-18|完成|`844d1c4`|u18_NearestAndDensePoints_OnSta、u18_KeyboardAndAutomation_OnSta|建置 0 警告、0 錯誤，U-18 與 A14 共 7 項通過。|
-|U-22|進行中||||
-|D|未開始||||
+|U-22|完成|`db9e1f6`|u22_TriggerSummary、u22_StartupAndCustom、u22_LocalTimeAndDescriptions、u22_TimePicker_OnSta、u22_LogSorting_OnSta、u22_NoMeridiemFormats|建置 0 警告、0 錯誤，相關測試 43 項通過。|
+|D|進行中||||
