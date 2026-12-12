@@ -141,9 +141,9 @@
 |3|U-10 建立／儲存按鈕文字與助憶鍵|完成 `8232eb9`|`u10_PrimaryActionAndIdentityAccessKeys_OnSta`||
 |3|U-11 觸發程序編輯／刪除可用性|完成 `993ff7a`|`u11_TriggerActionsFollowSelection_OnSta`||
 |3|U-12 動作分頁標籤與佔位字|完成 `f14463d`|`u12_ActionExamplesAndTemplateValues_OnSta`|完整 dotnet test：330 通過、0 失敗、0 略過。隔離耐久測試（50 排程 × 每 10 秒 × 10 分鐘）：第 2～10 分鐘私有記憶體 100.8 → 97.6 MB（−3.2 MB），Handle 997、1026、1046、1104、1029，無持續成長，database is locked 0 次，抽查 Trial1 事件 201 共 60 筆。|
-|4|U-13 設定分頁分組|完成 `516e106`|``||
-|4|U-14 歷程頁隱藏進階開關|完成 `fc5bf43`|``||
-|4|U-15 Esc 取消一致|未開始|||
+|4|U-13 設定分頁分組|完成 `516e106`|`u13_RetryDelayAndAdvancedValuesSurviveToggle_OnSta`||
+|4|U-14 歷程頁隱藏進階開關|完成 `fc5bf43`|`u14_HistorySkipsAdvancedToggleAndKeepsPreference_OnSta`||
+|4|U-15 Esc 取消一致|進行中|||
 |4|U-16 執行紀錄查詢合併按鈕|未開始|||
 |4|U-17 管理記錄標題與選取|未開始|||
 |5|U-19 系統狀態動作按鈕|未開始|||
