@@ -41,11 +41,11 @@ public partial class JsonImportWindow : FluentWindow
 
     internal static BatchResultWindow CreateResultDialog(JobImportResult result, SchedulerApiService? apiService = null)
     {
-        var detailLines = result.Details.Select(detail =>
+        var details = result.Details.Select(detail =>
         {
             if (string.IsNullOrWhiteSpace(detail.Message))
             {
-                return $"{detail.JobKey}：{detail.Action}";
+                return detail;
             }
 
             var message = Regex.Replace(detail.Message, @"(?<![A-Za-z0-9_]) *(overwrite|skipExisting|createOnly)(?![A-Za-z0-9_]) *",
@@ -59,11 +59,11 @@ public partial class JsonImportWindow : FluentWindow
                     };
                     return $"「{mode}」";
                 }, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-            return $"{detail.JobKey}：{detail.Action}（{message}）";
+            return new JobImportDetail { JobKey = detail.JobKey, Action = detail.Action, Message = message };
         }).ToList();
 
         var summary = $"匯入完成：成功 {result.ImportedCount} 筆、略過 {result.SkippedCount} 筆、失敗 {result.FailedCount} 筆。";
-        return new BatchResultWindow("匯入完成", summary, detailLines, apiService);
+        return new BatchResultWindow("匯入完成", summary, BatchResultWindow.GroupDetails(details), apiService);
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e)

@@ -74,6 +74,43 @@ public sealed class UiWindowConstructionTests
     [Theory]
     [InlineData(1280, 672)]
     [InlineData(2048, 1104)]
+    public async Task u21_BatchReasonsGroupOnceAndFailuresStayFirst_OnSta(int width, int height)
+    {
+        await RunOnStaAsync(async () =>
+        {
+            string key = "G/" + new string('長', 120);
+            var result = new JobImportResult { SkippedCount = 9, FailedCount = 2 };
+            for (int i = 1; i <= 9; i++)
+                result.Details.Add(new JobImportDetail { JobKey = $"G/J{i}", Action = "略過", Message = "排程已存在。" });
+            foreach (string name in new[] { key, "G/Bad" })
+                result.Details.Add(new JobImportDetail { JobKey = name, Action = "驗證失敗", Message = "原始原因" });
+            var window = JsonImportWindow.CreateResultDialog(result);
+            try
+            {
+                var area = new Rect(0, 0, width, height);
+                WindowPlacementHelper.ApplyWorkArea(window, new Rect(0, 0, 660, 440), area, area);
+                window.Show();
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                var list = (ListBox)window.FindName("ResultList");
+                var lines = list.Items.Cast<string>().ToArray();
+                Assert.Equal(result.SkippedCount + result.FailedCount, lines.Length);
+                Assert.Equal($"{key}：驗證失敗（原始原因）", lines[0]);
+                Assert.Equal("G/Bad：驗證失敗（原始原因）", lines[1]);
+                Assert.Single(lines, line => line.Contains("排程已存在。"));
+                for (int i = 1; i <= 9; i++) Assert.EndsWith($"G/J{i}", lines[i + 1]);
+                var text = Assert.Single(FindVisualChildren<TextBox>(list), box => box.Text == lines[0]);
+                Assert.True(text.IsReadOnly && text.LineCount > 1);
+                text.SelectAll();
+                Assert.Equal(lines[0], text.SelectedText);
+                Assert.Contains(FindVisualChildren<Button>(window), b => b.IsCancel);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Theory]
+    [InlineData(1280, 672)]
+    [InlineData(2048, 1104)]
     public async Task u20_XmlPreviewChangesPrimaryActionUntilSourceChanges_OnSta(int width, int height)
     {
         await RunOnStaAsync(async () =>
@@ -1998,9 +2035,9 @@ public sealed class UiWindowConstructionTests
                 var lines = list.Items.Cast<string>().ToArray();
                 Assert.Equal(new[]
                 {
-                    "G/J1：略過（排程已存在，依「略過已存在」策略略過。）",
                     "G/J2：驗證失敗（不支援「覆蓋」。）",
-                    "G/J3：驗證失敗（不支援「只新增」。）"
+                    "G/J3：驗證失敗（不支援「只新增」。）",
+                    "G/J1：略過（排程已存在，依「略過已存在」策略略過。）"
                 }, lines);
                 foreach (var code in new[] { "overwrite", "skipExisting", "createOnly" })
                 {

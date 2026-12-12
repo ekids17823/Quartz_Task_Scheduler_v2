@@ -1071,7 +1071,12 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         int Succeeded,
         int Skipped,
         int Failed,
-        IReadOnlyList<string> Details);
+        IReadOnlyList<JobImportDetail> Rows)
+    {
+        public IReadOnlyList<string> Details => Rows.Select(row => string.IsNullOrEmpty(row.Message)
+            ? $"{row.JobKey}：{row.Action}"
+            : $"{row.JobKey}：{row.Action}（{row.Message}）").ToArray();
+    }
 
     public async Task<BatchOperationResult> RunBatchAsync(
         IReadOnlyList<JobItemViewModel> targets,
@@ -1080,14 +1085,14 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         if (IsBatchRunning)
         {
-            return new BatchOperationResult(0, 0, 0, Array.Empty<string>());
+            return new BatchOperationResult(0, 0, 0, Array.Empty<JobImportDetail>());
         }
 
         IsBatchRunning = true;
         int succeeded = 0;
         int skipped = 0;
         int failed = 0;
-        var details = new List<string>(targets.Count);
+        var details = new List<JobImportDetail>(targets.Count);
 
         try
         {
@@ -1100,7 +1105,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
                 if (!isApplicable(item))
                 {
                     skipped++;
-                    details.Add($"{identity}：略過");
+                    details.Add(new JobImportDetail { JobKey = identity, Action = "略過" });
                     continue;
                 }
 
@@ -1108,12 +1113,12 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
                 {
                     await apiAction(item);
                     succeeded++;
-                    details.Add($"{identity}：成功");
+                    details.Add(new JobImportDetail { JobKey = identity, Action = "成功" });
                 }
                 catch (Exception ex)
                 {
                     failed++;
-                    details.Add($"{identity}：失敗（{ex.Message}）");
+                    details.Add(new JobImportDetail { JobKey = identity, Action = "失敗", Message = ex.Message });
                 }
             }
         }
@@ -1129,7 +1134,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     private void ShowBatchResultDialog(string title, BatchOperationResult result)
     {
         var summary = $"成功 {result.Succeeded} 筆、略過 {result.Skipped} 筆、失敗 {result.Failed} 筆";
-        new BatchResultWindow(title, summary, result.Details, _apiService)
+        new BatchResultWindow(title, summary, BatchResultWindow.GroupDetails(result.Rows), _apiService)
         {
             Owner = System.Windows.Application.Current?.MainWindow
         }.ShowDialog();
