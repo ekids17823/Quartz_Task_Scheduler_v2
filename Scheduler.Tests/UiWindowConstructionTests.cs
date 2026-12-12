@@ -1397,6 +1397,11 @@ public sealed class UiWindowConstructionTests
         var bounds = label.TransformToAncestor(root).TransformBounds(new Rect(label.RenderSize));
         var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
             (int)Math.Ceiling(root.ActualWidth), (int)Math.Ceiling(root.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+        // Composite translucent cards over the application surface (no native Mica on the STA host).
+        var backdrop = new DrawingVisual();
+        using (var dc = backdrop.RenderOpen())
+            dc.DrawRectangle((Brush)root.FindResource("ApplicationBackgroundBrush"), null, new Rect(root.RenderSize));
+        bitmap.Render(backdrop);
         bitmap.Render(root);
         var area = new Int32Rect((int)bounds.X, (int)bounds.Y, (int)bounds.Width, (int)bounds.Height);
         Assert.True(area.Width > 0 && area.Height > 0 && area.X >= 0 && area.Y >= 0 && area.X + area.Width <= bitmap.PixelWidth && area.Y + area.Height <= bitmap.PixelHeight, $"{area} in {root.RenderSize} {label}");
@@ -1467,6 +1472,54 @@ public sealed class UiWindowConstructionTests
             await ((MainViewModel)main.DataContext).DisposeAsync();
             main.Close();
             logs.Close();
+            File.Delete(store.FilePath);
+        }
+    });
+
+    [Fact]
+    public Task t2_GroupTreeContrast_OnSta() => RunOnStaAsync(async () =>
+    {
+        var store = new UiSettingsStore(Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.json"));
+        using var api = new SchedulerApiService(new HttpClient(new PreviewHandler(_ =>
+            Task.FromResult(new HttpResponseMessage { Content = JsonContent.Create(Array.Empty<JobItemViewModel>()) })))
+            { BaseAddress = new Uri("http://localhost/") });
+        var main = new MainWindow(store, api);
+        var vm = (MainViewModel)main.DataContext;
+        try
+        {
+            GroupTreeBuilder.SyncTree(vm.GroupTreeRoots, new[] { @"財務\資料" }, null);
+            var tree = (TreeView)main.FindName("GroupTreeView");
+            var pane = (Border)((Grid)tree.Parent).Parent;
+            await CheckThemesAsync(pane, theme =>
+            {
+                var nodes = FindDescendants<TreeViewItem>(tree).ToList();
+                Assert.Equal(3, nodes.Count);
+                foreach (var node in nodes)
+                {
+                    var model = (GroupTreeNodeViewModel)node.DataContext;
+                    Assert.NotEmpty(node.ContextMenu.Items);
+                    var label = FindDescendants<TextBlock>(node).Single(t => t.Text == model.DisplayText);
+                    foreach (bool selected in new[] { false, true })
+                    {
+                        (selected ? node : nodes.First(n => n != node)).IsSelected = true;
+                        pane.UpdateLayout();
+                        Assert.Equal(selected, node.IsSelected);
+                        if (selected) Assert.Equal(model.FullPath, vm.SelectedGroupPath);
+                        var surface = Surface(pane, label);
+                        Assert.Equal(theme == ApplicationTheme.Dark, Luminance(surface) < .2);
+                        CheckContrast(label.Foreground, surface, 4.5);
+                    }
+                }
+                nodes[0].IsExpanded = false;
+                Assert.False(vm.GroupTreeRoots[0].IsExpanded);
+                nodes[0].IsExpanded = true;
+                Assert.True(vm.GroupTreeRoots[0].IsExpanded);
+            });
+        }
+        finally
+        {
+            await vm.DisposeAsync();
+            main.Close();
             File.Delete(store.FilePath);
         }
     });
