@@ -331,7 +331,9 @@ public partial class EditTriggerViewModel : ObservableObject
             
             CronExpression = existing.CronExpression ?? string.Empty;
             ParseCron(CronExpression, existing.UiTabType, existing.RepeatIntervalUnit);
-            if (IsWeekly || IsDaily || IsMonthly) _initialEditorCron = GenerateCron();
+            // 舊版每日 1/N 仍由 DailyInterval 接手，儲存時轉為標準每日 Cron。
+            if (IsWeekly || (IsMonthly && IsMonthlyModeOn) || (IsDaily && DailyInterval == 1))
+                _initialEditorCron = GenerateCron();
 
             if (HasNonDefaultAdvancedSettings())
             {

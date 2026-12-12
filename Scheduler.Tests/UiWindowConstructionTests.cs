@@ -21,6 +21,20 @@ namespace Scheduler.Tests;
 public sealed class UiWindowConstructionTests
 {
     [Theory]
+    [InlineData("0 0 9 1/3 * ?", "0 0 9 * * ?")]
+    [InlineData("0 0 9 ? * *", "0 0 9 ? * *")]
+    public void w1_DailyRoundTrip_OnSta(string cron, string expected) => RunOnSta(() =>
+    {
+        var vm = new EditTriggerViewModel(new TriggerDto
+        {
+            CronExpression = cron, StartAt = new DateTimeOffset(DateTime.Today.AddHours(9))
+        });
+        var window = new EditTriggerWindow(vm);
+        try { Assert.Equal(expected, vm.ToDto().CronExpression); }
+        finally { window.Close(); }
+    });
+
+    [Theory]
     [InlineData("MON-FRI", "12345")]
     [InlineData("2-6", "12345")]
     [InlineData("MON-WED,FRI", "1235")]
