@@ -25,6 +25,19 @@ public class Round13TriggerTests
     }
 
     [Theory]
+    [InlineData("0 0 9 ? * 2/2")]
+    [InlineData("0 0 9 * * ? 2032")]
+    [InlineData("0 0 9,18 * * ?")]
+    public void c1c_RejectLossyRepeat(string expression)
+    {
+        Assert.True(CronExpression.IsValidExpression(expression));
+        Assert.Throws<ArgumentException>(() => TriggerValidationHelper.ValidateTrigger(new TriggerDto
+        {
+            TriggerName = "repeat", TriggerGroup = "test", CronExpression = expression, RepeatInterval = 10
+        }));
+    }
+
+    [Theory]
     [InlineData("29 FEB ? 2032", "2032 年")]
     [InlineData("LW * ?", "最後一個工作日")]
     [InlineData("15W * ?", "最接近 15 日")]

@@ -136,6 +136,13 @@ public static class TriggerValidationHelper
                     throw new ArgumentException("每月排程與「每隔 N 天」排程目前不支援「重複工作每隔」，請改用多個觸發程序。");
                 }
 
+                // DailyTimeIntervalSchedule 只能表示單一起始時刻與明確的星期集合。
+                if ((parts.Length > 6 && parts[6] != "*") || CronDays.Parse(dow).Length == 0
+                    || parts.Take(3).Any(field => !int.TryParse(field, out _)))
+                {
+                    throw new ArgumentException("此 Cron 表達式不支援設定重複間隔。");
+                }
+
                 if (trigger.RepeatDuration.HasValue && trigger.RepeatDuration.Value > 0
                     && int.TryParse(parts[0], out int sec)
                     && int.TryParse(parts[1], out int min)
