@@ -139,7 +139,7 @@
 |3|U-8 連線文字對比|完成 `a962645`|`u8_ConnectionTextHasReadableContrast_OnSta`||
 |3|U-9 自動化名稱|完成 `df56667`|`u9_AutomationNamesSurviveInput_OnSta`||
 |3|U-10 建立／儲存按鈕文字與助憶鍵|完成 `8232eb9`|`u10_PrimaryActionAndIdentityAccessKeys_OnSta`||
-|3|U-11 觸發程序編輯／刪除可用性|未開始|||
+|3|U-11 觸發程序編輯／刪除可用性|完成 `993ff7a`|`u11_TriggerActionsFollowSelection_OnSta`||
 |3|U-12 動作分頁標籤與佔位字|未開始|||
 |4|U-13 設定分頁分組|未開始|||
 |4|U-14 歷程頁隱藏進階開關|未開始|||
