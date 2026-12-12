@@ -1,4 +1,4 @@
-# 應用程式圖示資產（F-7）
+# 應用程式圖示資產（N-2、N-4、N-5）
 
 本目錄存放原創設計之 UI 與 API 應用程式圖示，未引用任何需授權之外部素材、圖庫或字型：
 
@@ -13,3 +13,7 @@
 ```powershell
 dotnet run --project tools/IconGenerator/IconGenerator.csproj
 ```
+
+## 執行時的識別色
+
+[共用色表](../../Scheduler.Core/Constants/InstanceColors.cs) 定義藍、綠、紫、紅、橘、青灰，預設為藍。API 執行檔使用固定圖示。通知區域依 DPI 選用 16、20、24、32 px，透過 [ClockIcon](../../Scheduler.Api/Services/ClockIcon.cs) 重畫角標。白環在 16 px 仍將亮藍角標和錶面分隔開來。管理介面從同一份色表取得「排程總覽」色點和工作列覆疊圖示的顏色。

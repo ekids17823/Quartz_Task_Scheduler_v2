@@ -132,6 +132,21 @@ public sealed class ApplicationIconTests
         }
     }
 
+    [Fact]
+    public void n8_Manuals_MatchConnectionAndAccentLabels()
+    {
+        var root = FindRepoRoot();
+        foreach (var prefix in new[] { "01", "03", "09" })
+        {
+            var text = File.ReadAllText(Directory.GetFiles(Path.Combine(root, "docs"), prefix + "_*.md").Single());
+            Assert.Contains("連線 ▾", text);
+            Assert.Contains("識別", text);
+            Assert.Contains("Scheduler.Ui.exe --api", text);
+        }
+        var icons = File.ReadAllText(Path.Combine(root, "assets", "icons", "README.md"));
+        Assert.Contains(string.Join("、", Scheduler.Core.Constants.InstanceColors.Palette.Keys), icons);
+    }
+
     private static string FindRepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
