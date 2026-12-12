@@ -2051,6 +2051,71 @@ public sealed class UiWindowConstructionTests
     }
 
     [Fact]
+    public async Task m1b_SystemJobsGrid_FitsAllSixColumnsAtRestored880AndMaximized_OnSta()
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var store = new UiSettingsStore(Path.Combine(Path.GetTempPath(), $"m1b-{Guid.NewGuid():N}.json"));
+            store.Update(data => data.Windows["SystemStatusWindow"] = new WindowLayoutSetting { Width = 880, Height = 700 });
+            using var api = new SchedulerApiService("http://127.0.0.1:1/");
+            var vm = new SystemStatusViewModel(api, new FakeStaStartupService(), @"C:\Demo\Scheduler.Api.exe");
+            var row = new SystemJobStatusRowViewModel
+            {
+                Name = "System_DatabaseBackup",
+                Enabled = true,
+                Schedule = "每天 03:30",
+                NextFireTimeDisplay = "2026/12/13 03:30:00",
+                LastRunTimeDisplay = "2026/12/13 03:30:00",
+                LastResult = "(本次啟動後尚未執行)",
+                LastMessage = new string('測', 200)
+            };
+            vm.SystemJobs.Add(row);
+            var win = new SystemStatusWindow(vm, store) { DataContext = null };
+            try
+            {
+                Assert.Equal(880, win.Width);
+                win.Show();
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                win.DataContext = vm;
+                var grid = (DataGrid)win.FindName("SystemJobsGrid");
+                var expected = new[] { row.Name, "啟用", row.Schedule, row.NextFireTimeDisplay, row.LastRunTimeDisplay, row.LastResult };
+
+                void CheckColumns()
+                {
+                    win.UpdateLayout();
+                    for (int i = 0; i < expected.Length; i++)
+                    {
+                        var column = grid.Columns[i];
+                        var text = Assert.IsType<TextBlock>(column.GetCellContent(row));
+                        Assert.Equal(expected[i], text.Text);
+                        Assert.True(text.ActualWidth > 0 && !Scheduler.Ui.Controls.TruncatedTextToolTipBehavior.IsTextTruncated(text),
+                            $"{column.Header} / {text.Text} at {text.ActualWidth:F1} DIP");
+                        var position = text.TranslatePoint(new Point(), grid);
+                        Assert.InRange(position.X + text.ActualWidth, 1, grid.ActualWidth + 1);
+                    }
+                }
+
+                Assert.Equal(880, win.ActualWidth, precision: 0);
+                CheckColumns();
+                var message = Assert.IsType<TextBlock>(grid.Columns[^1].GetCellContent(row));
+                Assert.True(Scheduler.Ui.Controls.TruncatedTextToolTipBehavior.IsTextTruncated(message));
+                Assert.True(Scheduler.Ui.Controls.TruncatedTextToolTipBehavior.GetAutoToolTipWhenTruncated(message));
+                double normalMessageWidth = grid.Columns[^1].ActualWidth;
+
+                win.WindowState = WindowState.Maximized;
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                CheckColumns();
+                Assert.True(grid.Columns[^1].ActualWidth > normalMessageWidth);
+            }
+            finally
+            {
+                win.Close();
+                File.Delete(store.FilePath);
+            }
+        });
+    }
+
+    [Fact]
     public async Task A13_SystemStatusWindow_ConstructsAllThreeSectionsAndVersionParallel_OnSta()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"A13_Win_{Guid.NewGuid():N}");

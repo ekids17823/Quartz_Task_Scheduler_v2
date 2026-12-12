@@ -112,17 +112,18 @@
                                       HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="26" Margin="0,4,0,10" Background="White">
                                 <DataGrid.Resources>
                                     <Style x:Key="SystemJobTextStyle" TargetType="TextBlock" BasedOn="{x:Static DataGridTextColumn.DefaultElementStyle}">
+                                        <Setter Property="Margin" Value="0"/>
                                         <Setter Property="controls:TruncatedTextToolTipBehavior.AutoToolTipWhenTruncated" Value="True"/>
                                     </Style>
                                 </DataGrid.Resources>
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="系統排程" Binding="{Binding Name}" Width="190" MinWidth="190" ElementStyle="{StaticResource SystemJobTextStyle}"/>
-                                    <DataGridTextColumn Header="狀態" Binding="{Binding EnabledDisplay}" Width="60" ElementStyle="{StaticResource SystemJobTextStyle}"/>
-                                    <DataGridTextColumn Header="排程" Binding="{Binding Schedule}" Width="90" ElementStyle="{StaticResource SystemJobTextStyle}"/>
-                                    <DataGridTextColumn Header="下次執行" Binding="{Binding NextFireTimeDisplay}" Width="130" ElementStyle="{StaticResource SystemJobTextStyle}"/>
-                                    <DataGridTextColumn Header="最後執行" Binding="{Binding LastRunTimeDisplay}" Width="130" ElementStyle="{StaticResource SystemJobTextStyle}"/>
-                                    <DataGridTextColumn Header="結果" Binding="{Binding LastResult}" Width="150" ElementStyle="{StaticResource SystemJobTextStyle}"/>
-                                    <DataGridTextColumn Header="訊息" Binding="{Binding LastMessage}" Width="*" MinWidth="100" ElementStyle="{StaticResource SystemJobTextStyle}"/>
+                                    <DataGridTextColumn Header="系統排程" Binding="{Binding Name}" Width="180" ElementStyle="{StaticResource SystemJobTextStyle}"/>
+                                    <DataGridTextColumn Header="狀態" Binding="{Binding EnabledDisplay}" Width="44" ElementStyle="{StaticResource SystemJobTextStyle}"/>
+                                    <DataGridTextColumn Header="排程" Binding="{Binding Schedule}" Width="82" ElementStyle="{StaticResource SystemJobTextStyle}"/>
+                                    <DataGridTextColumn Header="下次執行" Binding="{Binding NextFireTimeDisplay}" Width="152" ElementStyle="{StaticResource SystemJobTextStyle}"/>
+                                    <DataGridTextColumn Header="最後執行" Binding="{Binding LastRunTimeDisplay}" Width="152" ElementStyle="{StaticResource SystemJobTextStyle}"/>
+                                    <DataGridTextColumn Header="結果" Binding="{Binding LastResult}" Width="152" ElementStyle="{StaticResource SystemJobTextStyle}"/>
+                                    <DataGridTextColumn Header="訊息" Binding="{Binding LastMessage}" Width="*" MinWidth="44" ElementStyle="{StaticResource SystemJobTextStyle}"/>
                                 </DataGrid.Columns>
                             </DataGrid>
 
