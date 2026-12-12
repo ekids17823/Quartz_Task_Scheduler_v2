@@ -20,6 +20,68 @@ namespace Scheduler.Tests;
 
 public sealed class UiWindowConstructionTests
 {
+    [Theory]
+    [InlineData("single")]
+    [InlineData("audit")]
+    [InlineData("cross")]
+    [InlineData("editor")]
+    public Task r5_KeepEvent_OnSta(string mode) => RunOnStaAsync(async () =>
+    {
+        bool offline = false;
+        int[] ids = [1, 2];
+        using var api = new SchedulerApiService(new HttpClient(new PreviewHandler(_ =>
+        {
+            if (offline) throw new HttpRequestException();
+            return Task.FromResult(new HttpResponseMessage { Content = JsonContent.Create(ids.Select(id =>
+                new { Id = id, EventId = 203, JobGroup = "G", JobName = "N" })) });
+        })) { BaseAddress = new Uri("http://localhost/") });
+        var folder = Directory.CreateTempSubdirectory();
+        var store = new UiSettingsStore(Path.Combine(folder.FullName, "prefs.json"));
+        var job = new JobItemViewModel();
+        job.UpdateFromInfo(new JobInfo { JobGroup = "G", JobName = "N" });
+        Window window = mode switch
+        {
+            "audit" => new SystemLogViewerWindow(api, store),
+            "single" => new LogViewerWindow("G", "N", api, store),
+            "cross" => new ExecutionHistoryWindow(new ExecutionHistoryViewModel(api), store),
+            _ => new AddJobWindow(new AddJobViewModel(job, api, store), store)
+        };
+        var grid = (DataGrid)window.FindName(mode switch
+        {
+            "cross" => "ExecutionLogsGrid", "editor" => "HistoryLogsGrid", _ => "LogsGrid"
+        });
+        async Task Reload()
+        {
+            if (mode == "cross") await ((ExecutionHistoryViewModel)window.DataContext).SearchAsync();
+            else if (mode == "editor") await ((AddJobViewModel)window.DataContext).LoadLogsAsync();
+            else await (Task)window.GetType().GetMethod(mode == "audit" ? "LoadAuditLogsAsync" : "LoadLogsAsync",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(window, null)!;
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        }
+        try
+        {
+            window.Show();
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            await Reload();
+            grid.SelectedIndex = 0;
+            var selected = grid.SelectedItem;
+            Assert.NotNull(selected);
+            offline = true;
+            await Reload();
+            Assert.Equal(2, grid.Items.Count);
+            Assert.Same(selected, grid.SelectedItem);
+            offline = false;
+            ids = [2, 1];
+            await Reload();
+            Assert.Equal(1, grid.SelectedIndex);
+            ids = [];
+            await Reload();
+            Assert.Empty(grid.Items);
+            Assert.Null(grid.SelectedItem);
+        }
+        finally { window.Close(); folder.Delete(true); }
+    });
+
     [Fact]
     public Task r4_CheckedRows_OnSta() => RunOnStaAsync(async () =>
     {

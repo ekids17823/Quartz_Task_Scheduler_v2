@@ -41,9 +41,15 @@ public partial class SystemLogViewerWindow : FluentWindow
         await LoadAuditLogsAsync();
     }
 
+    private int _loadVersion;
+
     private async Task LoadAuditLogsAsync()
     {
-        var logs = await _apiService.GetAuditLogsAsync();
+        var version = ++_loadVersion;
+        List<Scheduler.Core.Models.AuditLogEntry> logs;
+        try { logs = await _apiService.GetAuditLogsAsync(); }
+        catch (Exception) { return; }
+        if (version != _loadVersion) return;
         var formattedLogs = logs.Select(x => new SystemLogEntryViewModel(x)).ToList();
         var selectedId = (LogsGrid.SelectedItem as SystemLogEntryViewModel)?.Original.Id;
         LogsGrid.ItemsSource = formattedLogs;

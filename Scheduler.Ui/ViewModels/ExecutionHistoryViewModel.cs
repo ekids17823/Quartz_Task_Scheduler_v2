@@ -166,7 +166,7 @@ public partial class ExecutionHistoryViewModel : ObservableObject
         }
 
         var output = await _apiService.GetJobLogOutputAsync(entry.JobGroup, entry.JobName, entry.Original.Id);
-        if (SelectedLog?.Original.Id != entry.Original.Id || output == null)
+        if (!ReferenceEquals(SelectedLog, entry) || output == null)
         {
             return;
         }
@@ -224,44 +224,35 @@ public partial class ExecutionHistoryViewModel : ObservableObject
             return;
         }
 
-        _activeFromUtc = window.FromUtc;
-        _activeToUtc = window.ToUtc;
-        _activeEventIds = LogTimeRangeHelper.ResolveEventIdsForResultFilter(SelectedResultFilter);
-        _activeGroup = string.Equals(SelectedGroup, AllGroupOption, StringComparison.Ordinal) ? null : SelectedGroup;
-        _activeName = string.IsNullOrWhiteSpace(NameKeyword) ? null : NameKeyword.Trim();
-        _currentOffset = 0;
-        _hasExecutedSearch = true;
-
+        var eventIds = LogTimeRangeHelper.ResolveEventIdsForResultFilter(SelectedResultFilter);
+        var group = string.Equals(SelectedGroup, AllGroupOption, StringComparison.Ordinal) ? null : SelectedGroup;
+        var name = string.IsNullOrWhiteSpace(NameKeyword) ? null : NameKeyword.Trim();
         IsLoading = true;
         try
         {
+            var items = await _apiService.QueryLogsAsync(window.FromUtc, window.ToUtc, eventIds, group, name,
+                onlyResults: true, limit: PageSize, offset: 0);
+
+            _activeFromUtc = window.FromUtc;
+            _activeToUtc = window.ToUtc;
+            _activeEventIds = eventIds;
+            _activeGroup = group;
+            _activeName = name;
+            _hasExecutedSearch = true;
+            var selectedId = SelectedLog?.Original.Id;
             Logs.Clear();
-            SelectedStdOut = string.Empty;
-            SelectedStdErr = string.Empty;
-            HasSelectedOutput = false;
-
-            var items = await _apiService.QueryLogsAsync(
-                _activeFromUtc,
-                _activeToUtc,
-                _activeEventIds,
-                _activeGroup,
-                _activeName,
-                onlyResults: true,
-                limit: PageSize,
-                offset: 0);
-
             foreach (var item in items)
             {
                 Logs.Add(new CrossJobLogEntryViewModel(item));
             }
 
+            SelectedLog = Logs.FirstOrDefault(row => row.Original.Id == selectedId);
             _currentOffset = items.Count;
             HasMorePages = items.Count >= PageSize;
             UpdateCountStatus();
         }
         catch (Exception ex)
         {
-            HasMorePages = false;
             StatusText = $"查詢失敗：{ex.Message}";
         }
         finally
@@ -301,7 +292,6 @@ public partial class ExecutionHistoryViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            HasMorePages = false;
             StatusText = $"載入更多紀錄失敗：{ex.Message}";
         }
         finally

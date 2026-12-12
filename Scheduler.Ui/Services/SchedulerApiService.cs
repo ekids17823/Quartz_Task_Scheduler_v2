@@ -306,30 +306,23 @@ public class SchedulerApiService : IDisposable
         DateTime? fromUtc = null,
         DateTime? toUtc = null)
     {
-        try
+        var queryParts = new List<string>();
+        if (fromUtc.HasValue)
         {
-            var queryParts = new List<string>();
-            if (fromUtc.HasValue)
-            {
-                queryParts.Add($"from={Uri.EscapeDataString(fromUtc.Value.ToUniversalTime().ToString("O"))}");
-            }
-            if (toUtc.HasValue)
-            {
-                queryParts.Add($"to={Uri.EscapeDataString(toUtc.Value.ToUniversalTime().ToString("O"))}");
-            }
-
-            string path = $"{BuildJobPath(group, name)}/logs";
-            if (queryParts.Count > 0)
-            {
-                path += "?" + string.Join("&", queryParts);
-            }
-
-            return await _httpClient.GetFromJsonAsync<List<JobLogEntry>>(path) ?? new List<JobLogEntry>();
+            queryParts.Add($"from={Uri.EscapeDataString(fromUtc.Value.ToUniversalTime().ToString("O"))}");
         }
-        catch
+        if (toUtc.HasValue)
         {
-            return new List<JobLogEntry>();
+            queryParts.Add($"to={Uri.EscapeDataString(toUtc.Value.ToUniversalTime().ToString("O"))}");
         }
+
+        string path = $"{BuildJobPath(group, name)}/logs";
+        if (queryParts.Count > 0)
+        {
+            path += "?" + string.Join("&", queryParts);
+        }
+
+        return await _httpClient.GetFromJsonAsync<List<JobLogEntry>>(path) ?? throw new HttpRequestException();
     }
 
     public async Task<List<JobLogEntry>> QueryLogsAsync(
@@ -379,7 +372,7 @@ public class SchedulerApiService : IDisposable
         using var response = await _httpClient.GetAsync(path, cancellationToken);
         await EnsureSuccessAsync(response);
         return await response.Content.ReadFromJsonAsync<List<JobLogEntry>>(cancellationToken: cancellationToken)
-            ?? new List<JobLogEntry>();
+            ?? throw new HttpRequestException();
     }
 
     public async Task<JobLogOutputDto?> GetJobLogOutputAsync(string group, string name, long logId)
@@ -402,14 +395,7 @@ public class SchedulerApiService : IDisposable
 
     public async Task<List<AuditLogEntry>> GetAuditLogsAsync()
     {
-        try 
-        {
-            return await _httpClient.GetFromJsonAsync<List<AuditLogEntry>>("api/jobs/auditlogs") ?? new List<AuditLogEntry>();
-        } 
-        catch 
-        { 
-            return new List<AuditLogEntry>(); 
-        }
+        return await _httpClient.GetFromJsonAsync<List<AuditLogEntry>>("api/jobs/auditlogs") ?? throw new HttpRequestException();
     }
 
     public async Task<UpcomingScheduleResponse> GetUpcomingScheduleAsync(int hours = 24, CancellationToken cancellationToken = default)

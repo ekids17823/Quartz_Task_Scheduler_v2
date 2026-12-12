@@ -60,16 +60,23 @@ public partial class LogViewerWindow : FluentWindow
         await LoadLogsAsync();
     }
 
+    private int _loadVersion;
+
     private async Task LoadLogsAsync()
     {
         var preset = TimeRangeComboBox.SelectedItem as string ?? LogTimeRangeHelper.Last7Days;
         var (fromUtc, toUtc) = LogTimeRangeHelper.ResolvePresetRange(preset);
-        var logs = await _apiService.GetJobLogsAsync(_jobGroup, _jobName, fromUtc, toUtc);
+        var version = ++_loadVersion;
+        List<Scheduler.Core.Models.JobLogEntry> logs;
+        try { logs = await _apiService.GetJobLogsAsync(_jobGroup, _jobName, fromUtc, toUtc); }
+        catch (Exception) { return; }
+        if (version != _loadVersion) return;
         var formattedLogs = logs.Select(x => new JobLogEntryViewModel(x)).ToList();
+        var selectedId = (LogsGrid.SelectedItem as JobLogEntryViewModel)?.Original.Id;
         LogsGrid.ItemsSource = formattedLogs;
+        LogsGrid.SelectedItem = formattedLogs.FirstOrDefault(row => row.Original.Id == selectedId);
+        if (LogsGrid.SelectedItem != null) LogsGrid.ScrollIntoView(LogsGrid.SelectedItem);
         LogCountText.Text = $"事件數目: {formattedLogs.Count}";
-        DetailsView.StdOut = string.Empty;
-        DetailsView.StdErr = string.Empty;
     }
 
     private async void LogsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -83,7 +90,7 @@ public partial class LogViewerWindow : FluentWindow
         }
 
         var output = await _apiService.GetJobLogOutputAsync(_jobGroup, _jobName, selected.Original.Id);
-        if (LogsGrid.SelectedItem is not JobLogEntryViewModel current || current.Original.Id != selected.Original.Id || output == null)
+        if (LogsGrid.SelectedItem is not JobLogEntryViewModel current || !ReferenceEquals(current, selected) || output == null)
         {
             return;
         }

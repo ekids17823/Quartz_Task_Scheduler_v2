@@ -563,7 +563,7 @@ public partial class AddJobViewModel : ObservableObject
         }
 
         var output = await _apiService.GetJobLogOutputAsync(JobGroup, JobName, entry.Original.Id);
-        if (SelectedLog?.Original.Id != entry.Original.Id || output == null)
+        if (!ReferenceEquals(SelectedLog, entry) || output == null)
         {
             return;
         }
@@ -617,12 +617,14 @@ public partial class AddJobViewModel : ObservableObject
                 return;
             }
 
+            var selectedId = SelectedLog?.Original.Id;
             Logs.Clear();
             foreach (var l in rawLogs) Logs.Add(new JobLogEntryViewModel(l));
             SelectedStdOut = string.Empty;
             SelectedStdErr = string.Empty;
             HasSelectedOutput = false;
 
+            SelectedLog = Logs.FirstOrDefault(row => row.Original.Id == selectedId);
             if (_pendingTargetLogId.HasValue)
             {
                 long targetId = _pendingTargetLogId.Value;
