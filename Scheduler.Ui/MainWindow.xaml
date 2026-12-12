@@ -237,7 +237,7 @@
                             </ui:TextBox.InputBindings>
                         </ui:TextBox>
                         <TextBlock Grid.Column="2" Text="狀態：" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <ComboBox Grid.Column="3" ItemsSource="{Binding StatusFilterOptions}" SelectedItem="{Binding SelectedStatusFilter}"/>
+                        <ComboBox AutomationProperties.Name="狀態" Grid.Column="3" ItemsSource="{Binding StatusFilterOptions}" SelectedItem="{Binding SelectedStatusFilter}"/>
                         <TextBlock Grid.Column="4" Text="{Binding FilterCountText}" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     </Grid>
 

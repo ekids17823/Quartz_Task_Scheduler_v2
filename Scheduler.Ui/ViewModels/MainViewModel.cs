@@ -1738,6 +1738,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         System.Windows.Controls.Grid.SetRow(label, 0);
 
         var input = new System.Windows.Controls.TextBox { Text = currentGroup, Margin = new System.Windows.Thickness(0, 0, 0, 14) };
+        System.Windows.Automation.AutomationProperties.SetName(input, "新群組名稱");
         input.SelectAll();
         System.Windows.Controls.Grid.SetRow(input, 1);
 

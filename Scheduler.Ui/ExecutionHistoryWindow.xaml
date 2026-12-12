@@ -45,7 +45,7 @@
                     <WrapPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,4">
                             <TextBlock Text="期間：" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                            <ComboBox x:Name="TimeRangeComboBox" Width="135"
+                            <ComboBox AutomationProperties.Name="期間" x:Name="TimeRangeComboBox" Width="135"
                                       ItemsSource="{Binding TimeRangeOptions}"
                                       SelectedItem="{Binding SelectedTimeRange, Mode=TwoWay}"/>
                         </StackPanel>
@@ -60,21 +60,21 @@
 
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,4">
                             <TextBlock Text="結果：" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                            <ComboBox x:Name="ResultFilterComboBox" Width="105"
+                            <ComboBox AutomationProperties.Name="結果" x:Name="ResultFilterComboBox" Width="105"
                                       ItemsSource="{Binding ResultFilterOptions}"
                                       SelectedItem="{Binding SelectedResultFilter, Mode=TwoWay}"/>
                         </StackPanel>
 
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,4">
                             <TextBlock Text="群組：" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                            <ComboBox x:Name="GroupComboBox" Width="165"
+                            <ComboBox AutomationProperties.Name="群組" x:Name="GroupComboBox" Width="165"
                                       ItemsSource="{Binding GroupOptions}"
                                       SelectedItem="{Binding SelectedGroup, Mode=TwoWay}"/>
                         </StackPanel>
 
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,4">
                             <TextBlock Text="名稱：" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                            <ui:TextBox x:Name="NameFilterBox" Width="170" PlaceholderText="包含名稱..."
+                            <ui:TextBox AutomationProperties.Name="名稱" x:Name="NameFilterBox" Width="170" PlaceholderText="包含名稱..."
                                         Text="{Binding NameKeyword, UpdateSourceTrigger=PropertyChanged}">
                                 <ui:TextBox.InputBindings>
                                     <KeyBinding Key="Enter" Command="{Binding SearchCommand}"/>

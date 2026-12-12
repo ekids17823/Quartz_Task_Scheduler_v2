@@ -40,7 +40,7 @@
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <TextBlock Text="期間：" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <ComboBox x:Name="TimeRangeComboBox" Width="135" Margin="0,0,10,0" SelectionChanged="TimeRangeComboBox_SelectionChanged"/>
+                <ComboBox AutomationProperties.Name="期間" x:Name="TimeRangeComboBox" Width="135" Margin="0,0,10,0" SelectionChanged="TimeRangeComboBox_SelectionChanged"/>
                 <ui:Button Content="重新整理" Icon="{ui:SymbolIcon ArrowClockwise24}" ToolTip="重新整理 (F5)" Click="RefreshButton_Click" Padding="10,4"/>
             </StackPanel>
         </Grid>

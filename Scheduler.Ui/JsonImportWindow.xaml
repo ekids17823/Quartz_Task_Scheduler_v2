@@ -64,7 +64,7 @@
 
             <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,12,0,0">
                 <TextBlock Text="同名處理：" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <ComboBox x:Name="ConflictModeComboBox" ItemsSource="{Binding ConflictModeOptions}" SelectedItem="{Binding SelectedConflictMode}" Width="160"/>
+                <ComboBox AutomationProperties.Name="同名處理" x:Name="ConflictModeComboBox" ItemsSource="{Binding ConflictModeOptions}" SelectedItem="{Binding SelectedConflictMode}" Width="160"/>
             </StackPanel>
         </Grid>
         </ScrollViewer>

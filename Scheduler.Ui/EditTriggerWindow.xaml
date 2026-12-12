@@ -40,7 +40,7 @@
 
         <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,15">
             <TextBlock Text="開始工作(G): " VerticalAlignment="Center"/>
-            <ComboBox SelectedIndex="0" Width="250" Margin="10,0,0,0">
+            <ComboBox AutomationProperties.Name="開始工作" SelectedIndex="0" Width="250" Margin="10,0,0,0">
                 <ComboBoxItem Content="依排程執行"/>
             </ComboBox>
         </StackPanel>
@@ -72,15 +72,15 @@
                     
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10" Visibility="{Binding IsNotOnStartup, Converter={StaticResource BoolToVis}}">
                         <TextBlock Text="開始(S):" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                        <DatePicker x:Name="StartDatePicker" SelectedDate="{Binding StartAtDate}" VerticalAlignment="Center" Width="185" Margin="0,0,10,0"/>
-                        <local:TimePickerControl x:Name="StartTimePicker" Time="{Binding StartAtTimeString, Mode=TwoWay}" IsValid="{Binding IsStartTimeValid, Mode=TwoWay}" VerticalAlignment="Center"/>
+                        <DatePicker AutomationProperties.Name="起始日期" x:Name="StartDatePicker" SelectedDate="{Binding StartAtDate}" VerticalAlignment="Center" Width="185" Margin="0,0,10,0"/>
+                        <local:TimePickerControl AutomationProperties.Name="起始時間" x:Name="StartTimePicker" Time="{Binding StartAtTimeString, Mode=TwoWay}" IsValid="{Binding IsStartTimeValid, Mode=TwoWay}" VerticalAlignment="Center"/>
                     </StackPanel>
 
                     <StackPanel x:Name="EndDateRow" Orientation="Horizontal" Margin="0,0,0,16" IsEnabled="{Binding IsNotOnStartup}"
                                 Visibility="{Binding ShowAdvancedSettings, Converter={StaticResource BoolToVis}}">
                         <CheckBox Content="到期(X):" IsChecked="{Binding HasEndDate}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                        <DatePicker x:Name="EndDatePicker" SelectedDate="{Binding EndAtDate}" IsEnabled="{Binding HasEndDate}" VerticalAlignment="Center" Width="185" Margin="0,0,10,0"/>
-                        <local:TimePickerControl x:Name="EndTimePicker" Time="{Binding EndAtTimeString, Mode=TwoWay}" IsValid="{Binding IsEndTimeValid, Mode=TwoWay}" IsEnabled="{Binding HasEndDate}" VerticalAlignment="Center"/>
+                        <DatePicker AutomationProperties.Name="結束日期" x:Name="EndDatePicker" SelectedDate="{Binding EndAtDate}" IsEnabled="{Binding HasEndDate}" VerticalAlignment="Center" Width="185" Margin="0,0,10,0"/>
+                        <local:TimePickerControl AutomationProperties.Name="結束時間" x:Name="EndTimePicker" Time="{Binding EndAtTimeString, Mode=TwoWay}" IsValid="{Binding IsEndTimeValid, Mode=TwoWay}" IsEnabled="{Binding HasEndDate}" VerticalAlignment="Center"/>
                     </StackPanel>
                     
                     <Grid>
@@ -91,7 +91,7 @@
                         <StackPanel Visibility="{Binding IsOnStartup, Converter={StaticResource BoolToVis}}">
                             <StackPanel Orientation="Horizontal" Height="45" Margin="0,0,0,0">
                                 <TextBlock Text="延遲" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                <TextBox x:Name="StartupDelaySecondsBox" Text="{Binding StartupDelaySeconds, UpdateSourceTrigger=PropertyChanged}" Width="60" Margin="0,0,8,0"/>
+                                <TextBox AutomationProperties.Name="延遲秒數" x:Name="StartupDelaySecondsBox" Text="{Binding StartupDelaySeconds, UpdateSourceTrigger=PropertyChanged}" Width="60" Margin="0,0,8,0"/>
                                 <TextBlock Text="秒" VerticalAlignment="Center"/>
                             </StackPanel>
                         </StackPanel>
@@ -100,8 +100,8 @@
                         <StackPanel Visibility="{Binding IsInterval, Converter={StaticResource BoolToVis}}">
                             <StackPanel Orientation="Horizontal" Height="45" Margin="0,0,0,0">
                                 <TextBlock Text="每隔(C): " VerticalAlignment="Center" Width="60"/>
-                                <TextBox x:Name="IntervalValueBox" Text="{Binding IntervalValue}" Width="50" Margin="0,0,10,0"/>
-                                <ComboBox SelectedIndex="{Binding IntervalUnitIndex}" Width="80">
+                                <TextBox AutomationProperties.Name="間隔" x:Name="IntervalValueBox" Text="{Binding IntervalValue}" Width="50" Margin="0,0,10,0"/>
+                                <ComboBox AutomationProperties.Name="間隔單位" SelectedIndex="{Binding IntervalUnitIndex}" Width="80">
                                     <ComboBoxItem Content="分鐘"/>
                                     <ComboBoxItem Content="小時"/>
                                     <ComboBoxItem Content="天"/>
@@ -113,7 +113,7 @@
                         <StackPanel Visibility="{Binding IsDaily, Converter={StaticResource BoolToVis}}">
                             <StackPanel Orientation="Horizontal" Height="45" Margin="0,0,0,0">
                                 <TextBlock Text="每隔(C): " VerticalAlignment="Center" Width="60"/>
-                                <TextBox x:Name="DailyIntervalBox" Text="{Binding DailyInterval}" Width="50" Margin="0,0,10,0"/>
+                                <TextBox AutomationProperties.Name="間隔天數" x:Name="DailyIntervalBox" Text="{Binding DailyInterval}" Width="50" Margin="0,0,10,0"/>
                                 <TextBlock Text="天" VerticalAlignment="Center"/>
                             </StackPanel>
                         </StackPanel>
@@ -122,7 +122,7 @@
                         <StackPanel Visibility="{Binding IsWeekly, Converter={StaticResource BoolToVis}}">
                             <StackPanel Orientation="Horizontal" Height="45" Margin="0,0,0,10">
                                 <TextBlock Text="每隔(C): " VerticalAlignment="Center" Width="60"/>
-                                <TextBox x:Name="WeeklyIntervalBox" Text="{Binding WeeklyInterval}" Width="50" Margin="0,0,10,0"/>
+                                <TextBox AutomationProperties.Name="間隔週數" x:Name="WeeklyIntervalBox" Text="{Binding WeeklyInterval}" Width="50" Margin="0,0,10,0"/>
                                 <TextBlock Text="星期 的:" VerticalAlignment="Center"/>
                             </StackPanel>
                             <WrapPanel>
@@ -192,14 +192,14 @@
                                 
                                 <RadioButton Content="於(O):" IsChecked="{Binding IsMonthlyModeOn}" GroupName="MonthlyMode" Grid.Row="2" Grid.Column="0" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" IsEnabled="{Binding IsMonthlyModeOn}">
-                                    <ComboBox SelectedIndex="{Binding MonthlyOnSeqIndex}" Width="110" Margin="0,0,10,0">
+                                    <ComboBox AutomationProperties.Name="每月第幾個" SelectedIndex="{Binding MonthlyOnSeqIndex}" Width="110" Margin="0,0,10,0">
                                         <ComboBoxItem Content="第一個"/>
                                         <ComboBoxItem Content="第二個"/>
                                         <ComboBoxItem Content="第三個"/>
                                         <ComboBoxItem Content="第四個"/>
                                         <ComboBoxItem Content="最後一個"/>
                                     </ComboBox>
-                                    <ComboBox SelectedIndex="{Binding MonthlyOnDowIndex}" Width="100">
+                                    <ComboBox AutomationProperties.Name="星期" SelectedIndex="{Binding MonthlyOnDowIndex}" Width="100">
                                         <ComboBoxItem Content="星期日"/>
                                         <ComboBoxItem Content="星期一"/>
                                         <ComboBoxItem Content="星期二"/>
@@ -223,8 +223,8 @@
                 <!-- 每隔多久重複 -->
                 <StackPanel Orientation="Horizontal" Margin="0,5,0,10">
                     <CheckBox Content="重複工作每隔(P): " IsChecked="{Binding IsRepeating}" IsEnabled="{Binding CanUseAdvancedRepeat}" VerticalAlignment="Center" Width="180"/>
-                    <TextBox x:Name="RepeatIntervalBox" Text="{Binding RepeatInterval, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsRepeating}" Width="50" Margin="0,0,5,0"/>
-                    <ComboBox SelectedIndex="{Binding RepeatIntervalUnitIndex}" IsEnabled="{Binding IsRepeating}" Width="80">
+                    <TextBox AutomationProperties.Name="重複間隔" x:Name="RepeatIntervalBox" Text="{Binding RepeatInterval, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsRepeating}" Width="50" Margin="0,0,5,0"/>
+                    <ComboBox AutomationProperties.Name="重複間隔單位" SelectedIndex="{Binding RepeatIntervalUnitIndex}" IsEnabled="{Binding IsRepeating}" Width="80">
                         <ComboBoxItem Content="分鐘"/>
                         <ComboBoxItem Content="小時"/>
                     </ComboBox>
@@ -232,8 +232,8 @@
                 
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                     <CheckBox Content="持續時間(D): " IsChecked="{Binding HasRepeatDuration}" IsEnabled="{Binding IsRepeating}" VerticalAlignment="Center" Width="180" Margin="20,0,0,0"/>
-                    <TextBox x:Name="RepeatDurationBox" Text="{Binding RepeatDuration, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding HasRepeatDuration}" Width="50" Margin="0,0,5,0"/>
-                    <ComboBox SelectedIndex="{Binding RepeatDurationUnitIndex}" IsEnabled="{Binding HasRepeatDuration}" Width="80">
+                    <TextBox AutomationProperties.Name="持續時間" x:Name="RepeatDurationBox" Text="{Binding RepeatDuration, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding HasRepeatDuration}" Width="50" Margin="0,0,5,0"/>
+                    <ComboBox AutomationProperties.Name="持續時間單位" SelectedIndex="{Binding RepeatDurationUnitIndex}" IsEnabled="{Binding HasRepeatDuration}" Width="80">
                         <ComboBoxItem Content="分鐘"/>
                         <ComboBoxItem Content="小時"/>
                         <ComboBoxItem Content="天"/>

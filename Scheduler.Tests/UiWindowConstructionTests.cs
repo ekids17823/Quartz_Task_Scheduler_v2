@@ -21,6 +21,38 @@ namespace Scheduler.Tests;
 public sealed partial class UiWindowConstructionTests
 {
     [Fact]
+    public void s2_FormNames_OnSta() => RunOnSta(() =>
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        var store = new UiSettingsStore(Path.Combine(dir.FullName, "prefs.json"));
+        using var api = new SchedulerApiService("http://127.0.0.1:1/");
+        var main = new MainWindow(store, api);
+        var cross = new ExecutionHistoryWindow(new ExecutionHistoryViewModel(api), store);
+        var prompt = MainViewModel.CreateGroupRenamePrompt("A", _ => { });
+        var job = new AddJobWindow(new AddJobViewModel(null, api, store), store);
+        static void Check(UIElement field, string name) =>
+            Assert.Equal(name, UIElementAutomationPeer.CreatePeerForElement(field)!.GetName());
+        try
+        {
+            main.Show();
+            Check(FindVisualChildren<ComboBox>(main).First(), "狀態");
+            Check(cross.TimeRangeComboBox, "期間");
+            Check(cross.ResultFilterComboBox, "結果");
+            Check(cross.GroupComboBox, "群組");
+            cross.NameFilterBox.Text = "abc";
+            Check(cross.NameFilterBox, "名稱");
+            prompt.Show();
+            Check(FindVisualChildren<TextBox>(prompt).Single(), "新群組名稱");
+            job.Show();
+            AccessKeyManager.ProcessKey(PresentationSource.FromVisual(job), "D", false);
+            Assert.True(job.DescriptionInput.IsKeyboardFocused);
+            Assert.True(job.DescriptionInput.AcceptsReturn);
+            Check(job.DescriptionInput, "描述");
+        }
+        finally { job.Close(); prompt.Close(); cross.Close(); main.Close(); dir.Delete(true); }
+    });
+
+    [Fact]
     public void s1_RemoveSelection_OnSta() => RunOnSta(() =>
     {
         var dir = Directory.CreateTempSubdirectory();

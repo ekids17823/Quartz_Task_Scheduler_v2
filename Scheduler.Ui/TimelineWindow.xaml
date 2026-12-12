@@ -34,12 +34,12 @@
                 <Grid>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="期間：" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <ComboBox x:Name="HorizonComboBox" Width="140" Margin="0,0,16,0"
+                        <ComboBox AutomationProperties.Name="期間" x:Name="HorizonComboBox" Width="140" Margin="0,0,16,0"
                                   ItemsSource="{Binding HorizonOptions}"
                                   SelectedItem="{Binding SelectedHorizon, Mode=TwoWay}"/>
 
                         <TextBlock Text="群組：" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <ComboBox x:Name="GroupComboBox" Width="180" Margin="0,0,16,0"
+                        <ComboBox AutomationProperties.Name="群組" x:Name="GroupComboBox" Width="180" Margin="0,0,16,0"
                                   ItemsSource="{Binding GroupOptions}"
                                   SelectedItem="{Binding SelectedGroup, Mode=TwoWay}"/>
 
