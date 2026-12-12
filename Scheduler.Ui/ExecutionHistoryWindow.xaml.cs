@@ -26,6 +26,19 @@ public partial class ExecutionHistoryWindow : FluentWindow
         Closed += (_, _) => UiSettingsStore.SaveWindowSize(this, _settingsStore, "ExecutionHistoryWindow", ExecutionLogsGrid);
     }
 
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && (CustomFromDatePicker.IsDropDownOpen || CustomToDatePicker.IsDropDownOpen))
+        {
+            var picker = CustomFromDatePicker.IsDropDownOpen ? CustomFromDatePicker : CustomToDatePicker;
+            picker.IsDropDownOpen = false;
+            picker.Focus();
+            e.Handled = true;
+            return;
+        }
+        base.OnPreviewKeyDown(e);
+    }
+
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         if (DataContext is ExecutionHistoryViewModel vm)

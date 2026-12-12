@@ -53,9 +53,9 @@
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,4"
                                     Visibility="{Binding IsCustomRange, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="起：" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                            <DatePicker x:Name="CustomFromDatePicker" Width="125" SelectedDate="{Binding CustomFromDate, Mode=TwoWay}" Margin="0,0,8,0"/>
+                            <DatePicker x:Name="CustomFromDatePicker" Width="185" AutomationProperties.Name="起始日期" SelectedDate="{Binding CustomFromDate, Mode=TwoWay}" Margin="0,0,8,0"/>
                             <TextBlock Text="訖：" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                            <DatePicker x:Name="CustomToDatePicker" Width="125" SelectedDate="{Binding CustomToDate, Mode=TwoWay}"/>
+                            <DatePicker x:Name="CustomToDatePicker" Width="185" AutomationProperties.Name="結束日期" SelectedDate="{Binding CustomToDate, Mode=TwoWay}"/>
                         </StackPanel>
 
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,4">

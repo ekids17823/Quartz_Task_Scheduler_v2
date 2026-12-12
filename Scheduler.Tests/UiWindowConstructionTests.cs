@@ -20,6 +20,40 @@ namespace Scheduler.Tests;
 
 public sealed partial class UiWindowConstructionTests
 {
+    [Fact]
+    public void s9_CustomDates_OnSta() => RunOnSta(() =>
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        var store = new UiSettingsStore(Path.Combine(dir.FullName, "prefs.json"));
+        using var api = new SchedulerApiService("http://127.0.0.1:1/");
+        var vm = new ExecutionHistoryViewModel(api)
+        {
+            SelectedTimeRange = LogTimeRangeHelper.CustomRange,
+            CustomFromDate = new DateTime(2026, 12, 31), CustomToDate = new DateTime(2026, 12, 1)
+        };
+        var win = new ExecutionHistoryWindow(vm, store) { Width = 1000 };
+        try
+        {
+            win.Show();
+            win.UpdateLayout();
+            Assert.Same(win.CustomFromDatePicker.Parent, win.CustomToDatePicker.Parent);
+            foreach (var (picker, name) in new[] { (win.CustomFromDatePicker, "起始日期"), (win.CustomToDatePicker, "結束日期") })
+            {
+                Assert.Equal(185, picker.Width);
+                Assert.InRange(picker.ActualWidth, 184, 186);
+                Assert.Equal(name, UIElementAutomationPeer.CreatePeerForElement(picker)!.GetName());
+                var input = FindVisualChildren<System.Windows.Controls.Primitives.DatePickerTextBox>(picker).Single();
+                Assert.True(input.ExtentWidth <= input.ViewportWidth + 1, $"{input.Text} {input.ExtentWidth}/{input.ViewportWidth} width={input.ActualWidth}");
+            }
+            win.CustomFromDatePicker.IsDropDownOpen = true;
+            win.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(win), 0, Key.Escape)
+                { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            Assert.False(win.CustomFromDatePicker.IsDropDownOpen);
+            Assert.True(win.IsVisible);
+        }
+        finally { win.Close(); dir.Delete(true); }
+    });
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
