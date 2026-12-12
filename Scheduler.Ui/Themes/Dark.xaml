@@ -21,4 +21,39 @@
     <SolidColorBrush x:Key="TimelineAxisBrush" Color="#808890"/>
     <SolidColorBrush x:Key="TimelineLabelBrush" Color="#CCCCCC"/>
     <SolidColorBrush x:Key="ResultSelectionBrush" Color="#22578A"/>
+    <BorderGapMaskConverter x:Key="GroupBoxHeaderGap"/>
+    <Style TargetType="GroupBox">
+        <Setter Property="BorderBrush" Value="{DynamicResource PanelBorderBrush}"/>
+        <!-- The system template draws two white highlights around BorderBrush. -->
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="GroupBox">
+                    <Grid SnapsToDevicePixels="True">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row="1" Grid.RowSpan="2" Margin="1,0,1,1" CornerRadius="3"
+                                Background="{TemplateBinding Background}" BorderThickness="{TemplateBinding BorderThickness}"
+                                BorderBrush="{TemplateBinding BorderBrush}">
+                            <Border.OpacityMask>
+                                <MultiBinding Converter="{StaticResource GroupBoxHeaderGap}" ConverterParameter="6">
+                                    <Binding ElementName="Header" Path="ActualWidth"/>
+                                    <Binding RelativeSource="{RelativeSource Self}" Path="ActualWidth"/>
+                                    <Binding RelativeSource="{RelativeSource Self}" Path="ActualHeight"/>
+                                </MultiBinding>
+                            </Border.OpacityMask>
+                        </Border>
+                        <Border x:Name="Header" Grid.RowSpan="2" HorizontalAlignment="Left" Margin="7,0,0,0" Padding="4,0">
+                            <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
+                        </Border>
+                        <Border Grid.Row="2" Margin="2,0,2,2" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
 </ResourceDictionary>

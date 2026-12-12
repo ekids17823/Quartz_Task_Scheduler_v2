@@ -1549,6 +1549,61 @@ public sealed class UiWindowConstructionTests
         });
     });
 
+    [Fact]
+    public Task t4_GroupBoxBorder_OnSta() => RunOnStaAsync(async () =>
+    {
+        var window = new EditTriggerWindow(new EditTriggerViewModel());
+        try
+        {
+            var box = (GroupBox)window.FindName("AdvancedTriggerGroupBox");
+            box.Visibility = Visibility.Visible;
+            box.IsEnabled = true;
+            var baseline = new GroupBox { Style = null, Header = box.Header };
+            Color[] Edge(GroupBox group)
+            {
+                var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                    12, (int)group.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                var visual = new DrawingVisual();
+                using (var dc = visual.RenderOpen())
+                    dc.DrawRectangle((Brush)group.FindResource("ApplicationBackgroundBrush"), null, new Rect(group.RenderSize));
+                bitmap.Render(visual);
+                bitmap.Render(group);
+                var pixels = new uint[12];
+                bitmap.CopyPixels(new Int32Rect(0, bitmap.PixelHeight / 2, 12, 1), pixels, 48, 0);
+                return pixels.Select(p => Color.FromRgb((byte)(p >> 16), (byte)(p >> 8), (byte)p)).ToArray();
+            }
+            await CheckThemesAsync(box, theme =>
+            {
+                Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                var edge = Edge(box);
+                Assert.True(edge.Distinct().Count() > 1, string.Join(",", edge));
+                if (theme == ApplicationTheme.Light)
+                {
+                    baseline.Measure(box.RenderSize);
+                    baseline.Arrange(new Rect(box.RenderSize));
+                    Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                    Assert.Equal(baseline.BorderBrush.ToString(), box.BorderBrush.ToString());
+                    foreach (var (expected, actual) in Edge(baseline).Zip(edge))
+                    {
+                        Assert.InRange(Math.Abs(expected.R - actual.R), 0, 6);
+                        Assert.InRange(Math.Abs(expected.G - actual.G), 0, 6);
+                        Assert.InRange(Math.Abs(expected.B - actual.B), 0, 6);
+                    }
+                }
+                else
+                {
+                    Assert.Equal(Color.FromRgb(96, 96, 96), Assert.IsType<SolidColorBrush>(box.BorderBrush).Color);
+                    Assert.InRange(edge.Max(c => c.R), 80, 96);
+                    Assert.All(edge, c => Assert.True(Luminance(c) < .2, string.Join(",", edge)));
+                }
+            });
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     private static double Luminance(Color color)
     {
         static double Linearize(byte value)
