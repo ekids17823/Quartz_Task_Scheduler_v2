@@ -442,6 +442,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     public void ApplyJobsSnapshot(IReadOnlyList<JobInfo> jobs)
     {
         var previousSelected = SelectedJob;
+        var previousSelection = SelectedJobs.ToArray();
         var toRemove = Jobs.Where(old => !jobs.Any(n => n.JobName == old.JobName && n.JobGroup == old.JobGroup)).ToList();
         foreach (var old in toRemove)
         {
@@ -468,7 +469,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             SelectedJob = null;
         }
 
-        PruneSelectedJobsAfterFilter();
+        PruneSelectedJobsAfterFilter(previousSelection);
 
         var nextGroupPath = GroupTreeBuilder.SyncTree(
             GroupTreeRoots,
@@ -482,7 +483,6 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             return;
         }
 
-        UpdateFilterCount();
         NotifySelectionCommands();
         TryRevealPendingJob();
     }
@@ -581,6 +581,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     private void RefreshFilterPreservingSelection()
     {
         var previousSelected = SelectedJob;
+        var previousSelection = SelectedJobs.ToArray();
         JobsView.Refresh();
 
         if (previousSelected != null && Jobs.Contains(previousSelected) && FilterJob(previousSelected))
@@ -595,29 +596,29 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             SelectedJob = null;
         }
 
-        PruneSelectedJobsAfterFilter();
-        UpdateFilterCount();
+        PruneSelectedJobsAfterFilter(previousSelection);
         NotifySelectionCommands();
     }
 
-    private void PruneSelectedJobsAfterFilter()
+    private void PruneSelectedJobsAfterFilter(IEnumerable<JobItemViewModel> previousSelection)
     {
-        var kept = SelectedJobs
+        // DataGrid can clear selection synchronously during a collection reset.
+        var kept = previousSelection
             .Where(j => Jobs.Contains(j) && FilterJob(j))
             .ToList();
 
-        if (kept.Count != SelectedJobs.Count)
+        if (SelectedJob == null && kept.Count > 0)
+        {
+            SelectedJob = kept[0];
+        }
+
+        if (!kept.SequenceEqual(SelectedJobs))
         {
             SelectedJobs.Clear();
             foreach (var item in kept)
             {
                 SelectedJobs.Add(item);
             }
-        }
-
-        if (SelectedJob == null && kept.Count > 0)
-        {
-            SelectedJob = kept[0];
         }
 
         if (kept.Count > 0)
@@ -647,7 +648,10 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         int total = Jobs.Count;
         int visible = Jobs.Count(FilterJob);
-        FilterCountText = $"顯示 {visible} / 共 {total} 筆";
+        int selected = SelectedJobs.Count;
+        FilterCountText = selected == 0
+            ? $"顯示 {visible} / 共 {total} 筆"
+            : $"已選 {selected} · 顯示 {visible} / {total}";
     }
 
     private bool FilterJob(object obj)
@@ -754,8 +758,14 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         NotifySelectionCommands();
     }
 
+    public string EnableToolTip => $"啟用 {GetTargetJobs().Count(j => j.IsDisabledState)} 筆";
+    public string DisableToolTip => $"停用 {GetTargetJobs().Count(j => j.IsActiveState)} 筆";
+
     private void NotifySelectionCommands()
     {
+        UpdateFilterCount();
+        OnPropertyChanged(nameof(EnableToolTip));
+        OnPropertyChanged(nameof(DisableToolTip));
         LoadJobsCommand.NotifyCanExecuteChanged();
         OpenAddJobCommand.NotifyCanExecuteChanged();
         ImportJobsCommand.NotifyCanExecuteChanged();

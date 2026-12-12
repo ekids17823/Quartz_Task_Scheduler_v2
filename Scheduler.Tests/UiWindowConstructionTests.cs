@@ -152,7 +152,7 @@ public sealed class UiWindowConstructionTests
             Assert.Equal(api.BaseUrl, ((MainViewModel)main.DataContext).ApiHostName);
             foreach (var window in new Window[]
             {
-                main, new AddJobWindow(new AddJobViewModel(job, api, store), store),
+                new AddJobWindow(new AddJobViewModel(job, api, store), store),
                 new EditTriggerWindow(new EditTriggerViewModel(null, api, store)),
                 new WindowsImportWindow(new WindowsImportViewModel(api)),
                 new JsonImportWindow(new JsonImportViewModel(new JobExportPackage(), api), store),
@@ -160,7 +160,7 @@ public sealed class UiWindowConstructionTests
                 new LogViewerWindow(job.JobGroup, job.JobName, api, store),
                 new SystemLogViewerWindow(api, store), new TimelineWindow(new TimelineViewModel(api), store),
                 new SystemStatusWindow(new SystemStatusViewModel(api, new FakeStaStartupService(), @"C:\Demo\Scheduler.Api.exe"), store),
-                new BatchResultWindow("結果", "結果", Array.Empty<string>(), api)
+                new BatchResultWindow("結果", "結果", Array.Empty<string>(), api), main
             })
             {
                 try
@@ -177,6 +177,57 @@ public sealed class UiWindowConstructionTests
                 finally { window.Close(); }
             }
             directory.Delete(true);
+        });
+    }
+
+    [Theory]
+    [InlineData(1280, 672)]
+    [InlineData(2048, 1104)]
+    public async Task u4_SelectionAndActionCountsFollowFilterAndRefresh_OnSta(int width, int height)
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var directory = Directory.CreateTempSubdirectory();
+            var store = new UiSettingsStore(Path.Combine(directory.FullName, "ui-settings.json"));
+            var window = new MainWindow(store, new SchedulerApiService("http://127.0.0.1:1/"));
+            try
+            {
+                var area = new Rect(0, 0, width, height);
+                WindowPlacementHelper.ApplyWorkArea(window, new Rect(0, 0, 1600, 900), area, area);
+                window.Show();
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                var model = (MainViewModel)window.DataContext;
+                var grid = (DataGrid)window.FindName("JobsDataGrid");
+                var jobs = Enumerable.Range(1, 9).Select(i => new JobInfo
+                {
+                    JobGroup = i > 6 ? "資料交換" : "其他", JobName = $"Job{i}", State = i == 9 ? "已停用" : "就緒"
+                }).ToArray();
+                model.ApplyJobsSnapshot(jobs);
+                grid.SelectAll();
+                var buttons = FindVisualChildren<Wpf.Ui.Controls.Button>(window);
+                var enable = buttons.Single(b => Equals(b.Content, "啟用"));
+                var disable = buttons.Single(b => Equals(b.Content, "停用"));
+                Assert.Equal("已選 9 · 顯示 9 / 9", model.FilterCountText);
+                Assert.Equal("啟用 1 筆", enable.ToolTip);
+                Assert.Equal("停用 8 筆", disable.ToolTip);
+                model.SearchText = "資料交換";
+                model.ApplyFilterImmediate();
+                Assert.Equal("已選 3 · 顯示 3 / 9", model.FilterCountText);
+                Assert.Equal("停用 2 筆", disable.ToolTip);
+                jobs[7].State = "已停用";
+                model.ApplyJobsSnapshot(jobs);
+                Assert.Equal(3, grid.SelectedItems.Count);
+                Assert.Equal("已選 3 · 顯示 3 / 9", model.FilterCountText);
+                Assert.Equal("啟用 2 筆", enable.ToolTip);
+                Assert.Equal("停用 1 筆", disable.ToolTip);
+                grid.UnselectAll();
+                Assert.Equal("顯示 3 / 共 9 筆", model.FilterCountText);
+            }
+            finally
+            {
+                window.Close();
+                directory.Delete(true);
+            }
         });
     }
 

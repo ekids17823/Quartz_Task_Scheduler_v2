@@ -180,8 +180,8 @@
                         <Border Width="1" Height="22" Background="{DynamicResource ControlStrokeColorDefaultBrush}" VerticalAlignment="Center" Margin="0,0,10,6"/>
                         <ui:Button Icon="{ui:SymbolIcon Play24}" Content="執行" Command="{Binding RunJobCommand}" Margin="0,0,10,6"/>
                         <ui:Button Icon="{ui:SymbolIcon Stop24}" Content="結束" Command="{Binding EndJobCommand}" Margin="0,0,10,6"/>
-                        <ui:Button Icon="{ui:SymbolIcon Pause24}" Content="停用" Command="{Binding DisableJobCommand}" Margin="0,0,10,6"/>
-                        <ui:Button Icon="{ui:SymbolIcon PlayCircle24}" Content="啟用" Command="{Binding EnableJobCommand}" Margin="0,0,10,6"/>
+                        <ui:Button Icon="{ui:SymbolIcon Pause24}" Content="停用" Command="{Binding DisableJobCommand}" ToolTip="{Binding DisableToolTip}" ToolTipService.ShowOnDisabled="True" Margin="0,0,10,6"/>
+                        <ui:Button Icon="{ui:SymbolIcon PlayCircle24}" Content="啟用" Command="{Binding EnableJobCommand}" ToolTip="{Binding EnableToolTip}" ToolTipService.ShowOnDisabled="True" Margin="0,0,10,6"/>
                         <Border Width="1" Height="22" Background="{DynamicResource ControlStrokeColorDefaultBrush}" VerticalAlignment="Center" Margin="0,0,10,6"/>
                         <ui:Button Icon="{ui:SymbolIcon Settings24}" Content="內容" Command="{Binding EditJobCommand}" ToolTip="內容 (Enter)" Margin="0,0,10,6"/>
                         <ui:Button Icon="{ui:SymbolIcon Copy24}" Content="複製" Command="{Binding DuplicateJobCommand}" Margin="0,0,10,6"/>

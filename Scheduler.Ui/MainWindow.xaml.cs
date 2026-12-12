@@ -29,9 +29,9 @@ namespace Scheduler.Ui
         {
             _settingsStore = settingsStore ?? UiSettingsStore.Default;
             ApplicationThemeManager.Apply(ApplicationTheme.Light);
-            InitializeComponent();
             var model = new MainViewModel(apiService);
             DataContext = model;
+            InitializeComponent();
             Title = model.ApiService.FormatWindowTitle(Title);
             ApplyPersistedSettings();
             InitializeColumnHeaderContextMenu();
