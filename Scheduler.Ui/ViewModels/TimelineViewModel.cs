@@ -191,6 +191,9 @@ public partial class TimelineViewModel : ObservableObject
         RebuildProjection();
     }
 
+    internal event Action? RowsChanging;
+    internal event Action? RowsChanged;
+
     private void RebuildProjection()
     {
         var filterGroup = string.Equals(SelectedGroup, AllGroupOption, StringComparison.Ordinal)
@@ -220,12 +223,14 @@ public partial class TimelineViewModel : ObservableObject
             .ThenBy(r => r.JobName, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
+        RowsChanging?.Invoke();
         Rows.Clear();
         foreach (var row in groupedRows)
         {
             Rows.Add(row);
         }
 
+        RowsChanged?.Invoke();
         HistogramBuckets = BuildBuckets15m(filtered, WindowStartUtc, WindowEndUtc);
 
         string truncatedSuffix = IsTruncated ? "（已達上限截斷）" : string.Empty;

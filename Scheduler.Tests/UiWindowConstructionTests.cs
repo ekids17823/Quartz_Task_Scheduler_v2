@@ -21,6 +21,56 @@ namespace Scheduler.Tests;
 public sealed partial class UiWindowConstructionTests
 {
     [Fact]
+    public void s3_RestorePoint_OnSta() => RunOnSta(() =>
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        var store = new UiSettingsStore(Path.Combine(dir.FullName, "prefs.json"));
+        using var api = new SchedulerApiService("http://127.0.0.1:1/");
+        string? opened = null;
+        var vm = new TimelineViewModel(api, openJobAsync: (g, n) => Task.FromResult((opened = g + n) != null));
+        var start = DateTime.UtcNow;
+        var win = new TimelineWindow(vm, store) { DataContext = null };
+        void Reload(int count)
+        {
+            vm.ApplyResponse(new UpcomingScheduleResponse
+            {
+                FromUtc = start, ToUtc = start.AddDays(2),
+                Items = Enumerable.Range(0, count).Select(i => new UpcomingOccurrenceDto
+                {
+                    JobGroup = "B", JobName = "Job", FireTimeUtc = start.AddMinutes(i * 15)
+                }).Append(new UpcomingOccurrenceDto { JobGroup = "A", JobName = "Job", FireTimeUtc = start }).ToList()
+            });
+            win.UpdateLayout();
+            win.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        }
+        void Press(Key key, int index)
+        {
+            var row = Assert.IsType<ListBoxItem>(Keyboard.FocusedElement);
+            row.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(row), 0, key)
+                { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            Assert.Equal(FormattableString.Invariant($"B Job {start.AddMinutes(15 * index).ToLocalTime():yyyy/MM/dd HH:mm:ss}"),
+                System.Windows.Automation.AutomationProperties.GetName(row));
+        }
+        try
+        {
+            win.Show();
+            win.DataContext = vm;
+            Reload(96);
+            ((ListBoxItem)win.TimelineListBox.ItemContainerGenerator.ContainerFromIndex(1)).Focus();
+            Press(Key.End, 95);
+            Reload(100);
+            Press(Key.Left, 94);
+            Reload(10);
+            Press(Key.Enter, 9);
+            Assert.Equal("BJob", opened);
+            win.HorizonComboBox.Focus();
+            Reload(20);
+            Assert.True(win.HorizonComboBox.IsKeyboardFocusWithin);
+        }
+        finally { win.Close(); dir.Delete(true); }
+    });
+
+    [Fact]
     public void s2_FormNames_OnSta() => RunOnSta(() =>
     {
         var dir = Directory.CreateTempSubdirectory();

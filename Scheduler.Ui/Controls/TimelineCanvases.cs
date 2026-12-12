@@ -101,6 +101,15 @@ public sealed class TimelineRowCanvas : Canvas
     private int _index = -1;
     private double[] _positions = Array.Empty<double>();
 
+    internal DateTime? FocusedUtc => _index >= 0 ? Occurrences![_index].FireTimeUtc : null;
+
+    internal void RestorePoint(DateTime utc)
+    {
+        if (Occurrences is not { Count: > 0 }) return;
+        SelectPoint(Enumerable.Range(0, Occurrences.Count)
+            .MinBy(i => Math.Abs((Occurrences[i].FireTimeUtc - utc).Ticks)));
+    }
+
     internal int Nearest(double x)
     {
         int i = Array.BinarySearch(_positions, x);
