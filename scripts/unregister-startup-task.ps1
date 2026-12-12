@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$TaskName = "QuartzTaskSchedulerApi",
     [string]$ExpectedExePath

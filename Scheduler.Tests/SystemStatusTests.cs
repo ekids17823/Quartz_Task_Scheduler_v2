@@ -262,6 +262,38 @@ public sealed class SystemStatusTests
         Assert.True(File.Exists(Path.Combine(uiDir, "scripts", StartupTaskManager.UnregisterScriptFileName)));
     }
 
+    [Theory]
+    [InlineData(StartupTaskManager.RegisterScriptFileName)]
+    [InlineData(StartupTaskManager.UnregisterScriptFileName)]
+    public void m7_StartupScripts_HaveUtf8BomAndParseInWindowsPowerShell(string scriptFileName)
+    {
+        string uiDir = Path.GetDirectoryName(typeof(Scheduler.Ui.SystemStatusWindow).Assembly.Location)!;
+        string scriptPath = Path.Combine(uiDir, "scripts", scriptFileName);
+
+        // UI 以 Windows PowerShell 5.1（powershell.exe）執行腳本；沒有 BOM 的 UTF-8 會被當成系統 ANSI 字碼頁讀取
+        byte[] head = File.ReadAllBytes(scriptPath).Take(3).ToArray();
+        Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, head);
+
+        var psi = new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = "powershell.exe",
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        psi.ArgumentList.Add("-NoProfile");
+        psi.ArgumentList.Add("-Command");
+        psi.ArgumentList.Add("$e=$null; $t=$null; [void][System.Management.Automation.Language.Parser]::ParseFile($env:M7_SCRIPT,[ref]$t,[ref]$e); $e.Count; $e | ForEach-Object { $_.Message }");
+        psi.Environment["M7_SCRIPT"] = scriptPath;
+
+        using var process = System.Diagnostics.Process.Start(psi)!;
+        string output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit(30000);
+        string firstLine = output.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? string.Empty;
+        Assert.True(firstLine == "0", $"{scriptFileName} 在 Windows PowerShell 解析失敗：{output}");
+    }
+
     private sealed class FakeStartupTaskService : IStartupTaskService
     {
         public StartupTaskQueryResult NextQueryResult { get; set; } = new(false, string.Empty, false);

@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$ExePath,
     [string]$UserId = "$env:USERDOMAIN\$env:USERNAME",
