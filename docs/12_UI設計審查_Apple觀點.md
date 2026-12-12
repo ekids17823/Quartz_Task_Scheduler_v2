@@ -168,3 +168,39 @@
 |3|U-23c 跟隨系統：啟動時依 Windows 應用程式模式套用、執行中即時跟隨；新開的子視窗與對話框沿用目前主題，不會切回亮色|完成 `a593060`|`u23_OpenWindowsFollowSystemTheme_OnSta`|STA 模擬深色開窗、已開視窗切換淺色再切回深色，結束還原淺色。Release 建置 0 警告、0 錯誤。完整 dotnet test：355 通過、0 失敗、0 略過。兩次隔離耐久測試均使用獨立暫存庫，50 排程 × 每 10 秒 × 10 分鐘，database is locked 均 0 次。首輪（埠 11940，同秒觸發）第 2～10 分鐘私有記憶體 97.3 → 95.8 MB（−1.5 MB），Handle 1,021、1,037、1,065、1,086、1,105 持續上升，未達標；事件 201 每排程 60～61 筆，共 3,001 筆。複測（埠 11941，錯開為每秒 5 個）第 2～10 分鐘私有記憶體 79.4 → 81.8 MB（+2.4 MB），Handle 663、664、669、687、675，未持續成長；事件 201 每排程 59～61 筆，共 3,002 筆。|
 |4|文件：docs/01、docs/09（新增第 6 輪章節）、USER_MANUAL.md 補充深色模式說明；不修改 docs/10 簡報|完成 `e549512`|`u23_ManualsAndRound6NotesDescribeThemeAndStatusIcons`|Release 建置 0 警告、0 錯誤。完整 dotnet test：356 通過、0 失敗、0 略過。隔離耐久測試（獨立暫存庫、埠 12042，50 排程 × 每 10 秒 × 10 分鐘，每秒錯開 5 個）達標。第 2～10 分鐘私有記憶體 80.0 → 79.6 MB（−0.4 MB），Handle 643、644、653、658、648，未持續成長。database is locked 0 次，事件 201 每排程 59～61 筆，共 2,996 筆。|
 
+## 8　驗收結果（第 5、6 輪，驗收者：Claude，2026-12-12）
+
+**驗收版本**：`de68130`（含第 5 輪 U-1～U-21 與第 6 輪 U-23）。
+
+**方法**
+- `dotnet build` 0 警告、0 錯誤；完整 `dotnet test` 356 通過、0 失敗、0 略過。
+- 隔離環境：API、UI 複製到暫存目錄，新建 quartz.db，埠 5296；三群組九筆排程，含成功、結束碼 7 的失敗、停用各一種以上。未碰正式資料庫，UI 偏好檔驗收前已備份，結束後還原（雜湊一致）。
+- 實機：以視窗擷取逐一檢查主視窗、內容四分頁、新增觸發程序、排程執行紀錄；另以 STA 宿主連到同一測試 API，開啟 12 種視窗，各在深色、淺色擷取一次。
+- 系統主題：本機原為深色（AppsUseLightTheme=0）。實際切到淺色再切回深色，已開的主視窗與執行紀錄視窗都即時跟著換；結束時已還原為 0。
+
+**結論**
+- U-1～U-21：**通過**。主清單欄位、標題 host:port、刪除按鈕位置、「已選 N・顯示 M／共 K」、失敗詳情首屏顯示 StdErr、JSON 預覽「將匯入 0・略過 9」且匯入按鈕停用、查詢單一按鈕、「管理記錄」標題、系統狀態按鈕隨區標題、Windows 匯入「轉換預覽」為主按鈕等，畫面與測試都符合完成條件。
+- U-23a（狀態圖示）：**通過**。管理記錄、執行紀錄的等級欄有圖示也有文字，選取反白後仍可分辨，見 [U23_dark_audit.png](12_UI/acc/U23_dark_audit.png)。
+- U-23c（跟隨系統）：**通過**。執行中切換 Windows 設定後即時跟著換，見 [U23_live_switch.png](12_UI/acc/U23_live_switch.png)。
+- U-23b（主題資源化）：**不通過**。深色模式下有兩處沿用 WPF 內建的淺色樣式（T-1、T-2），另有兩處小瑕疵（T-3、T-4）。淺色模式下這些位置看起來正常，所以既有測試沒抓到。
+
+### 8.1　待修正項目
+
+|編號|嚴重度|位置與現象|原因|修法|完成條件|
+|---|---|---|---|---|---|
+|T-1|高|主視窗排程清單的欄位標題列在深色下是白底配白字，完全看不到欄名。[T1_dark_main.png](12_UI/acc/T1_dark_main.png)|`MainWindow.xaml.cs` `InitializeColumnHeaderContextMenu` 在建構時用 `TryFindResource(typeof(DataGridColumnHeader))` 取 BasedOn，取不到 WPF-UI 的標題樣式，所以沿用 WPF 內建（淺色、系統色）的標題外觀。其他視窗的表格標題正常。|讓這個樣式 BasedOn 到與其他視窗表格相同的標題樣式（或改在 XAML 宣告 ColumnHeaderStyle 並保留右鍵欄位選單），確保主題切換後也跟著變。|深色、淺色下欄名文字與標題背景對比都 ≥ 4.5:1；右鍵欄位顯示／隱藏選單仍可用；與執行紀錄視窗的標題外觀一致。|
+|T-2|高|主視窗左側群組樹在深色下，子群組（財務、資料、維運）文字是暗灰色、幾乎看不清；選取的「全部排程」是淺色底。|`MainWindow.xaml` 的 `TreeView.ItemContainerStyle` 沒有 BasedOn，整個 TreeViewItem 回到 WPF 內建樣式（系統色選取底、展開箭頭）。|ItemContainerStyle 加上 `BasedOn="{StaticResource {x:Type TreeViewItem}}"`（WPF-UI 的樣式），保留原本的 IsExpanded、IsSelected、Tag、ContextMenu 設定。|深色、淺色下各層群組文字與背景對比 ≥ 4.5:1；選取與未選取都清楚；右鍵選單、展開收合、選取篩選行為不變。|
+|T-3|低|觸發程序的時間選擇器右側上下箭頭在深色下是黑色畫在深灰底上，幾乎看不到。[T3_dark_spinner.png](12_UI/acc/T3_dark_spinner.png)|`Controls/TimePickerControl.xaml` 兩個 Path 寫死 `Fill="Black"`。|改用主題前景資源（例如 TextFillColorSecondaryBrush 或新增於 Light/Dark.xaml 的資源）。|深色、淺色下箭頭與按鈕底色對比 ≥ 3:1。|
+|T-4|低|深色下多個 GroupBox 外框是亮白色粗框，比內容還搶眼：觸發程序的「設定」「預覽」、執行紀錄與管理記錄下方詳情、系統狀態各區。[T4_dark_trigger.png](12_UI/acc/T4_dark_trigger.png)|GroupBox 使用預設樣式，外框取系統色，沒有跟主題。|統一給 GroupBox 一個主題外框資源（例如既有的 PanelBorderBrush 或 DividerBrush），淺色外觀維持目前樣子。|深色下外框為柔和的中灰；淺色外觀不變。|
+
+**測試補強**：既有 `u23_ResultContrastAcrossThemes_OnSta` 只檢查資料列。請新增測試，在深色、淺色兩種主題下檢查主視窗欄位標題、群組樹各層項目（含選取狀態）、時間選擇器箭頭、GroupBox 外框的實際前景與背景顏色，對比門檻依上表。
+
+### 8.2　修正進度（由實作者更新）
+
+|編號|狀態|commit|測試|
+|---|---|---|---|
+|T-1|未開始|||
+|T-2|未開始|||
+|T-3|未開始|||
+|T-4|未開始|||
+
