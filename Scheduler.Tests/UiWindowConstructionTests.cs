@@ -21,6 +21,52 @@ namespace Scheduler.Tests;
 public sealed class UiWindowConstructionTests
 {
     [Fact]
+    public Task r4_CheckedRows_OnSta() => RunOnStaAsync(async () =>
+    {
+        bool offline = true;
+        var sent = new List<string>();
+        using var api = new SchedulerApiService(new HttpClient(new PreviewHandler(async request =>
+        {
+            if (offline) throw new HttpRequestException();
+            var dry = request.RequestUri!.Query.Contains("dryRun=true");
+            var items = (await request.Content!.ReadFromJsonAsync<JobExportPackage>())!.Jobs;
+            var result = new JobImportResult { DryRun = dry };
+            foreach (var item in items)
+            {
+                if (!dry) sent.Add(item.JobName);
+                var action = item.JobName switch { "ok" => "新增", "skip" => "略過", _ => "未知" };
+                result.Details.Add(new JobImportDetail { JobKey = $"G/{item.JobName}", Action = action });
+            }
+            return new HttpResponseMessage { Content = JsonContent.Create(result) };
+        })) { BaseAddress = new Uri("http://localhost/") });
+        var vm = new JsonImportViewModel(new JobExportPackage
+        {
+            Jobs = new[] { "bad", "skip", "ok" }.Select(n => new JobExportItem { JobName = n, JobGroup = "G" }).ToList()
+        }, api);
+        var folder = Directory.CreateTempSubdirectory();
+        var window = new JsonImportWindow(vm, new UiSettingsStore(Path.Combine(folder.FullName, "prefs.json")));
+        try
+        {
+            Assert.False(vm.ExecuteImportCommand.CanExecute(null));
+            await vm.RefreshPreviewAsync();
+            Assert.False(vm.ExecuteImportCommand.CanExecute(null));
+            offline = false;
+            await vm.RefreshPreviewAsync();
+            Assert.True(vm.ExecuteImportCommand.CanExecute(null));
+            api.SetJobsOffline(true);
+            await vm.ExecuteImportCommand.ExecuteAsync(null);
+            Assert.Empty(sent);
+            api.SetJobsOffline(false);
+            await vm.CurrentPreview;
+            await vm.ExecuteImportCommand.ExecuteAsync(null);
+            Assert.Equal("ok", Assert.Single(sent));
+            Assert.Equal("ok", Assert.Single(vm.ImportedItemsSnapshot).JobName);
+            Assert.Equal(1, vm.FinalResult!.SkippedCount);
+        }
+        finally { window.Close(); folder.Delete(true); }
+    });
+
+    [Fact]
     public Task r3_RunningOnly_OnSta() => RunOnStaAsync(async () =>
     {
         var jobs = new[]

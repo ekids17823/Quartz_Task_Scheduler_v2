@@ -304,6 +304,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
         Volatile.Write(ref _lastAppliedProbeId, update.LastAppliedProbeId);
         IsConnected = update.IsConnected;
+        if (!IsConnected) _apiService.SetJobsOffline(true);
         ConnectionVisualState = update.VisualState;
         ApiStatusText = update.StatusText;
         LastUpdatedText = update.LastUpdatedText;
@@ -413,11 +414,13 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             using var jobsCts = new CancellationTokenSource(JobsRefreshTimeout);
             var jobs = await _apiService.GetAllJobsAsync(jobsCts.Token);
             ApplyJobsSnapshot(jobs);
+            _apiService.SetJobsOffline(false);
             _connectionLog.RecordJobsRefresh(true);
             ApplyConnectionState(_connectionState.ApplyJobsRefreshSuccess(DateTimeOffset.Now));
         }
         catch (Exception ex)
         {
+            _apiService.SetJobsOffline(true);
             _connectionLog.RecordJobsRefresh(false);
             ApplyConnectionState(_connectionState.ApplyJobsRefreshFailure());
             _connectionLog.Write(new

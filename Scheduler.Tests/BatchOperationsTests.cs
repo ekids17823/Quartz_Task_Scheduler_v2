@@ -154,7 +154,8 @@ public sealed class BatchOperationsTests
         };
         var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = System.Net.Http.Json.JsonContent.Create(result)
+            Content = System.Net.Http.Json.JsonContent.Create(_.RequestUri!.Query.Contains("dryRun=true") ? result :
+                new JobImportResult { ImportedCount = 1, Details = { result.Details[1] } })
         });
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1:5196/") };
         var package = new JobExportPackage
@@ -167,6 +168,7 @@ public sealed class BatchOperationsTests
         };
         var vm = new JsonImportViewModel(package, new SchedulerApiService(http));
 
+        await vm.RefreshPreviewAsync();
         await vm.ExecuteImportCommand.ExecuteAsync(null);
 
         Assert.Equal("New", Assert.Single(vm.ImportedItemsSnapshot).JobName);

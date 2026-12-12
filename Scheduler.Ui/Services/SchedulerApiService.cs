@@ -15,6 +15,15 @@ public class SchedulerApiService : IDisposable
     internal InstanceInfo? Instance { get; private set; }
     internal event Action? InstanceChanged;
     private int _revision;
+    internal bool JobsOffline { get; private set; }
+    internal event Action<bool>? JobsAvailabilityChanged;
+
+    internal void SetJobsOffline(bool offline)
+    {
+        if (JobsOffline == offline) return;
+        JobsOffline = offline;
+        JobsAvailabilityChanged?.Invoke(offline);
+    }
 
     internal void SetInstance(InstanceInfo? instance)
     {

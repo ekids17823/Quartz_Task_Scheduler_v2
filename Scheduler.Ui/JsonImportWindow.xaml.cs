@@ -29,6 +29,8 @@ public partial class JsonImportWindow : FluentWindow
         DataContext = _viewModel;
         _viewModel.ApiService.TrackWindow(this, Title);
         UiSettingsStore.ApplyWindowSize(this, _settingsStore, "JsonImportWindow", ImportPreviewGrid);
+        _viewModel.ApiService.JobsAvailabilityChanged += _viewModel.OnAvailabilityChanged;
+        Closed += (_, _) => _viewModel.ApiService.JobsAvailabilityChanged -= _viewModel.OnAvailabilityChanged;
         Closed += (_, _) => UiSettingsStore.SaveWindowSize(this, _settingsStore, "JsonImportWindow", ImportPreviewGrid);
     }
 

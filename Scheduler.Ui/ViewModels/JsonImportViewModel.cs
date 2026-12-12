@@ -78,7 +78,34 @@ public partial class JsonImportViewModel : ObservableObject
         ExecuteImportCommand.NotifyCanExecuteChanged();
     }
 
-    private bool CanImport() => !IsBusy && _selected != _skipped;
+    private bool _previewReady;
+    private bool _importing;
+    private readonly Dictionary<JsonImportItemViewModel, JobImportDetail> _skips = new();
+    private static bool Writable(JsonImportItemViewModel row) =>
+        row.IsSelected && row.CanSelect && row.PreviewStatus is "新增" or "覆蓋";
+
+    private bool CanImport() => !IsBusy && !_apiService.JobsOffline && _previewReady && Items.Any(Writable);
+
+    internal void OnAvailabilityChanged(bool offline)
+    {
+        if (_importing) return;
+        if (!offline) _ = RefreshPreviewAsync();
+        else InvalidatePreview();
+    }
+
+    private void InvalidatePreview()
+    {
+        _previewVersion++;
+        _previewReady = false;
+        _skips.Clear();
+        foreach (var row in Items)
+        {
+            row.CanSelect = false;
+            row.PreviewStatus = "待預覽";
+        }
+        IsBusy = false;
+        UpdateCounts();
+    }
 
     public const string ModeSkipExisting = "略過已存在";
     public const string ModeOverwrite = "覆蓋";
@@ -122,6 +149,8 @@ public partial class JsonImportViewModel : ObservableObject
 
     partial void OnSelectedConflictModeChanged(string value)
     {
+        if (_importing) return;
+        if (_suppressPreviewOnModeChange) InvalidatePreview();
         if (!_suppressPreviewOnModeChange)
         {
             _ = RefreshPreviewAsync();
@@ -154,15 +183,16 @@ public partial class JsonImportViewModel : ObservableObject
 
     private async Task LoadPreviewAsync()
     {
-        if (Items.Count == 0)
+        if (_importing) return;
+        InvalidatePreview();
+        if (_apiService.JobsOffline || Items.Count == 0)
         {
             return;
         }
 
-        var version = ++_previewVersion;
+        var version = _previewVersion;
         IsBusy = true;
-        foreach (var row in Items) row.PreviewStatus = "待預覽";
-        UpdateCounts();
+
         try
         {
             var pkg = new JobExportPackage
@@ -179,10 +209,12 @@ public partial class JsonImportViewModel : ObservableObject
             {
                 var row = Items[i];
                 var detail = i < preview.Details.Count ? preview.Details[i] : null;
-                if (detail == null)
+                if (detail == null || detail.Action is not ("新增" or "覆蓋" or "略過" or "驗證失敗")
+                    || (detail.JobKey.Length > 0 && detail.JobKey != $"{row.JobGroup}/{row.JobName}"))
                 {
                     row.PreviewStatus = "未知";
-                    row.CanSelect = true;
+                    row.CanSelect = false;
+                    row.IsSelected = false;
                     continue;
                 }
 
@@ -194,6 +226,7 @@ public partial class JsonImportViewModel : ObservableObject
                 }
                 else if (string.Equals(detail.Action, "略過", StringComparison.Ordinal))
                 {
+                    _skips[row] = detail;
                     row.PreviewStatus = "略過";
                     row.CanSelect = true;
                 }
@@ -203,6 +236,7 @@ public partial class JsonImportViewModel : ObservableObject
                     row.CanSelect = true;
                 }
             }
+            _previewReady = true;
         }
         catch (Exception ex)
         {
@@ -241,7 +275,10 @@ public partial class JsonImportViewModel : ObservableObject
     private async Task ExecuteImportAsync(Window? window)
     {
         if (!CanImport()) return;
-        var selectedItems = Items.Where(i => i.IsSelected).ToList();
+        var selected = Items.Where(i => Writable(i) || (i.IsSelected && _skips.ContainsKey(i))).ToList();
+        var selectedItems = selected.Where(Writable).ToList();
+        _importing = true;
+        _previewReady = false;
         IsBusy = true;
         try
         {
@@ -258,6 +295,13 @@ public partial class JsonImportViewModel : ObservableObject
                 .Select(pair => pair.First.Item)
                 .ToList();
 
+            for (int i = 0; i < selected.Count; i++)
+            {
+                if (!_skips.TryGetValue(selected[i], out var skipped)) continue;
+                FinalResult.Details.Insert(Math.Min(i, FinalResult.Details.Count), skipped);
+                FinalResult.SkippedCount++;
+            }
+
             if (window != null)
             {
                 window.DialogResult = true;
@@ -270,6 +314,7 @@ public partial class JsonImportViewModel : ObservableObject
         }
         finally
         {
+            _importing = false;
             IsBusy = false;
         }
     }
