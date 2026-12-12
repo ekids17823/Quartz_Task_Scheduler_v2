@@ -25,11 +25,14 @@ namespace Scheduler.Ui
         {
         }
 
-        internal MainWindow(UiSettingsStore? settingsStore)
+        internal MainWindow(UiSettingsStore? settingsStore, SchedulerApiService? apiService = null)
         {
             _settingsStore = settingsStore ?? UiSettingsStore.Default;
             ApplicationThemeManager.Apply(ApplicationTheme.Light);
             InitializeComponent();
+            var model = new MainViewModel(apiService);
+            DataContext = model;
+            Title = model.ApiService.FormatWindowTitle(Title);
             ApplyPersistedSettings();
             InitializeColumnHeaderContextMenu();
 

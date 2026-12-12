@@ -19,6 +19,7 @@ public partial class WindowsImportWindow : FluentWindow
         ApplicationThemeManager.Apply(ApplicationTheme.Light);
         InitializeComponent();
         DataContext = viewModel;
+        Title = viewModel.ApiService.FormatWindowTitle(Title);
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)

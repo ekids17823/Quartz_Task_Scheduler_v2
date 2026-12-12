@@ -180,7 +180,7 @@ public partial class AddJobViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsCreationMode))]
     [NotifyPropertyChangedFor(nameof(CanEditIdentity))]
-    [NotifyPropertyChangedFor(nameof(WindowTitle))]
+    [NotifyPropertyChangedFor(nameof(WindowTitle), nameof(EndpointWindowTitle))]
     private bool _isEditMode;
     public bool IsCreationMode => !IsEditMode;
 
@@ -188,7 +188,7 @@ public partial class AddJobViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanEditIdentity))]
     [NotifyPropertyChangedFor(nameof(ShowHistoryTab))]
     [NotifyPropertyChangedFor(nameof(PrimaryActionText))]
-    [NotifyPropertyChangedFor(nameof(WindowTitle))]
+    [NotifyPropertyChangedFor(nameof(WindowTitle), nameof(EndpointWindowTitle))]
     private bool _isImportPreviewMode;
 
     public bool CanEditIdentity => true;
@@ -197,8 +197,10 @@ public partial class AddJobViewModel : ObservableObject
     public ScheduleRequest? ResultRequest { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(WindowTitle))]
+    [NotifyPropertyChangedFor(nameof(WindowTitle), nameof(EndpointWindowTitle))]
     private string _jobName = string.Empty;
+
+    public string EndpointWindowTitle => _apiService.FormatWindowTitle(WindowTitle);
 
     public string WindowTitle => IsImportPreviewMode
         ? $"匯入前檢視：{JobName}"
@@ -823,7 +825,7 @@ public partial class AddJobViewModel : ObservableObject
         if (hasExisting)
         {
             var confirm = ConfirmOverwriteHandler
-                ?? (msg => MessageBox.Show(msg, "確認", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes);
+                ?? (msg => MessageBox.Show(msg, _apiService.FormatWindowTitle("確認"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes);
             if (!confirm("以範本取代目前的執行檔與引數？"))
             {
                 return false;

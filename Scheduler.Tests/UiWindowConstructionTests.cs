@@ -135,6 +135,51 @@ public sealed class UiWindowConstructionTests
         });
     }
 
+    [Theory]
+    [InlineData(5296, 1280, 672)]
+    [InlineData(5396, 2048, 1104)]
+    public async Task u2_SameJobShowsEndpointInBothTitles_OnSta(int port, int width, int height)
+    {
+        await RunOnStaAsync(async () =>
+        {
+            using var api = new SchedulerApiService($"http://127.0.0.1:{port}/");
+            var directory = Directory.CreateTempSubdirectory();
+            var store = new UiSettingsStore(Path.Combine(directory.FullName, "ui-settings.json"));
+            var job = new JobItemViewModel { JobName = "訂單同步", JobGroup = "資料交換" };
+            var area = new Rect(0, 0, width, height);
+            var prefix = $"{port} · 127.0.0.1 — ";
+            var main = new MainWindow(store, api);
+            Assert.Equal(api.BaseUrl, ((MainViewModel)main.DataContext).ApiHostName);
+            foreach (var window in new Window[]
+            {
+                main, new AddJobWindow(new AddJobViewModel(job, api, store), store),
+                new EditTriggerWindow(new EditTriggerViewModel(null, api, store)),
+                new WindowsImportWindow(new WindowsImportViewModel(api)),
+                new JsonImportWindow(new JsonImportViewModel(new JobExportPackage(), api), store),
+                new ExecutionHistoryWindow(new ExecutionHistoryViewModel(api), store),
+                new LogViewerWindow(job.JobGroup, job.JobName, api, store),
+                new SystemLogViewerWindow(api, store), new TimelineWindow(new TimelineViewModel(api), store),
+                new SystemStatusWindow(new SystemStatusViewModel(api, new FakeStaStartupService(), @"C:\Demo\Scheduler.Api.exe"), store),
+                new BatchResultWindow("結果", "結果", Array.Empty<string>(), api)
+            })
+            {
+                try
+                {
+                    WindowPlacementHelper.ApplyWorkArea(window, new Rect(0, 0, window.Width, window.Height), area, area);
+                    window.Show();
+                    await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    Assert.StartsWith(prefix, window.Title);
+                    if (window is AddJobWindow or LogViewerWindow)
+                        Assert.Contains(job.JobName, window.Title);
+                    if (window is not BatchResultWindow)
+                        Assert.Equal(window.Title, Assert.Single(FindVisualChildren<Wpf.Ui.Controls.TitleBar>(window)).Title);
+                }
+                finally { window.Close(); }
+            }
+            directory.Delete(true);
+        });
+    }
+
     [Fact]
     public void m6_PlacementFitsDefaultAndSavedBoundsOnAllWorkAreas_OnSta()
     {
@@ -1758,7 +1803,7 @@ public sealed class UiWindowConstructionTests
                         content.UpdateLayout();
                     }
 
-                    Assert.Equal("匯入排程", win.Title);
+                    Assert.EndsWith(" — 匯入排程", win.Title);
                     Assert.Equal("略過已存在", vm.SelectedConflictMode);
                     var combo = win.FindName("ConflictModeComboBox") as ComboBox;
                     Assert.NotNull(combo);
@@ -1901,7 +1946,7 @@ public sealed class UiWindowConstructionTests
                 var win = new ExecutionHistoryWindow(vm, store);
                 try
                 {
-                    Assert.Equal("執行紀錄查詢", win.Title);
+                    Assert.EndsWith(" — 執行紀錄查詢", win.Title);
                     win.ApplyTemplate();
                     if (win.Content is FrameworkElement content)
                     {
@@ -2213,7 +2258,7 @@ public sealed class UiWindowConstructionTests
                 var win = new SystemStatusWindow(vm, store);
                 try
                 {
-                    Assert.Equal("系統狀態", win.Title);
+                    Assert.EndsWith(" — 系統狀態", win.Title);
                     Assert.StartsWith("2026.12.12", vm.UiVersion, StringComparison.Ordinal);
                     Assert.Equal("2026.12.11+oldhash", vm.ApiVersion);
                     Assert.Equal(2, vm.SystemJobs.Count);
@@ -2475,7 +2520,7 @@ public sealed class UiWindowConstructionTests
                 var win = new TimelineWindow(vm, store);
                 try
                 {
-                    Assert.Equal("未來排程時間軸", win.Title);
+                    Assert.EndsWith(" — 未來排程時間軸", win.Title);
                     win.ApplyTemplate();
                     if (win.Content is FrameworkElement content)
                     {

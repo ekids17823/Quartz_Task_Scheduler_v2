@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         xmlns:controls="clr-namespace:Scheduler.Ui.Controls"
-        Title="{Binding WindowTitle}" Height="780" Width="900" MinHeight="560" MinWidth="680"
+        Title="{Binding EndpointWindowTitle}" Height="780" Width="900" MinHeight="560" MinWidth="680"
         Icon="pack://application:,,,/Scheduler.Ui;component/Assets/scheduler-ui.ico"
         WindowStartupLocation="CenterOwner" ResizeMode="CanResize"
         ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica" WindowCornerPreference="Round">
@@ -17,7 +17,7 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <ui:TitleBar Grid.Row="0" Title="{Binding WindowTitle}">
+        <ui:TitleBar Grid.Row="0" Title="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}">
             <ui:TitleBar.Icon>
                 <ui:ImageIcon Source="pack://application:,,,/Scheduler.Ui;component/Assets/scheduler-ui.ico" Width="16" Height="16"/>
             </ui:TitleBar.Icon>

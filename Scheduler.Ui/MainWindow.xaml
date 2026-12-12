@@ -11,10 +11,6 @@
         WindowBackdropType="Mica"
         WindowCornerPreference="Round">
 
-    <ui:FluentWindow.DataContext>
-        <vm:MainViewModel />
-    </ui:FluentWindow.DataContext>
-
     <ui:FluentWindow.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
     </ui:FluentWindow.Resources>
@@ -32,7 +28,7 @@
         </Grid.RowDefinitions>
 
         <!-- The TitleBar -->
-        <ui:TitleBar Grid.Row="0" Title="Quartz Task Scheduler">
+        <ui:TitleBar Grid.Row="0" Title="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}">
             <ui:TitleBar.Icon>
                 <ui:ImageIcon Source="pack://application:,,,/Scheduler.Ui;component/Assets/scheduler-ui.ico" Width="16" Height="16"/>
             </ui:TitleBar.Icon>

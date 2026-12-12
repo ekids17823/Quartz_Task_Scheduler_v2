@@ -51,6 +51,7 @@ public partial class JsonImportViewModel : ObservableObject
 {
     private readonly JobExportPackage _package;
     private readonly SchedulerApiService _apiService;
+    internal SchedulerApiService ApiService => _apiService;
     private bool _suppressPreviewOnModeChange;
 
     public const string ModeSkipExisting = "略過已存在";

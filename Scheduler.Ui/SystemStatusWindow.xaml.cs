@@ -21,6 +21,7 @@ public partial class SystemStatusWindow : FluentWindow
         ApplicationThemeManager.Apply(ApplicationTheme.Light);
         InitializeComponent();
         DataContext = viewModel;
+        Title = viewModel.ApiService.FormatWindowTitle(Title);
         UiSettingsStore.ApplyWindowSize(this, _settingsStore, "SystemStatusWindow");
         Closed += (_, _) => UiSettingsStore.SaveWindowSize(this, _settingsStore, "SystemStatusWindow");
     }

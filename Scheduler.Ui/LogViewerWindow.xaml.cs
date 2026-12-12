@@ -29,7 +29,7 @@ public partial class LogViewerWindow : FluentWindow
         _jobGroup = group;
         _jobName = name;
         _apiService = apiService ?? App.GetSharedApiService();
-        Title = $"排程執行紀錄: {_jobGroup}.{_jobName}";
+        Title = _apiService.FormatWindowTitle($"{_jobGroup}.{_jobName}｜排程執行紀錄");
         TimeRangeComboBox.ItemsSource = LogTimeRangeHelper.SingleJobOptions;
         TimeRangeComboBox.SelectedItem = LogTimeRangeHelper.Last7Days;
         _isInitializingTimeRange = false;

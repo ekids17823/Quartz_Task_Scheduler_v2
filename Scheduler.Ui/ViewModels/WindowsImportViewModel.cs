@@ -163,6 +163,7 @@ public partial class WindowsImportPreviewItemViewModel : ObservableObject
 public partial class WindowsImportViewModel : ObservableObject
 {
     private readonly SchedulerApiService _apiService;
+    internal SchedulerApiService ApiService => _apiService;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLocalSourceTabSelected))]

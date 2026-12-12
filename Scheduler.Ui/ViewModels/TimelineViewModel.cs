@@ -44,6 +44,7 @@ public partial class TimelineViewModel : ObservableObject
     public const string Future7Days = "未來 7 天";
 
     private readonly SchedulerApiService _apiService;
+    internal SchedulerApiService ApiService => _apiService;
     private readonly Func<string, string, Task<bool>>? _openJobAsync;
     private List<UpcomingOccurrenceDto> _rawItems = new();
 

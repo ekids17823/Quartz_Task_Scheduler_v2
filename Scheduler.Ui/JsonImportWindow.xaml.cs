@@ -29,6 +29,7 @@ public partial class JsonImportWindow : FluentWindow
         ApplicationThemeManager.Apply(ApplicationTheme.Light);
         InitializeComponent();
         DataContext = _viewModel;
+        Title = _viewModel.ApiService.FormatWindowTitle(Title);
         UiSettingsStore.ApplyWindowSize(this, _settingsStore, "JsonImportWindow", ImportPreviewGrid);
         Closed += (_, _) => UiSettingsStore.SaveWindowSize(this, _settingsStore, "JsonImportWindow", ImportPreviewGrid);
     }
@@ -38,7 +39,7 @@ public partial class JsonImportWindow : FluentWindow
         await _viewModel.RefreshPreviewAsync();
     }
 
-    internal static BatchResultWindow CreateResultDialog(JobImportResult result)
+    internal static BatchResultWindow CreateResultDialog(JobImportResult result, SchedulerApiService? apiService = null)
     {
         var detailLines = result.Details.Select(detail =>
         {
@@ -62,7 +63,7 @@ public partial class JsonImportWindow : FluentWindow
         }).ToList();
 
         var summary = $"匯入完成：成功 {result.ImportedCount} 筆、略過 {result.SkippedCount} 筆、失敗 {result.FailedCount} 筆。";
-        return new BatchResultWindow("匯入完成", summary, detailLines);
+        return new BatchResultWindow("匯入完成", summary, detailLines, apiService);
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e)

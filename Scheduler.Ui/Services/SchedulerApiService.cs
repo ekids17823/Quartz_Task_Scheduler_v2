@@ -12,6 +12,12 @@ public class SchedulerApiService : IDisposable
 {
     private readonly HttpClient _httpClient;
     public string BaseUrl => _httpClient.BaseAddress?.ToString() ?? "Unknown";
+    public string FormatWindowTitle(string caption)
+    {
+        var endpoint = _httpClient.BaseAddress;
+        return endpoint == null ? caption : $"{endpoint.Port} · {endpoint.Host} — {caption}";
+    }
+
     public bool IsLocalApi => LocalApiUrlHelper.IsLocalAddress(BaseUrl);
 
     public SchedulerApiService() : this((string?)null)

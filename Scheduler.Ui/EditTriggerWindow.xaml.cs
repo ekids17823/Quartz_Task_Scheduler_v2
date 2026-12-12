@@ -15,6 +15,7 @@ public partial class EditTriggerWindow : FluentWindow
         InitializeComponent();
         ViewModel = viewModel;
         DataContext = ViewModel;
+        Title = ViewModel.ApiService.FormatWindowTitle(Title);
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e)

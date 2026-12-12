@@ -64,6 +64,7 @@ public partial class ExecutionHistoryViewModel : ObservableObject
     public const int PageSize = 200;
 
     private readonly SchedulerApiService _apiService;
+    internal SchedulerApiService ApiService => _apiService;
     private readonly Func<string, string, long, Task<bool>>? _openJobHistoryAsync;
 
     private DateTime _activeFromUtc;

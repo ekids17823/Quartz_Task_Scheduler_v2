@@ -922,7 +922,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (targets.Count == 1)
         {
             var single = targets[0];
-            var r = System.Windows.MessageBox.Show($"您確定要強制結束正在執行的排程「{single.JobName}」嗎？這會傳送中斷訊號給程序。", "確認結束", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning);
+            var r = System.Windows.MessageBox.Show($"您確定要強制結束正在執行的排程「{single.JobName}」嗎？這會傳送中斷訊號給程序。", _apiService.FormatWindowTitle("確認結束"), System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning);
             if (r != System.Windows.MessageBoxResult.Yes) return;
 
             try
@@ -1013,7 +1013,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (targets.Count == 1)
         {
             var single = targets[0];
-            var r = System.Windows.MessageBox.Show($"您確定要徹底刪除排程「{single.JobName}」嗎？這個動作無法復原。", "確認刪除", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning);
+            var r = System.Windows.MessageBox.Show($"您確定要徹底刪除排程「{single.JobName}」嗎？這個動作無法復原。", _apiService.FormatWindowTitle("確認刪除"), System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning);
             if (r != System.Windows.MessageBoxResult.Yes) return;
 
             try
@@ -1029,7 +1029,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
 
         var confirmMsg = BuildBatchDeleteConfirmMessage(targets);
-        var confirm = System.Windows.MessageBox.Show(confirmMsg, "確認刪除", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
+        var confirm = System.Windows.MessageBox.Show(confirmMsg, _apiService.FormatWindowTitle("確認刪除"), System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
         if (confirm != System.Windows.MessageBoxResult.Yes) return;
 
         var result = await RunBatchAsync(
@@ -1110,10 +1110,10 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         return new BatchOperationResult(succeeded, skipped, failed, details);
     }
 
-    private static void ShowBatchResultDialog(string title, BatchOperationResult result)
+    private void ShowBatchResultDialog(string title, BatchOperationResult result)
     {
         var summary = $"成功 {result.Succeeded} 筆、略過 {result.Skipped} 筆、失敗 {result.Failed} 筆";
-        new BatchResultWindow(title, summary, result.Details)
+        new BatchResultWindow(title, summary, result.Details, _apiService)
         {
             Owner = System.Windows.Application.Current?.MainWindow
         }.ShowDialog();
@@ -1248,7 +1248,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             }
             await LoadJobsAsync();
 
-            var resultDialog = JsonImportWindow.CreateResultDialog(result);
+            var resultDialog = JsonImportWindow.CreateResultDialog(result, _apiService);
             resultDialog.Owner = System.Windows.Application.Current?.MainWindow;
             resultDialog.ShowDialog();
         }
@@ -1506,7 +1506,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         var groupLabel = string.IsNullOrEmpty(target?.FullPath) ? (target?.Name ?? "全部排程") : target.FullPath;
         var confirm = System.Windows.MessageBox.Show(
             $"確定要停用「{groupLabel}」內的全部排程（共 {targets.Count} 筆）嗎？",
-            "確認停用群組",
+            _apiService.FormatWindowTitle("確認停用群組"),
             System.Windows.MessageBoxButton.YesNo,
             System.Windows.MessageBoxImage.Question);
         if (confirm != System.Windows.MessageBoxResult.Yes) return;
@@ -1533,7 +1533,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         var groupLabel = string.IsNullOrEmpty(target?.FullPath) ? (target?.Name ?? "全部排程") : target.FullPath;
         var confirm = System.Windows.MessageBox.Show(
             $"確定要啟用「{groupLabel}」內的全部排程（共 {targets.Count} 筆）嗎？",
-            "確認啟用群組",
+            _apiService.FormatWindowTitle("確認啟用群組"),
             System.Windows.MessageBoxButton.YesNo,
             System.Windows.MessageBoxImage.Question);
         if (confirm != System.Windows.MessageBoxResult.Yes) return;
@@ -1638,10 +1638,11 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
-    private static string? PromptNewGroupName(string currentGroup)
+    private string? PromptNewGroupName(string currentGroup)
     {
         string? result = null;
         var prompt = CreateGroupRenamePrompt(currentGroup, value => result = value);
+        prompt.Title = _apiService.FormatWindowTitle(prompt.Title);
         prompt.Owner = System.Windows.Application.Current?.MainWindow;
         prompt.ShowDialog();
         return result;

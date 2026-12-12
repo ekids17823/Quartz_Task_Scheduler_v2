@@ -83,6 +83,8 @@ public partial class AddJobWindow : FluentWindow
     {
         var result = System.Windows.MessageBoxResult.Cancel;
         var prompt = CreateSaveChangesPrompt(value => result = value);
+        if (owner.DataContext is AddJobViewModel model)
+            prompt.Title = model.ApiService.FormatWindowTitle(prompt.Title);
         prompt.Owner = owner;
         prompt.ShowDialog();
         return result;

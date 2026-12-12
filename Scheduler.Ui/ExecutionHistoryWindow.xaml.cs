@@ -23,6 +23,7 @@ public partial class ExecutionHistoryWindow : FluentWindow
         ApplicationThemeManager.Apply(ApplicationTheme.Light);
         InitializeComponent();
         DataContext = viewModel;
+        Title = viewModel.ApiService.FormatWindowTitle(Title);
         UiSettingsStore.ApplyWindowSize(this, _settingsStore, "ExecutionHistoryWindow", ExecutionLogsGrid);
         Closed += (_, _) => UiSettingsStore.SaveWindowSize(this, _settingsStore, "ExecutionHistoryWindow", ExecutionLogsGrid);
     }

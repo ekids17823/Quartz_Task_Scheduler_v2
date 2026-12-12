@@ -26,6 +26,7 @@ public sealed class SystemJobStatusRowViewModel
 public partial class SystemStatusViewModel : ObservableObject
 {
     private readonly SchedulerApiService _apiService;
+    internal SchedulerApiService ApiService => _apiService;
     private readonly IStartupTaskService _startupTaskService;
     private readonly string? _localApiExePath;
 
