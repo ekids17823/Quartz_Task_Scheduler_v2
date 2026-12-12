@@ -11,6 +11,20 @@ namespace Scheduler.Tests;
 public class Round13TriggerTests
 {
     [Theory]
+    [InlineData(1, "Second", 1)]
+    [InlineData(365, "Day", 31536000)]
+    [InlineData(1, "Minute", 60)]
+    public void c1b_IntervalSummary(int value, string unit, int seconds)
+    {
+        var dto = new TriggerDto { TriggerName = "repeat", TriggerGroup = "test",
+            RepeatInterval = unit == "Minute" ? null : value, RepeatIntervalUnit = unit,
+            RepeatIntervalMinutes = unit == "Minute" ? value : null };
+        var trigger = new TriggerFactory().BuildForCreate(new JobKey("test"), dto, false)!;
+        Assert.Equal(trigger.StartTimeUtc.AddSeconds(seconds), trigger.GetFireTimeAfter(trigger.StartTimeUtc));
+        Assert.DoesNotContain("執行一次", dto.HumanDescription);
+    }
+
+    [Theory]
     [InlineData("29 FEB ? 2032", "2032 年")]
     [InlineData("LW * ?", "最後一個工作日")]
     [InlineData("15W * ?", "最接近 15 日")]

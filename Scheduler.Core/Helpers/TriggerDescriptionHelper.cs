@@ -131,7 +131,7 @@ public static class TriggerDescriptionHelper
 
         if (string.IsNullOrWhiteSpace(trigger.CronExpression))
         {
-            if (trigger.RepeatInterval.HasValue && trigger.RepeatInterval.Value > 0)
+            if ((trigger.RepeatInterval ?? trigger.RepeatIntervalMinutes) is > 0)
                 baseDesc = $"從 {start} {time} 啟動循環";
             else
                 baseDesc = $"於 {start} {time} 執行一次";
@@ -249,7 +249,7 @@ public static class TriggerDescriptionHelper
             
             if (trigger.RepeatDuration.HasValue && trigger.RepeatDuration.Value > 0)
             {
-                string durLabel = trigger.RepeatDurationUnit == "Minute" ? "分鐘" : (trigger.RepeatDurationUnit == "Hour" ? "小時" : "天");
+                string durLabel = trigger.RepeatDurationUnit is null or "" or "Minute" ? "分鐘" : (trigger.RepeatDurationUnit == "Hour" ? "小時" : "天");
                 baseDesc += $"，持續 {trigger.RepeatDuration.Value} {durLabel}";
             }
             baseDesc += "。";
