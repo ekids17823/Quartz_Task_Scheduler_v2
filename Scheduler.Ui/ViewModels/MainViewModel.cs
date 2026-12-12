@@ -953,9 +953,9 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         var targets = GetTargetJobs();
         var running = targets.Where(j => j.State == "執行中").ToList();
         var message = targets.Count == 1
-            ? $"您確定要強制結束正在執行的排程「{running[0].JobName}」嗎？這會傳送中斷訊號給程序。"
+            ? $"您確定要強制結束正在執行的排程「{JobLabel(running[0])}」嗎？這會傳送中斷訊號給程序。"
             : $"確定要結束 {running.Count} 個排程嗎？{Environment.NewLine}" +
-              string.Join(Environment.NewLine, running.Select(j => $"• {j.JobGroup}.{j.JobName}"));
+              string.Join(Environment.NewLine, running.Select(j => $"• {JobLabel(j)}"));
         if (!ConfirmAction("確認結束", message) || !_hasSnapshot) return;
 
         try
@@ -1059,7 +1059,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (targets.Count == 1)
         {
             var single = targets[0];
-            if (!ConfirmDelete($"您確定要徹底刪除排程「{single.JobName}」嗎？這個動作無法復原。") || !_hasSnapshot || !Jobs.Contains(single)) return;
+            if (!ConfirmDelete($"您確定要徹底刪除排程「{JobLabel(single)}」嗎？這個動作無法復原。") || !_hasSnapshot || !Jobs.Contains(single)) return;
 
             try
             {
@@ -1083,6 +1083,8 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         ShowBatchResultDialog("批次刪除結果", result);
     }
 
+    private static string JobLabel(JobItemViewModel job) => $"{job.JobGroup}.{job.JobName}";
+
     private bool ConfirmDelete(string message) => ConfirmAction("確認刪除", message);
 
     private bool ConfirmAction(string title, string message)
@@ -1097,7 +1099,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     public static string BuildBatchDeleteConfirmMessage(IReadOnlyList<JobItemViewModel> targets)
     {
-        var previewNames = targets.Take(10).Select(t => $"• {t.JobGroup}.{t.JobName}");
+        var previewNames = targets.Take(10).Select(t => $"• {JobLabel(t)}");
         var listText = string.Join(Environment.NewLine, previewNames);
         if (targets.Count > 10)
         {

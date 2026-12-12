@@ -20,6 +20,43 @@ namespace Scheduler.Tests;
 
 public sealed class UiWindowConstructionTests
 {
+    [Theory]
+    [InlineData(true, "財務")]
+    [InlineData(false, "交換")]
+    public Task r10_ConfirmTarget_OnSta(bool delete, string group) => RunOnStaAsync(async () =>
+    {
+        int writes = 0;
+        using var api = new SchedulerApiService(new HttpClient(new PreviewHandler(request =>
+        {
+            if (request.Method != HttpMethod.Get) writes++;
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable));
+        })) { BaseAddress = new Uri("http://localhost/") });
+        await using var vm = new MainViewModel(api);
+        vm.ApplyJobsSnapshot(new[] { "財務", "交換" }.Select(g =>
+            new JobInfo { JobGroup = g, JobName = "訂單同步", State = "執行中" }).ToArray());
+        vm.SelectedJob = vm.Jobs.Single(j => j.JobGroup == group);
+        vm.SetSelectedJobs([vm.SelectedJob]);
+        string? message = null;
+        bool safe = false;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
+        timer.Tick += (_, _) =>
+        {
+            var dialog = Application.Current.Windows.OfType<DeleteConfirmationWindow>().FirstOrDefault(w => w.IsVisible);
+            if (dialog == null) return;
+            var no = (Button)dialog.FindName("NoButton");
+            message = ((TextBlock)dialog.FindName("Message")).Text;
+            safe = no.IsDefault && no.IsCancel && FocusManager.GetFocusedElement(dialog) == no;
+            timer.Stop();
+            ((System.Windows.Automation.Provider.IInvokeProvider)new ButtonAutomationPeer(no)).Invoke();
+        };
+        timer.Start();
+        try { await (delete ? vm.DeleteJobCommand : vm.EndJobCommand).ExecuteAsync(null); }
+        finally { timer.Stop(); }
+        Assert.Equal(0, writes);
+        Assert.True(safe);
+        Assert.Contains(group + ".訂單同步", message);
+    });
+
     [Fact]
     public Task r9_EndpointRecovery_OnSta() => RunOnStaAsync(async () =>
     {
