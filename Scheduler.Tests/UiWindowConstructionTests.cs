@@ -2037,7 +2037,11 @@ public sealed class UiWindowConstructionTests
                     Assert.True(VirtualizingPanel.GetIsVirtualizing(listBox));
                     Assert.Equal(500, vm.Rows.Count);
                     Assert.Equal(TimelineViewModel.Future24Hours, vm.SelectedHorizon);
-                    Assert.NotNull(win.FindName("HistogramCanvas"));
+                    var histogram = Assert.IsType<Scheduler.Ui.Controls.TimelineHistogramCanvas>(win.FindName("HistogramCanvas"));
+                    var labels = histogram.Children.OfType<TextBlock>().ToList();
+                    Assert.Equal(7, labels.Count);
+                    Assert.Equal(startUtc.ToLocalTime().ToString("MM/dd HH:mm"), labels[0].Text);
+                    Assert.Equal(endUtc.ToLocalTime().ToString("MM/dd HH:mm"), labels[^1].Text);
 
                     win.Width = 1320;
                 }

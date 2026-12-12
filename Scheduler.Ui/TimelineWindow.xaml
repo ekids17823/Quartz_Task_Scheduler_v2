@@ -63,7 +63,7 @@
                         <TextBlock Text="每 15 分鐘執行數" FontWeight="SemiBold" FontSize="12"/>
                         <TextBlock Text="紅線：現在時間" Foreground="#D32F2F" FontSize="11" Margin="0,2,0,0"/>
                     </StackPanel>
-                    <controls:TimelineHistogramCanvas x:Name="HistogramCanvas" Grid.Column="1" Height="52"
+                    <controls:TimelineHistogramCanvas x:Name="HistogramCanvas" Grid.Column="1" Height="68"
                                                       Buckets="{Binding HistogramBuckets}"
                                                       WindowStartUtc="{Binding WindowStartUtc}"
                                                       WindowEndUtc="{Binding WindowEndUtc}"

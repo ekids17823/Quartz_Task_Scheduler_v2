@@ -14,6 +14,8 @@ namespace Scheduler.Ui.Controls;
 /// </summary>
 public sealed class TimelineRowCanvas : Canvas
 {
+    internal const int TimeAxisDivisions = 6;
+
     private static readonly Brush GridLineBrush = CreateFrozenBrush(Color.FromRgb(235, 238, 242));
     private static readonly Brush PointBrush = CreateFrozenBrush(Color.FromRgb(25, 118, 210));
     private static readonly Brush MergedBrush = CreateFrozenBrush(Color.FromRgb(13, 71, 161));
@@ -93,10 +95,9 @@ public sealed class TimelineRowCanvas : Canvas
         }
 
         // 等分格線
-        const int divisions = 6;
-        for (int i = 1; i < divisions; i++)
+        for (int i = 1; i < TimeAxisDivisions; i++)
         {
-            double x = width * i / divisions;
+            double x = width * i / TimeAxisDivisions;
             Children.Add(new Line
             {
                 X1 = x,
@@ -262,12 +263,12 @@ public sealed class TimelineHistogramCanvas : Canvas
         Children.Clear();
         double width = ActualWidth;
         double height = ActualHeight > 0 ? ActualHeight : 54;
-        if (width <= 2)
+        if (width <= 2 || WindowEndUtc <= WindowStartUtc)
         {
             return;
         }
 
-        double baselineY = Math.Max(4, height - 2);
+        double baselineY = Math.Max(4, height - 18);
         Children.Add(new Line
         {
             X1 = 0,
@@ -283,7 +284,7 @@ public sealed class TimelineHistogramCanvas : Canvas
         if (list != null && list.Count > 0)
         {
             double stepW = width / list.Count;
-            double barW = Math.Max(2, stepW - 1);
+            double barW = stepW >= 2 ? stepW - 1 : stepW;
             double maxBarH = Math.Max(4, baselineY - 4);
 
             foreach (var bucket in list)
@@ -308,7 +309,33 @@ public sealed class TimelineHistogramCanvas : Canvas
             }
         }
 
-        TimelineRowCanvas.AddNowLine(this, WindowStartUtc, WindowEndUtc, CurrentUtc, width, height);
+        TimelineRowCanvas.AddNowLine(this, WindowStartUtc, WindowEndUtc, CurrentUtc, width, baselineY);
+
+        // Align local date/time labels with the same grid as the job rows.
+        const int divisions = TimelineRowCanvas.TimeAxisDivisions;
+        TimeSpan duration = WindowEndUtc - WindowStartUtc;
+        for (int tick = 0; tick <= divisions; tick++)
+        {
+            var time = WindowStartUtc.AddTicks(duration.Ticks * tick / divisions);
+            var label = new TextBlock
+            {
+                FontSize = 10,
+                Foreground = Brushes.DimGray,
+                IsHitTestVisible = false,
+                Text = time.ToLocalTime().ToString("MM/dd HH:mm")
+            };
+            label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double labelWidth = label.DesiredSize.Width;
+            if (width / divisions < labelWidth * 1.5)
+            {
+                break;
+            }
+
+            double x = width * tick / divisions;
+            SetLeft(label, Math.Clamp(x - labelWidth / 2, 0, width - labelWidth));
+            SetTop(label, baselineY + 2);
+            Children.Add(label);
+        }
     }
 
     private static Brush CreateFrozenBrush(Color color)
