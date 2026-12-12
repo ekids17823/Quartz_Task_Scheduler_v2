@@ -294,5 +294,5 @@
 |N-4|完成|`0b2ad64`|n4_Titles_KeepFirstPortAndTrimOnlyTooltip、n4_TrayIcon_UsesDpiAndAccent|建置 0 警告 0 錯誤，11 項通過。|
 |N-5|完成|`55c47a0`|n5_WindowIdentity_UpdatesMainAndChildOnSta|建置 0 警告 0 錯誤，含 U-2 共 3 項通過。|
 |N-6|完成|`5ab85ed`|n6_IdentityEditor_PreservesInputAndAppliesResponseOnSta|建置 0 警告 0 錯誤，9 項通過。同連線立即更新，其他介面每 15 秒重新取得。|
-|N-7|未開始||||
+|N-7|進行中||||
 |N-8|未開始||||

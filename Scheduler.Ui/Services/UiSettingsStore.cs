@@ -37,8 +37,11 @@ public sealed class WindowLayoutSetting
     public List<ColumnLayoutSetting> Columns { get; set; } = new();
 }
 
+public sealed record SavedConnection(string Url, string Name, string Color, DateTime LastUsedUtc);
+
 public sealed class UiSettingsData
 {
+    public List<SavedConnection> Connections { get; set; } = new();
     public MainWindowLayoutSetting MainWindow { get; set; } = new();
     public bool ShowAdvancedSettings { get; set; }
     public string LastBrowseDirectory { get; set; } = string.Empty;
@@ -96,6 +99,10 @@ public sealed class UiSettingsStore
                     return CreateDefault();
                 }
 
+                loaded.Connections = (loaded.Connections ?? [])
+                    .Where(c => c != null && ConnectionWindows.Normalize(c.Url) != null)
+                    .Select(c => c with { Url = ConnectionWindows.Normalize(c.Url)! })
+                    .DistinctBy(c => c.Url).ToList();
                 loaded.MainWindow ??= new MainWindowLayoutSetting();
                 loaded.MainWindow.Columns ??= new List<ColumnLayoutSetting>();
                 if (loaded.MainWindow.Width <= 200) loaded.MainWindow.Width = 1600;

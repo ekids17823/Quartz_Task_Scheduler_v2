@@ -109,7 +109,7 @@ public partial class TimelineViewModel : ObservableObject
         IEnumerable<string>? availableGroups = null,
         Func<string, string, Task<bool>>? openJobAsync = null)
     {
-        _apiService = apiService ?? App.GetSharedApiService();
+        _apiService = apiService ?? new SchedulerApiService();
         _openJobAsync = openJobAsync;
 
         GroupOptions.Add(AllGroupOption);

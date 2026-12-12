@@ -28,7 +28,7 @@ public partial class SystemStatusViewModel : ObservableObject
     private readonly SchedulerApiService _apiService;
     internal SchedulerApiService ApiService => _apiService;
     private readonly IStartupTaskService _startupTaskService;
-    private readonly string? _localApiExePath;
+    private string? _localApiExePath;
 
     public bool IsLocalApi => _apiService.IsLocalApi;
     public string UiVersion { get; }
@@ -111,9 +111,9 @@ public partial class SystemStatusViewModel : ObservableObject
         IStartupTaskService? startupTaskService,
         string? localApiExePathOverride = null)
     {
-        _apiService = apiService ?? App.GetSharedApiService();
+        _apiService = apiService ?? new SchedulerApiService();
         _startupTaskService = startupTaskService ?? new StartupTaskManager();
-        _localApiExePath = localApiExePathOverride ?? LocalApiLauncher.ResolveApiExePath();
+        _localApiExePath = localApiExePathOverride ?? (_apiService.IsDefaultConnection ? LocalApiLauncher.ResolveApiExePath() : null);
         UiVersion = typeof(SystemStatusViewModel).Assembly
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
             ?? typeof(SystemStatusViewModel).Assembly.GetName().Version?.ToString()
@@ -135,6 +135,17 @@ public partial class SystemStatusViewModel : ObservableObject
         try
         {
             var status = await _apiService.GetSystemStatusAsync();
+            if (IsLocalApi && !_apiService.IsDefaultConnection)
+            {
+                var folder = System.IO.Path.GetDirectoryName(status.Database.Path);
+                var exe = folder == null ? null : System.IO.Path.Combine(folder, "Scheduler.Api.exe");
+                _localApiExePath = System.IO.File.Exists(exe) ? exe : null;
+                OnPropertyChanged(nameof(CanManageStartupTask));
+                RegisterOrUpdateStartupCommand.NotifyCanExecuteChanged();
+                UnregisterStartupCommand.NotifyCanExecuteChanged();
+                OnPropertyChanged(nameof(DetectedApiExePathDisplay));
+                RefreshStartupStatus();
+            }
             ApplyStatus(status);
             StatusMessage = $"已更新（{DateTime.Now:HH:mm:ss}）";
         }

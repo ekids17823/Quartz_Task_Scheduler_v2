@@ -223,7 +223,7 @@ public partial class WindowsImportViewModel : ObservableObject
 
     public WindowsImportViewModel(SchedulerApiService? apiService = null)
     {
-        _apiService = apiService ?? App.GetSharedApiService();
+        _apiService = apiService ?? new SchedulerApiService();
         XmlFiles.CollectionChanged += (_, _) =>
         {
             if (!IsLocalSourceTabSelected) InvalidatePreview();

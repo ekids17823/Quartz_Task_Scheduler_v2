@@ -20,7 +20,7 @@ public partial class SystemLogViewerWindow : FluentWindow
     {
         _settingsStore = settingsStore ?? UiSettingsStore.Default;
         InitializeComponent();
-        _apiService = apiService ?? App.GetSharedApiService();
+        _apiService = apiService ?? new SchedulerApiService();
         _apiService.TrackWindow(this, Title);
         UiSettingsStore.ApplyWindowSize(this, _settingsStore, "SystemLogViewerWindow", LogsGrid);
         Closed += (_, _) => UiSettingsStore.SaveWindowSize(this, _settingsStore, "SystemLogViewerWindow", LogsGrid);

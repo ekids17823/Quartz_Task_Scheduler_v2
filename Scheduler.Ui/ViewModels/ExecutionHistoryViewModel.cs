@@ -132,7 +132,7 @@ public partial class ExecutionHistoryViewModel : ObservableObject
         IEnumerable<string>? availableGroups = null,
         Func<string, string, long, Task<bool>>? openJobHistoryAsync = null)
     {
-        _apiService = apiService ?? App.GetSharedApiService();
+        _apiService = apiService ?? new SchedulerApiService();
         _openJobHistoryAsync = openJobHistoryAsync;
 
         GroupOptions.Add(AllGroupOption);

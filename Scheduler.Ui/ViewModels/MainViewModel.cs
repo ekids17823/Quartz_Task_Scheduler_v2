@@ -111,7 +111,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     private CancellationTokenSource? _apiLaunchCts;
 
     public bool CanShowStartApiButton =>
-        _apiService.IsLocalApi
+        _apiService.IsDefaultConnection && _apiService.IsLocalApi
         && !string.IsNullOrWhiteSpace(LocalApiExePath)
         && (string.Equals(ConnectionVisualState, "Disconnected", StringComparison.Ordinal) || IsStartingApi);
 
@@ -139,7 +139,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     public MainViewModel(SchedulerApiService? apiService = null)
     {
-        _apiService = apiService ?? App.GetSharedApiService();
+        _apiService = apiService ?? new SchedulerApiService();
         _connectionLog = new ConnectionDiagnosticsLog();
         ApiHostName = _apiService.BaseUrl;
         _localApiExePath = LocalApiLauncher.ResolveApiExePath();
@@ -1051,7 +1051,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         var dialog = new DeleteConfirmationWindow(_apiService.FormatWindowTitle("確認刪除"), message)
         {
-            Owner = System.Windows.Application.Current?.MainWindow
+            Owner = _apiService.Owner
         };
         _apiService.TrackWindow(dialog, "確認刪除");
         return dialog.ShowDialog() == true;
@@ -1137,7 +1137,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         var summary = $"成功 {result.Succeeded} 筆、略過 {result.Skipped} 筆、失敗 {result.Failed} 筆";
         new BatchResultWindow(title, summary, BatchResultWindow.GroupDetails(result.Rows), _apiService)
         {
-            Owner = System.Windows.Application.Current?.MainWindow
+            Owner = _apiService.Owner
         }.ShowDialog();
     }
 
@@ -1271,7 +1271,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             await LoadJobsAsync();
 
             var resultDialog = JsonImportWindow.CreateResultDialog(result, _apiService);
-            resultDialog.Owner = System.Windows.Application.Current?.MainWindow;
+            resultDialog.Owner = _apiService.Owner;
             resultDialog.ShowDialog();
         }
         catch (Exception ex)
@@ -1335,7 +1335,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             .Where(g => !string.IsNullOrWhiteSpace(g));
         var vm = new ExecutionHistoryViewModel(_apiService, groups, OpenJobHistoryByLogIdAsync);
         var window = new ExecutionHistoryWindow(vm);
-        if (System.Windows.Application.Current?.MainWindow is System.Windows.Window owner && owner != window)
+        if (_apiService.Owner is System.Windows.Window owner && owner != window)
         {
             window.Owner = owner;
         }
@@ -1396,7 +1396,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             .Where(g => !string.IsNullOrWhiteSpace(g));
         var vm = new TimelineViewModel(_apiService, groups, OpenJobDetailsAsync);
         var window = new TimelineWindow(vm);
-        if (System.Windows.Application.Current?.MainWindow is System.Windows.Window owner && owner != window)
+        if (_apiService.Owner is System.Windows.Window owner && owner != window)
         {
             window.Owner = owner;
         }
@@ -1453,7 +1453,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         var vm = new SystemStatusViewModel(_apiService);
         var window = new SystemStatusWindow(vm);
-        if (System.Windows.Application.Current?.MainWindow is System.Windows.Window owner && owner != window)
+        if (_apiService.Owner is System.Windows.Window owner && owner != window)
         {
             window.Owner = owner;
         }
@@ -1665,7 +1665,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         string? result = null;
         var prompt = CreateGroupRenamePrompt(currentGroup, value => result = value);
         _apiService.TrackWindow(prompt, prompt.Title);
-        prompt.Owner = System.Windows.Application.Current?.MainWindow;
+        prompt.Owner = _apiService.Owner;
         prompt.ShowDialog();
         return result;
     }

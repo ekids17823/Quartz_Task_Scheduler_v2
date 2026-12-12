@@ -309,7 +309,7 @@ public partial class AddJobViewModel : ObservableObject
 
     internal AddJobViewModel(JobItemViewModel? existingJob, SchedulerApiService? apiService, UiSettingsStore? settingsStore)
     {
-        _apiService = apiService ?? App.GetSharedApiService();
+        _apiService = apiService ?? new SchedulerApiService();
         _settingsStore = settingsStore ?? UiSettingsStore.Default;
 
         SetShowAdvancedSettingsSilent(_settingsStore.Load().ShowAdvancedSettings);

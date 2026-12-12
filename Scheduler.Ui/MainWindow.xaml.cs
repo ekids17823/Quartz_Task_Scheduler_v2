@@ -28,6 +28,7 @@ namespace Scheduler.Ui
         {
             _settingsStore = settingsStore ?? UiSettingsStore.Default;
             var model = new MainViewModel(apiService);
+            model.ApiService.Owner = this;
             DataContext = model;
             InitializeComponent();
             model.ApiService.TrackWindow(this, Title);

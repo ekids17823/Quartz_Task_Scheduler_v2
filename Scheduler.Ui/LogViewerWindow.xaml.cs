@@ -26,7 +26,7 @@ public partial class LogViewerWindow : FluentWindow
         InitializeComponent();
         _jobGroup = group;
         _jobName = name;
-        _apiService = apiService ?? App.GetSharedApiService();
+        _apiService = apiService ?? new SchedulerApiService();
         _apiService.TrackWindow(this, $"{_jobGroup}.{_jobName}｜排程執行紀錄");
         TimeRangeComboBox.ItemsSource = LogTimeRangeHelper.SingleJobOptions;
         TimeRangeComboBox.SelectedItem = LogTimeRangeHelper.Last7Days;

@@ -106,7 +106,7 @@ public partial class JsonImportViewModel : ObservableObject
     public JsonImportViewModel(JobExportPackage package, SchedulerApiService? apiService = null)
     {
         _package = package ?? new JobExportPackage();
-        _apiService = apiService ?? App.GetSharedApiService();
+        _apiService = apiService ?? new SchedulerApiService();
 
         foreach (var job in _package.Jobs)
         {

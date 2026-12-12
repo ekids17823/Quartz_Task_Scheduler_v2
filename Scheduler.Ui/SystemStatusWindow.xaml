@@ -69,7 +69,7 @@
                             <ui:Button Grid.Row="1" Grid.Column="2" x:Name="ApplyIdentityButton" Content="套用"
                                        Width="100" MinHeight="32" Click="ApplyIdentity_Click"/>
                             <TextBlock x:Name="IdentityError" Grid.Row="2" Grid.ColumnSpan="3" TextWrapping="Wrap"
-                                       Foreground="{DynamicResource ConnectionErrorBrush}"/>
+                                       Foreground="{DynamicResource ErrorTextBrush}"/>
                         </Grid>
                     </GroupBox>
                     <!-- 區塊一：API -->

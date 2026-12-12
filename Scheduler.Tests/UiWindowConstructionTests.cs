@@ -80,6 +80,85 @@ public sealed class UiWindowConstructionTests
         finally { status.Close(); dir.Delete(true); }
     });
 
+    [Fact]
+    public void n7_Arguments_RequireHttpUrl()
+    {
+        Assert.Equal("http://localhost:5297/", ConnectionWindows.FromArguments(["--api", "HTTP://LOCALHOST:5297"]));
+        Assert.Null(ConnectionWindows.FromArguments(["--api"]));
+        Assert.Null(ConnectionWindows.FromArguments(["--api", "invalid"]));
+        Assert.Null(ConnectionWindows.FromArguments([]));
+    }
+
+    [Fact]
+    public void n7_Connections_PersistReuseAndRouteChildrenOnSta() => RunOnSta(() =>
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        var store = new UiSettingsStore(Path.Combine(dir.FullName, "ui-settings.json"));
+        var registry = new ConnectionWindows(store);
+        var first = registry.Open("http://127.0.0.1:1");
+        var second = registry.Open("http://127.0.0.1:2/", first);
+        int closed = 0;
+        registry.LastClosed += () => closed++;
+        try
+        {
+            Assert.Same(second, registry.Open("http://127.0.0.1:2", first));
+            Assert.NotSame(first.Connection, second.Connection);
+            Assert.False(second.Connection.IsDefaultConnection);
+            second.Connection.SetInstance(new InstanceInfo(Guid.NewGuid(), "報表", "紫", "報表"));
+            var saved = new UiSettingsStore(store.FilePath).Load().Connections;
+            Assert.Equal(2, saved.Count);
+            Assert.Contains(saved, c => c.Name == "報表" && c.Color == "紫" && c.LastUsedUtc != default);
+            var child = new AddJobWindow(new AddJobViewModel(null, second.Connection, store), store);
+            child.Show();
+            Assert.Same(second, child.Owner);
+            Assert.Same(second.Connection, ((AddJobViewModel)child.DataContext).ApiService);
+            Assert.StartsWith("報表 — ", child.Title);
+            child.Close();
+            foreach (bool manage in new[] { true, false })
+            {
+                var dialog = new ConnectionDialog(second, registry, manage);
+                Assert.StartsWith("報表 — ", dialog.Title);
+                Assert.Same(second, dialog.Owner);
+                dialog.Close();
+            }
+            registry.Remove(first.Connection.BaseUrl);
+            Assert.Single(registry.List());
+        }
+        finally
+        {
+            first.Close();
+            second.Close();
+            dir.Delete(true);
+        }
+        Assert.Equal(1, closed);
+    });
+
+    [Fact]
+    public void n7_OfflineCache_ReopensWithLastApiIdentityOnSta() => RunOnSta(() =>
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var store = new UiSettingsStore(Path.Combine(dir.FullName, "ui-settings.json"));
+            var registry = new ConnectionWindows(store);
+            const string url = "http://127.0.0.1:1/";
+            var window = registry.Open(url);
+            window.Connection.SetInstance(new InstanceInfo(Guid.NewGuid(), "", "青灰", "彙整"));
+            window.Close();
+            var reopened = new ConnectionWindows(store).Open(url);
+            try
+            {
+                Assert.StartsWith("彙整 — ", reopened.Title);
+                Assert.Equal("青灰", reopened.Connection.Instance!.AccentColor);
+                Assert.Equal(Guid.Empty, reopened.Connection.Instance.InstanceId);
+                reopened.Connection.SetInstance(new InstanceInfo(Guid.NewGuid(), "新名稱", "紅", "新名稱"));
+                Assert.Equal("新名稱", Assert.Single(registry.List()).Name);
+            }
+            finally { reopened.Close(); }
+        }
+        finally { dir.Delete(true); }
+    });
+
     private static readonly Lazy<Dispatcher> StaDispatcher = new(StartStaDispatcher, isThreadSafe: true);
 
     private static Dispatcher StartStaDispatcher()

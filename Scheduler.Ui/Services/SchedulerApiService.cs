@@ -11,7 +11,7 @@ namespace Scheduler.Ui.Services;
 public class SchedulerApiService : IDisposable
 {
     private readonly HttpClient _httpClient;
-    public string BaseUrl => _httpClient.BaseAddress?.ToString() ?? "Unknown";
+    public string BaseUrl => _httpClient.BaseAddress?.AbsoluteUri ?? "Unknown";
     internal InstanceInfo? Instance { get; private set; }
     internal event Action? InstanceChanged;
     private int _revision;
@@ -61,6 +61,7 @@ public class SchedulerApiService : IDisposable
             if (window is MainWindow main) main.UpdateIdentity(Instance?.EffectiveDisplayName, brush);
         }
 
+        if (Owner?.IsLoaded == true && window != Owner && window.Owner == null) window.Owner = Owner;
         Update();
         InstanceChanged += Update;
         window.Closed += (_, _) => InstanceChanged -= Update;
@@ -73,6 +74,8 @@ public class SchedulerApiService : IDisposable
         return endpoint == null ? caption : $"{endpoint.Port} · {endpoint.Host} — {caption}";
     }
 
+    internal bool IsDefaultConnection { get; init; } = true;
+    internal MainWindow? Owner { get; set; }
     public bool IsLocalApi => LocalApiUrlHelper.IsLocalAddress(BaseUrl);
 
     public SchedulerApiService() : this((string?)null)

@@ -269,7 +269,7 @@ public partial class EditTriggerViewModel : ObservableObject
 
     internal EditTriggerViewModel(TriggerDto? existing, SchedulerApiService? apiService, UiSettingsStore? settingsStore)
     {
-        _apiService = apiService ?? App.GetSharedApiService();
+        _apiService = apiService ?? new SchedulerApiService();
         _settingsStore = settingsStore ?? UiSettingsStore.Default;
         SetShowAdvancedSettingsSilent(_settingsStore.Load().ShowAdvancedSettings);
         string[] mNames = {"一月","二月","三月","四月","五月","六月","七月","八月","九月","十月","十一月","十二月"};

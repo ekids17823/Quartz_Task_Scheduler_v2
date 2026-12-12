@@ -10,14 +10,8 @@ namespace Scheduler.Ui;
 
 public partial class App : Application
 {
-    public SchedulerApiService ApiService { get; } = new();
-
+    internal ConnectionWindows Connections { get; } = new(UiSettingsStore.Default);
     public App() => WindowPlacementHelper.Register();
-
-    public static SchedulerApiService GetSharedApiService()
-    {
-        return (Current as App)?.ApiService ?? new SchedulerApiService();
-    }
 
     private ResourceDictionary? _palette;
 
@@ -81,9 +75,9 @@ public partial class App : Application
         {
             SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
             SyncSystemTheme(ReadSystemTheme());
-            var mainWindow = new MainWindow();
-            MainWindow = mainWindow;
-            mainWindow.Show();
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            Connections.LastClosed += () => Shutdown();
+            Connections.Open(ConnectionWindows.FromArguments(e.Args) ?? Connections.DefaultUrl);
         }
         catch (Exception ex)
         {
@@ -95,7 +89,6 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
-        ApiService.Dispose();
         base.OnExit(e);
     }
 
