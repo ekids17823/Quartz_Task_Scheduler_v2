@@ -131,7 +131,7 @@
 |---|---|---|---|---|
 |1|U-1 主清單欄寬|完成 `fbb588b`|`u1_KeyColumnsRemainReadableAndRestoreWidths_OnSta`||
 |1|U-2 視窗標題顯示 host:port|完成 `8c7bdf9`|`u2_SameJobShowsEndpointInBothTitles_OnSta`||
-|1|U-4 選取數|進行中|||
+|1|U-4 選取數|完成 `0858a26`|`u4_SelectionAndActionCountsFollowFilterAndRefresh_OnSta`||
 |1|U-3 工具列換行與刪除位置|未開始|||
 |2|U-5 觸發預覽捲到首筆|未開始|||
 |2|U-6 失敗事件詳情順序|未開始|||
