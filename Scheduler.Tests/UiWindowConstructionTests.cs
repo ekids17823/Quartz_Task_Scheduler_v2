@@ -21,6 +21,39 @@ namespace Scheduler.Tests;
 public sealed class UiWindowConstructionTests
 {
     [Theory]
+    [InlineData("http://127.0.0.1:2/", " · :1", " · :2")]
+    [InlineData("http://localhost:1/", " · 127.0.0.1:1", " · localhost:1")]
+    public void r12_Names_OnSta(string url, string firstLabel, string secondLabel) => RunOnSta(() =>
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        var store = new UiSettingsStore(Path.Combine(dir.FullName, "prefs.json"));
+        var registry = new ConnectionWindows(store);
+        var info = new InstanceInfo(Guid.NewGuid(), "北區", "紫", "北區");
+        var a = registry.Open("http://127.0.0.1:1/", verified: info);
+        var job = new JobItemViewModel { JobGroup = "財務", JobName = "訂單" };
+        var child = new AddJobWindow(new AddJobViewModel(job, a.Connection, store), store);
+        var b = registry.Open(url, verified: info);
+        var confirm = new DeleteConfirmationWindow("確認刪除", "財務.訂單");
+        b.Connection.TrackWindow(confirm, "確認刪除");
+        try
+        {
+            child.Show();
+            Assert.StartsWith("北區" + firstLabel + " — ", a.Title);
+            Assert.Equal("北區" + firstLabel + " — 財務.訂單 內容", child.Title);
+            Assert.Equal("北區" + secondLabel + " — 確認刪除", confirm.Title);
+            b.Connection.SetJobsOffline(true);
+            Assert.Contains(firstLabel, child.Title);
+            b.Connection.SetInstance(new InstanceInfo(Guid.NewGuid(), "南區", "紫", "南區"));
+            Assert.StartsWith("北區 — ", child.Title);
+            b.Connection.SetInstance(info);
+            Assert.Contains(firstLabel, child.Title);
+            b.Close();
+            Assert.StartsWith("北區 — ", child.Title);
+        }
+        finally { if (b.IsVisible) b.Close(); child.Close(); a.Close(); dir.Delete(true); }
+    });
+
+    [Theory]
     [InlineData("new")]
     [InlineData("duplicate")]
     [InlineData("import")]

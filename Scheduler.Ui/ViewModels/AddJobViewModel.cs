@@ -211,7 +211,7 @@ public partial class AddJobViewModel : ObservableObject
 
     public string WindowTitle => IsImportPreviewMode
         ? $"匯入前檢視：{JobName}"
-        : (IsCreationMode ? "建立新排程" : $"{JobName} 內容");
+        : (IsCreationMode ? "建立新排程" : $"{_originalJobGroup}.{_originalJobName} 內容");
 
     [ObservableProperty]
     private string _jobGroup = "預設群組";

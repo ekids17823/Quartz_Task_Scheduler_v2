@@ -48,6 +48,27 @@ internal sealed class ConnectionWindows
         });
     }
 
+    private void UpdateTitles()
+    {
+        var endpoints = _open.Values.Select(w => w.Connection)
+            .Select(api => (Api: api, Address: new Uri(api.BaseUrl)));
+        foreach (var group in endpoints.GroupBy(e => e.Api.Instance?.EffectiveDisplayName, StringComparer.OrdinalIgnoreCase))
+        {
+            foreach (var (api, address) in group)
+            {
+                var suffix = "";
+                if (group.Key != null && group.Count() > 1)
+                {
+                    var samePort = group.Where(e => e.Address.Port == address.Port).ToList();
+                    suffix = samePort.Count == 1 ? $" · :{address.Port}"
+                        : samePort.Count(e => e.Address.Host == address.Host) == 1 ? $" · {address.Host}:{address.Port}"
+                        : $" · {address.GetLeftPart(UriPartial.Path)}";
+                }
+                api.SetTitleSuffix(suffix);
+            }
+        }
+    }
+
     internal MainWindow Open(string url, MainWindow? source = null, InstanceInfo? verified = null)
     {
         url = Normalize(url) ?? throw new ArgumentException("網址格式不正確。");
@@ -77,12 +98,18 @@ internal sealed class ConnectionWindows
 
         _open.Add(url, window);
         Remember(api, true);
-        void Cache() => Remember(api, false);
+        UpdateTitles();
+        void Cache()
+        {
+            Remember(api, false);
+            UpdateTitles();
+        }
         api.InstanceChanged += Cache;
         window.Closed += (_, _) =>
         {
             api.InstanceChanged -= Cache;
             _open.Remove(url);
+            UpdateTitles();
             if (_open.Count == 0) LastClosed?.Invoke();
             else if (Application.Current.MainWindow == window) Application.Current.MainWindow = _open.Values.First();
         };

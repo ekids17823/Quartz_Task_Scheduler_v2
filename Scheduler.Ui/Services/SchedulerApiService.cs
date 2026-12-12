@@ -58,6 +58,16 @@ public class SchedulerApiService : IDisposable
         }
     }
 
+    private string _titleSuffix = "";
+    private event Action? TitleChanged;
+
+    internal void SetTitleSuffix(string suffix)
+    {
+        if (_titleSuffix == suffix) return;
+        _titleSuffix = suffix;
+        TitleChanged?.Invoke();
+    }
+
     internal void TrackWindow(System.Windows.Window window, string caption, Action? changed = null)
     {
         void Update()
@@ -73,12 +83,17 @@ public class SchedulerApiService : IDisposable
         if (Owner?.IsLoaded == true && window != Owner && window.Owner == null) window.Owner = Owner;
         Update();
         InstanceChanged += Update;
-        window.Closed += (_, _) => InstanceChanged -= Update;
+        TitleChanged += Update;
+        window.Closed += (_, _) =>
+        {
+            InstanceChanged -= Update;
+            TitleChanged -= Update;
+        };
     }
 
     public string FormatWindowTitle(string caption)
     {
-        if (Instance != null) return $"{Instance.EffectiveDisplayName} — {caption}";
+        if (Instance != null) return $"{Instance.EffectiveDisplayName}{_titleSuffix} — {caption}";
         var endpoint = _httpClient.BaseAddress;
         return endpoint == null ? caption : $"{endpoint.Port} · {endpoint.Host} — {caption}";
     }

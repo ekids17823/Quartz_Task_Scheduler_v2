@@ -179,7 +179,7 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
         var name = current.EffectiveDisplayName;
         (_instanceTitle, _consoleTitle) = Titles(addresses ?? Array.Empty<string>(), name);
         icon.Text = _instanceTitle;
-        icon.ContextMenuStrip!.Items[0].Text = name;
+        icon.ContextMenuStrip!.Items[0].Text = _instanceTitle;
         if (GetConsoleWindow() != IntPtr.Zero) SetConsoleTitle(_consoleTitle);
         if (_shown?.AccentColor != current.AccentColor || size != _shownSize)
         {
