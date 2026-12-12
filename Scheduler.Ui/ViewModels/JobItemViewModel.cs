@@ -220,7 +220,14 @@ public partial class JobItemViewModel : ObservableObject
             }
         }
 
-        var firstTrigger = System.Linq.Enumerable.FirstOrDefault(Triggers);
+        else
+        {
+            // A manual run may change only the last execution time. Preserve the bound trigger objects.
+            for (int i = 0; i < Triggers.Count; i++)
+                Triggers[i].PreviousFireTime = info.Triggers[i].PreviousFireTime;
+        }
+
+        var firstTrigger = info.Triggers.FirstOrDefault();
         NextFireTime = System.Linq.Enumerable.Min(System.Linq.Enumerable.Select(
             System.Linq.Enumerable.Where(Triggers, t => t.NextFireTime.HasValue),
             t => t.NextFireTime));

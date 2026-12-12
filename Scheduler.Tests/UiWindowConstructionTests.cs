@@ -21,6 +21,42 @@ namespace Scheduler.Tests;
 public sealed class UiWindowConstructionTests
 {
     [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public Task r7_FirstRefresh_OnSta(int count) => RunOnStaAsync(async () =>
+    {
+        var time = new DateTime(2030, 1, 1, 9, 0, 0);
+        JobInfo Snapshot() => new()
+        {
+            JobGroup = "G", JobName = "N", State = "就緒",
+            Triggers = Enumerable.Range(1, count).Select(i => new TriggerDto
+            {
+                TriggerName = i.ToString(), PreviousFireTime = time, NextFireTime = time.Date.AddDays(1)
+            }).ToList()
+        };
+        using var api = new SchedulerApiService(new HttpClient(new PreviewHandler(req =>
+        {
+            if (req.Method == HttpMethod.Post) time = time.AddMinutes(1);
+            return Task.FromResult(new HttpResponseMessage
+            {
+                Content = req.RequestUri!.AbsolutePath.EndsWith("/jobs") ? JsonContent.Create(new[] { Snapshot() }) : JsonContent.Create(new { ProcessId = 1 })
+            });
+        })) { BaseAddress = new Uri("http://localhost/") });
+        await using var vm = new MainViewModel(api);
+        vm.ApplyJobsSnapshot([Snapshot()]);
+        var row = Assert.Single(vm.Jobs);
+        vm.SelectedJob = row;
+        vm.SetSelectedJobs([row]);
+        var first = row.Triggers[0];
+        await vm.RunJobCommand.ExecuteAsync(null);
+        Assert.Equal(1, time.Minute);
+        Assert.Same(row, vm.SelectedJob);
+        Assert.Same(first, row.Triggers[0]);
+        Assert.Equal(time, row.PreviousFireTime);
+        Assert.All(row.Triggers, trigger => Assert.Equal(time, trigger.PreviousFireTime));
+    });
+
+    [Theory]
     [InlineData("identity")]
     [InlineData("address")]
     [InlineData("dates")]
