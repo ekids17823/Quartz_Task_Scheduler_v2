@@ -284,14 +284,6 @@ public class ProcessRunnerJob : IJob
                 // [200] 動作已經啟動
                 await SaveLog(SchedulerEventIds.ActionStarted, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, stopwatch.ElapsedMilliseconds, true, null, null, null, null);
                 // 超時 / 中斷 處理機制
-                using var cts = new CancellationTokenSource();
-                using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken, cts.Token);
-                
-                if (maxRunTimeSeconds.HasValue && maxRunTimeSeconds.Value > 0)
-                {
-                    cts.CancelAfter(TimeSpan.FromSeconds(maxRunTimeSeconds.Value));
-                }
-
                 using var drain = new CancellationTokenSource();
                 using var stdout = isHidden ? process.StandardOutput : null;
                 using var stderr = isHidden ? process.StandardError : null;
@@ -301,7 +293,7 @@ public class ProcessRunnerJob : IJob
                     : Task.CompletedTask;
                 try
                 {
-                    await process.WaitForExitAsync(linkedCts.Token);
+                    await WaitForExitAsync(process, maxRunTimeSeconds, context.CancellationToken);
                     exitCode = process.ExitCode;
                     var effectiveRule = dataMap.GetNonEmptyStringOrDefault("SuccessExitCodes", "0").Trim();
                     isSuccess = ExitCodeMatcher.IsSuccess(exitCode.Value, effectiveRule);
@@ -313,7 +305,7 @@ public class ProcessRunnerJob : IJob
                 }
                 catch (OperationCanceledException)
                 {
-                    if (cts.IsCancellationRequested)
+                    if (!context.CancellationToken.IsCancellationRequested)
                     {
                         errorMessage = $"執行時間超過上限 {maxRunTimeSeconds} 秒！觸發強制中斷。";
                         _logger.LogWarning("[{JobKey}] {Msg}", jobKey, errorMessage);
@@ -410,6 +402,33 @@ public class ProcessRunnerJob : IJob
         finally
         {
             _concurrencyGate.Exit(jobKey, fireInstanceId);
+        }
+    }
+
+    private static async Task WaitForExitAsync(Process process, int? seconds, CancellationToken token)
+    {
+        if (seconds is null or <= 0)
+        {
+            await process.WaitForExitAsync(token);
+            return;
+        }
+
+        // 單次 CancelAfter 最長約 49 天，較長的執行上限分段計時。
+        var remaining = TimeSpan.FromSeconds(seconds.Value);
+        var segment = TimeSpan.FromDays(49);
+        while (true)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(remaining > segment ? segment : remaining);
+            try
+            {
+                await process.WaitForExitAsync(timeout.Token);
+                return;
+            }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested && remaining > segment)
+            {
+                remaining -= segment;
+            }
         }
     }
 

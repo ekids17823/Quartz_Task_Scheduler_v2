@@ -75,7 +75,8 @@ public sealed class ProcessRunnerBehaviorTests
         string arguments = "",
         string workingDirectory = "",
         bool isHidden = true,
-        TimeSpan? timeout = null)
+        TimeSpan? timeout = null,
+        int maxSeconds = 0)
     {
         await using var provider = BuildSchedulerProvider(logService);
         var scheduler = await provider.GetRequiredService<ISchedulerFactory>().GetScheduler();
@@ -90,6 +91,7 @@ public sealed class ProcessRunnerBehaviorTests
                 .UsingJobData("WorkingDirectory", workingDirectory)
                 .UsingJobData("IsHidden", isHidden.ToString())
                 .UsingJobData("OutputEncoding", "UTF8")
+                .UsingJobData("MaxRunTimeSeconds", maxSeconds.ToString())
                 .UsingJobData("SuccessExitCodes", "0")
                 .Build();
 
@@ -144,6 +146,25 @@ public sealed class ProcessRunnerBehaviorTests
         Assert.Contains("已截斷", result.StdOut);
         Assert.EndsWith("OUT", result.StdOut?.TrimEnd());
         Assert.EndsWith("ERR", result.StdErr?.TrimEnd());
+    }
+
+    [Fact]
+    public async Task b1b_LongRuntimeLimitAllowsNormalExit()
+    {
+        var result = await RunJobOnceViaQuartzAsync(new CapturingLogService(), "LongLimit",
+            "cmd.exe", "/d /c exit 0", maxSeconds: 60 * 86400);
+        Assert.Equal(SchedulerEventIds.ActionCompleted, result.EventId);
+        Assert.Equal(0, result.ExitCode);
+    }
+
+    [Fact]
+    public async Task b1b_TimeoutStopsTreeOnce()
+    {
+        var logs = new CapturingLogService();
+        var result = await RunJobOnceViaQuartzAsync(logs, "Timeout",
+            "cmd.exe", "/d /c ping.exe -n 10 127.0.0.1", maxSeconds: 1);
+        Assert.Equal(SchedulerEventIds.ActionStopped, result.EventId);
+        Assert.Single(logs.Logs, l => l.EventId is 201 or 203 or 328);
     }
 
     private static string FindRepoRoot()
