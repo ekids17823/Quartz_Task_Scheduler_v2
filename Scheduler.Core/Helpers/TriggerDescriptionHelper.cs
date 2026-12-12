@@ -144,7 +144,7 @@ public static class TriggerDescriptionHelper
             {
                 string period;
                 string separator = "";
-                var dom = parts[3];
+                var dom = parts[3].ToUpperInvariant();
                 var mth = parts[4];
                 var dow = parts[5].ToUpperInvariant();
 
@@ -182,7 +182,14 @@ public static class TriggerDescriptionHelper
                 }
                 else if (dom != "*" && dom != "?") 
                 {
-                    string domDesc = dom == "L" ? "最後一天" : $"第 {dom.Replace(",", "、")} 天";
+                    string domDesc = dom switch
+                    {
+                        "L" => "最後一天",
+                        "LW" => "最後一個工作日（週一至週五）",
+                        _ when dom.EndsWith('W') && int.TryParse(dom[..^1], out int date)
+                            => $"最接近 {date} 日的工作日（週一至週五）",
+                        _ => $"第 {dom.Replace(",", "、")} 天"
+                    };
                     scope = "";
                     separator = " ";
                     period = $"於 {monthPrefix} 的 {domDesc}";
@@ -209,6 +216,7 @@ public static class TriggerDescriptionHelper
                     period = "每天";
                 }
                 var description = DescribeCronTime(parts, period, separator);
+                if (parts.Length > 6 && parts[6] != "*") scope = $"{parts[6]} 年，{scope}";
                 if (description != null) summary = $"從 {start} 開始，{scope}{description}";
             }
             if (summary != null)
@@ -268,7 +276,7 @@ public static class TriggerDescriptionHelper
         }
         var parts = trigger.CronExpression.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length >= 6) {
-            var dom = parts[3]; var dow = parts[5].ToUpperInvariant();
+            var dom = parts[3].ToUpperInvariant(); var dow = parts[5].ToUpperInvariant();
             
             if (dom.StartsWith("1/")) return "每天";
             if ((dom == "*" || dom == "?") && (dow == "*" || dow == "?")) return "每天";
