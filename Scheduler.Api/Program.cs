@@ -313,7 +313,15 @@ app.UseAuthorization();
 
 app.MapControllers();
 
-app.Run();
+try
+{
+    app.Run();
+}
+catch (IOException ex) when (ex.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)
+{
+    Console.Error.WriteLine(ex.Message);
+    Environment.ExitCode = 1;
+}
 
 public sealed record ApiRuntimeInfo(DateTime StartedAtUtc);
 

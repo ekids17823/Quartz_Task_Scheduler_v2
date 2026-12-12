@@ -103,7 +103,8 @@ public sealed class ScheduleExecutionFileLoggerProvider : ILoggerProvider
 
     private bool ShouldLog(string categoryName, LogLevel logLevel)
     {
-        return logLevel >= _minimumLevel && categoryName.StartsWith("Scheduler.", StringComparison.Ordinal);
+        return logLevel >= _minimumLevel && (categoryName.StartsWith("Scheduler.", StringComparison.Ordinal)
+            || (categoryName == "Microsoft.Extensions.Hosting.Internal.Host" && logLevel >= LogLevel.Error));
     }
 
     private void Enqueue(

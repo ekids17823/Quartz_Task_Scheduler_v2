@@ -21,6 +21,29 @@ public sealed partial class UiWindowConstructionTests
         }
     }
 
+    [Fact]
+    public async Task c4a_OccupiedPortLeavesDiagnostic()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        var root = Directory.CreateTempSubdirectory("Quartz-Port-");
+        try
+        {
+            var server = new EnduranceServer(root, port);
+            try
+            {
+                server.Launch();
+                await server.Host.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+                Assert.NotEqual(0, server.Host.ExitCode);
+                var files = root.GetFiles("schedule-execution-*.log", SearchOption.AllDirectories);
+                Assert.Contains($":{port}", string.Join("\n", files.Select(f => File.ReadAllText(f.FullName))));
+            }
+            finally { server.Stop(); }
+        }
+        finally { root.Delete(true); }
+    }
+
     [EnduranceFact]
     public Task r8_IsolatedEndurance_OnSta() => RunEndurance(false);
 
@@ -164,7 +187,7 @@ public sealed partial class UiWindowConstructionTests
             File.Copy(Path.Combine(source, native), Path.Combine(_dir, native));
         }
 
-        internal async Task StartAsync()
+        internal void Launch()
         {
             var start = new ProcessStartInfo("dotnet", "Scheduler.Api.dll")
             {
@@ -181,6 +204,11 @@ public sealed partial class UiWindowConstructionTests
             Host.ErrorDataReceived += Inspect;
             Host.BeginOutputReadLine();
             Host.BeginErrorReadLine();
+        }
+
+        internal async Task StartAsync()
+        {
+            Launch();
             using var client = new SchedulerApiService(Url);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             while (!Host.HasExited)
