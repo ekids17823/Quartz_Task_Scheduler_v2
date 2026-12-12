@@ -12,7 +12,9 @@ public sealed record StartupTaskQueryResult(
     bool IsRegistered,
     string RegisteredExePath,
     bool IsPathMismatch,
-    string? ErrorMessage = null);
+    string? ErrorMessage = null,
+    string? TaskName = null,
+    bool IsLegacy = false);
 
 public sealed record StartupTaskScriptResult(
     bool Launched,
@@ -23,62 +25,102 @@ public interface IStartupTaskService
 {
     StartupTaskQueryResult QueryStatus(string? currentApiExePath);
     Task<StartupTaskScriptResult> RegisterOrUpdateAsync(string apiExePath);
-    Task<StartupTaskScriptResult> UnregisterAsync();
+    Task<StartupTaskScriptResult> UnregisterAsync(string apiExePath);
 }
 
 /// <summary>
-/// 透過 schtasks.exe 查詢 QuartzTaskSchedulerApi 狀態，並以提升權限執行附帶的註冊／移除腳本。
+/// 查詢目前 API 的自動啟動工作，並以提升權限執行附帶的註冊／移除腳本。
 /// </summary>
 public sealed class StartupTaskManager : IStartupTaskService
 {
-    public const string TaskName = "QuartzTaskSchedulerApi";
+    internal const string LegacyTaskName = "QuartzTaskSchedulerApi";
+    private const int TaskNameLimit = 200;
     public const string RegisterScriptFileName = "register-startup-task.ps1";
     public const string UnregisterScriptFileName = "unregister-startup-task.ps1";
 
     private readonly string _uiBaseDirectory;
+    private readonly Func<string, string?> _queryTaskXml;
+    private readonly Func<IReadOnlyList<string>, string, Task<StartupTaskScriptResult>> _runScript;
 
     public StartupTaskManager(string? uiBaseDirectory = null)
+        : this(uiBaseDirectory, ReadTaskXml, RunElevatedPowerShellAsync)
     {
-        _uiBaseDirectory = string.IsNullOrWhiteSpace(uiBaseDirectory)
-            ? AppContext.BaseDirectory
-            : uiBaseDirectory;
+    }
+
+    internal StartupTaskManager(string? uiBaseDirectory, Func<string, string?> queryTaskXml,
+        Func<IReadOnlyList<string>, string, Task<StartupTaskScriptResult>> runScript)
+    {
+        _uiBaseDirectory = string.IsNullOrWhiteSpace(uiBaseDirectory) ? AppContext.BaseDirectory : uiBaseDirectory;
+        _queryTaskXml = queryTaskXml;
+        _runScript = runScript;
+    }
+
+    internal static string BuildTaskName(string apiExePath) =>
+        FormatTaskName(Path.GetFileName(Path.GetDirectoryName(apiExePath)) ?? string.Empty);
+
+    internal static string FormatTaskName(string directory)
+    {
+        var sanitized = string.Concat(directory.Select(c =>
+            char.IsWhiteSpace(c) || @"\/:*?""<>|".Contains(c) ? '_' : c));
+        int length = Math.Min(sanitized.Length, TaskNameLimit - LegacyTaskName.Length - 1);
+        if (length > 0 && char.IsHighSurrogate(sanitized[length - 1]))
+        {
+            length--;
+        }
+
+        return $"{LegacyTaskName}_{sanitized[..length]}";
     }
 
     public StartupTaskQueryResult QueryStatus(string? currentApiExePath)
     {
+        if (string.IsNullOrWhiteSpace(currentApiExePath))
+        {
+            return new StartupTaskQueryResult(false, string.Empty, false);
+        }
+
+        string taskName = BuildTaskName(currentApiExePath);
         try
         {
-            var psi = new ProcessStartInfo
+            var currentXml = _queryTaskXml(taskName);
+            if (!string.IsNullOrWhiteSpace(currentXml))
             {
-                FileName = "schtasks.exe",
-                Arguments = $"/Query /TN \"{TaskName}\" /XML",
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true
-            };
-
-            using var process = Process.Start(psi);
-            if (process == null)
-            {
-                return new StartupTaskQueryResult(false, string.Empty, false, "無法啟動 schtasks.exe。");
+                return ParseTaskXml(currentXml, currentApiExePath) with { TaskName = taskName };
             }
 
-            string stdout = process.StandardOutput.ReadToEnd();
-            string stderr = process.StandardError.ReadToEnd();
-            process.WaitForExit(10000);
-
-            if (process.ExitCode != 0 || string.IsNullOrWhiteSpace(stdout))
+            var legacy = ParseTaskXml(_queryTaskXml(LegacyTaskName) ?? string.Empty, currentApiExePath);
+            if (legacy.IsRegistered && !string.IsNullOrWhiteSpace(legacy.RegisteredExePath) && !legacy.IsPathMismatch)
             {
-                return new StartupTaskQueryResult(false, string.Empty, false);
+                return legacy with { TaskName = LegacyTaskName, IsLegacy = true };
             }
 
-            return ParseTaskXml(stdout, currentApiExePath);
+            return new StartupTaskQueryResult(false, string.Empty, false, TaskName: taskName);
         }
         catch (Exception ex)
         {
-            return new StartupTaskQueryResult(false, string.Empty, false, ex.Message);
+            return new StartupTaskQueryResult(false, string.Empty, false, ex.Message, taskName);
         }
+    }
+
+    private static string? ReadTaskXml(string taskName)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = "schtasks.exe",
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        foreach (var argument in new[] { "/Query", "/TN", @"\" + taskName, "/XML" })
+        {
+            psi.ArgumentList.Add(argument);
+        }
+
+        using var process = Process.Start(psi) ?? throw new InvalidOperationException("無法啟動 schtasks.exe。");
+        process.BeginErrorReadLine();
+        string xml = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return process.ExitCode == 0 ? xml : null;
     }
 
     public static StartupTaskQueryResult ParseTaskXml(string xml, string? currentApiExePath)
@@ -90,7 +132,7 @@ public sealed class StartupTaskManager : IStartupTaskService
 
         try
         {
-            var doc = XDocument.Parse(xml);
+            var doc = XDocument.Parse(xml.Trim());
             var commandText = doc.Descendants()
                 .FirstOrDefault(e => string.Equals(e.Name.LocalName, "Command", StringComparison.OrdinalIgnoreCase))
                 ?.Value?.Trim() ?? string.Empty;
@@ -119,26 +161,38 @@ public sealed class StartupTaskManager : IStartupTaskService
 
     public Task<StartupTaskScriptResult> RegisterOrUpdateAsync(string apiExePath)
     {
-        var scriptPath = GetScriptPath(RegisterScriptFileName);
-        if (!File.Exists(scriptPath))
+        var args = new List<string> { "-ExePath", apiExePath, "-TaskName", BuildTaskName(apiExePath) };
+        if (QueryStatus(apiExePath).IsLegacy)
         {
-            return Task.FromResult(new StartupTaskScriptResult(false, null, $"找不到腳本：{scriptPath}"));
+            args.Add("-MigrateLegacy");
         }
 
-        string args = $"-NoProfile -ExecutionPolicy Bypass -File \"{scriptPath}\" -ExePath \"{apiExePath}\"";
-        return RunElevatedPowerShellAsync(args, "註冊自動啟動");
+        return RunScript(RegisterScriptFileName, args, "註冊自動啟動");
     }
 
-    public Task<StartupTaskScriptResult> UnregisterAsync()
+    public Task<StartupTaskScriptResult> UnregisterAsync(string apiExePath)
     {
-        var scriptPath = GetScriptPath(UnregisterScriptFileName);
+        var task = QueryStatus(apiExePath);
+        var args = new List<string> { "-TaskName", task.TaskName ?? BuildTaskName(apiExePath) };
+        if (task.IsLegacy)
+        {
+            args.Add("-ExpectedExePath");
+            args.Add(apiExePath);
+        }
+
+        return RunScript(UnregisterScriptFileName, args, "移除自動啟動");
+    }
+
+    private Task<StartupTaskScriptResult> RunScript(string fileName, IReadOnlyList<string> arguments, string actionLabel)
+    {
+        var scriptPath = GetScriptPath(fileName);
         if (!File.Exists(scriptPath))
         {
             return Task.FromResult(new StartupTaskScriptResult(false, null, $"找不到腳本：{scriptPath}"));
         }
 
-        string args = $"-NoProfile -ExecutionPolicy Bypass -File \"{scriptPath}\"";
-        return RunElevatedPowerShellAsync(args, "移除自動啟動");
+        return _runScript(new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath }
+            .Concat(arguments).ToArray(), actionLabel);
     }
 
     public string GetScriptPath(string scriptFileName)
@@ -146,17 +200,20 @@ public sealed class StartupTaskManager : IStartupTaskService
         return Path.Combine(_uiBaseDirectory, "scripts", scriptFileName);
     }
 
-    private static async Task<StartupTaskScriptResult> RunElevatedPowerShellAsync(string arguments, string actionLabel)
+    private static async Task<StartupTaskScriptResult> RunElevatedPowerShellAsync(IReadOnlyList<string> arguments, string actionLabel)
     {
         try
         {
             var psi = new ProcessStartInfo
             {
                 FileName = "powershell.exe",
-                Arguments = arguments,
                 UseShellExecute = true,
                 Verb = "runas"
             };
+            foreach (var argument in arguments)
+            {
+                psi.ArgumentList.Add(argument);
+            }
 
             using var process = Process.Start(psi);
             if (process == null)

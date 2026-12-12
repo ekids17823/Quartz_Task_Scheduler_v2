@@ -196,6 +196,65 @@ public sealed class SystemStatusTests
     }
 
     [Fact]
+    public void m4_TaskNamesUseApiFolderAndSanitizeInvalidCharacters()
+    {
+        Assert.Equal("QuartzTaskSchedulerApi_報表API",
+            StartupTaskManager.BuildTaskName(@"D:\Scheduler\報表API\Scheduler.Api.exe"));
+        Assert.Equal("QuartzTaskSchedulerApi_備份_API",
+            StartupTaskManager.BuildTaskName(@"D:\Scheduler\備份 API\Scheduler.Api.exe"));
+        Assert.Equal("QuartzTaskSchedulerApi_A__________B", StartupTaskManager.FormatTaskName("A\\/:*?\"<>| B"));
+        Assert.Equal(200, StartupTaskManager.FormatTaskName(new string('甲', 240)).Length);
+    }
+
+    [Fact]
+    public async Task m4_OnlyMatchingLegacyIsMigratedAndScriptsReceiveExactTaskName()
+    {
+        const string apiPath = @"D:\Scheduler\報表API\Scheduler.Api.exe";
+        const string newName = "QuartzTaskSchedulerApi_報表API";
+        const string legacyName = "QuartzTaskSchedulerApi";
+        string legacyPath = @"D:\Scheduler\備份API\Scheduler.Api.exe";
+        string? scopedXml = null;
+        var queries = new List<string>();
+        var invocations = new List<IReadOnlyList<string>>();
+        var manager = new StartupTaskManager(AppContext.BaseDirectory,
+            name =>
+            {
+                queries.Add(name);
+                return name == newName ? scopedXml : TaskXml(legacyPath);
+            },
+            (args, _) =>
+            {
+                invocations.Add(args);
+                return Task.FromResult(new StartupTaskScriptResult(true, 0, "ok"));
+            });
+
+        var different = manager.QueryStatus(apiPath);
+        Assert.Equal(new[] { newName, legacyName }, queries);
+        Assert.False(different.IsRegistered);
+        Assert.Equal(string.Empty, different.RegisteredExePath);
+        await manager.RegisterOrUpdateAsync(apiPath);
+        Assert.Equal(new[] { "-ExePath", apiPath, "-TaskName", newName }, invocations[0].Skip(5));
+
+        legacyPath = apiPath.ToLowerInvariant();
+        var matching = manager.QueryStatus(apiPath);
+        Assert.True(matching.IsRegistered);
+        Assert.True(matching.IsLegacy);
+        Assert.Equal(legacyName, matching.TaskName);
+        await manager.RegisterOrUpdateAsync(apiPath);
+        Assert.Equal(new[] { "-ExePath", apiPath, "-TaskName", newName, "-MigrateLegacy" }, invocations[1].Skip(5));
+        await manager.UnregisterAsync(apiPath);
+        Assert.Equal(new[] { "-TaskName", legacyName, "-ExpectedExePath", apiPath }, invocations[2].Skip(5));
+
+        scopedXml = TaskXml(apiPath);
+        queries.Clear();
+        await manager.UnregisterAsync(apiPath);
+        Assert.Equal(new[] { newName }, queries);
+        Assert.Equal(new[] { "-TaskName", newName }, invocations[3].Skip(5));
+
+        static string TaskXml(string path) => $"<Task><Actions><Exec><Command>{path}</Command></Exec></Actions></Task>";
+    }
+
+    [Fact]
     public void A9_UiOutputDirectory_ContainsStartupScripts()
     {
         string uiDir = Path.GetDirectoryName(typeof(Scheduler.Ui.SystemStatusWindow).Assembly.Location)!;
@@ -212,7 +271,7 @@ public sealed class SystemStatusTests
         public Task<StartupTaskScriptResult> RegisterOrUpdateAsync(string apiExePath)
             => Task.FromResult(new StartupTaskScriptResult(true, 0, "註冊自動啟動成功（結束代碼 0）。"));
 
-        public Task<StartupTaskScriptResult> UnregisterAsync()
+        public Task<StartupTaskScriptResult> UnregisterAsync(string apiExePath)
             => Task.FromResult(new StartupTaskScriptResult(true, 0, "移除自動啟動成功（結束代碼 0）。"));
     }
 }

@@ -149,6 +149,7 @@
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
 
                                 <TextBlock Grid.Row="0" Grid.Column="0" Text="註冊狀態：" Foreground="Gray" Margin="0,4"/>
@@ -161,6 +162,10 @@
                                 <TextBlock Grid.Row="2" Grid.Column="0" Text="本機 API 路徑：" Foreground="Gray" Margin="0,4"/>
                                 <TextBlock x:Name="DetectedApiPathTextBlock" Grid.Row="2" Grid.Column="1" Text="{Binding DetectedApiExePathDisplay}"
                                            TextTrimming="CharacterEllipsis" controls:TruncatedTextToolTipBehavior.AutoToolTipWhenTruncated="True" Margin="0,4"/>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="工作名稱：" Foreground="Gray" Margin="0,4"/>
+                                <TextBlock x:Name="StartupTaskNameTextBlock" Grid.Row="3" Grid.Column="1" Text="{Binding StartupTaskName}"
+                                           controls:TruncatedTextToolTipBehavior.AutoToolTipWhenTruncated="True" Margin="0,4"/>
                             </Grid>
 
                             <StackPanel Orientation="Horizontal">

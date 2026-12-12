@@ -2,7 +2,8 @@
 param(
     [string]$ExePath,
     [string]$UserId = "$env:USERDOMAIN\$env:USERNAME",
-    [string]$TaskName = "QuartzTaskSchedulerApi"
+    [string]$TaskName = "QuartzTaskSchedulerApi",
+    [switch]$MigrateLegacy
 )
 
 $ErrorActionPreference = "Stop"
@@ -51,10 +52,16 @@ $settings = New-ScheduledTaskSettingsSet `
 
 Register-ScheduledTask `
     -TaskName $TaskName `
+    -TaskPath '\' `
     -Action $action `
     -Trigger @($triggerLogon, $triggerKeepAlive) `
     -Principal $principal `
     -Settings $settings `
     -Force | Out-Null
+
+if ($MigrateLegacy -and $TaskName -ne 'QuartzTaskSchedulerApi') {
+    & (Join-Path $PSScriptRoot 'unregister-startup-task.ps1') -TaskName 'QuartzTaskSchedulerApi' -ExpectedExePath $resolvedExePath
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
 
 Write-Output "已註冊工作排程「$TaskName」，執行程式：$resolvedExePath，執行身分：$UserId"

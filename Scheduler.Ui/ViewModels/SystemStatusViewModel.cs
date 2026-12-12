@@ -84,6 +84,9 @@ public partial class SystemStatusViewModel : ObservableObject
     private bool _isStartupPathMismatch;
 
     [ObservableProperty]
+    private string _startupTaskName = "-";
+
+    [ObservableProperty]
     private string _startupStatusText = "未註冊";
 
     [ObservableProperty]
@@ -150,6 +153,7 @@ public partial class SystemStatusViewModel : ObservableObject
         {
             IsStartupRegistered = false;
             IsStartupPathMismatch = false;
+            StartupTaskName = "-";
             StartupStatusText = "僅限本機連線管理";
             StartupRegisteredPathText = "-";
             return;
@@ -157,7 +161,8 @@ public partial class SystemStatusViewModel : ObservableObject
 
         var query = _startupTaskService.QueryStatus(_localApiExePath);
         IsStartupRegistered = query.IsRegistered;
-        IsStartupPathMismatch = query.IsPathMismatch;
+        IsStartupPathMismatch = query.IsPathMismatch || query.IsLegacy;
+        StartupTaskName = query.TaskName ?? "-";
         if (!string.IsNullOrWhiteSpace(query.ErrorMessage))
         {
             StartupStatusText = query.ErrorMessage!;
@@ -201,10 +206,15 @@ public partial class SystemStatusViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanExecuteUnregisterStartup))]
     private async Task UnregisterStartupAsync()
     {
+        if (string.IsNullOrWhiteSpace(_localApiExePath))
+        {
+            return;
+        }
+
         IsRunningStartupAction = true;
         try
         {
-            var result = await _startupTaskService.UnregisterAsync();
+            var result = await _startupTaskService.UnregisterAsync(_localApiExePath);
             RefreshStartupStatus();
             StatusMessage = result.Message;
         }

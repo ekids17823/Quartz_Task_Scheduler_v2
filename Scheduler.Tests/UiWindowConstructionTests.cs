@@ -2282,8 +2282,41 @@ public sealed class UiWindowConstructionTests
             => new(true, @"C:\Old\Scheduler.Api.exe", true);
         public Task<StartupTaskScriptResult> RegisterOrUpdateAsync(string apiExePath)
             => Task.FromResult(new StartupTaskScriptResult(true, 0, "ok"));
-        public Task<StartupTaskScriptResult> UnregisterAsync()
+        public Task<StartupTaskScriptResult> UnregisterAsync(string apiExePath)
             => Task.FromResult(new StartupTaskScriptResult(true, 0, "ok"));
+    }
+
+    [Fact]
+    public async Task m4_SystemStatusShowsLegacyNameAndUpdateAction_OnSta()
+    {
+        await RunOnStaAsync(async () =>
+        {
+            const string path = @"C:\Demo\報表API\Scheduler.Api.exe";
+            using var api = new SchedulerApiService("http://127.0.0.1:1/");
+            var manager = new StartupTaskManager(AppContext.BaseDirectory,
+                name => name == StartupTaskManager.LegacyTaskName
+                    ? $"<Task><Actions><Exec><Command>{path}</Command></Exec></Actions></Task>"
+                    : null,
+                (_, _) => throw new InvalidOperationException("Unexpected script execution"));
+            var vm = new SystemStatusViewModel(api, manager, path);
+            var store = new UiSettingsStore(Path.Combine(Path.GetTempPath(), $"m4-{Guid.NewGuid():N}.json"));
+            var win = new SystemStatusWindow(vm, store);
+            try
+            {
+                win.Show();
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                win.UpdateLayout();
+                var name = Assert.IsType<TextBlock>(win.FindName("StartupTaskNameTextBlock"));
+                var update = Assert.IsType<Wpf.Ui.Controls.Button>(win.FindName("RegisterStartupButton"));
+                Assert.Equal(StartupTaskManager.LegacyTaskName, name.Text);
+                Assert.Equal("更新自動啟動", update.Content);
+            }
+            finally
+            {
+                win.Close();
+                File.Delete(store.FilePath);
+            }
+        });
     }
 
     [Fact]
