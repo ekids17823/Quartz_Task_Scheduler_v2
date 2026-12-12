@@ -178,7 +178,7 @@ public partial class AddJobViewModel : ObservableObject
     public bool ShowSaveCancelButtons => !IsHistoryTabSelected;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsCreationMode))]
+    [NotifyPropertyChangedFor(nameof(IsCreationMode), nameof(PrimaryActionText))]
     [NotifyPropertyChangedFor(nameof(CanEditIdentity))]
     [NotifyPropertyChangedFor(nameof(WindowTitle), nameof(EndpointWindowTitle))]
     private bool _isEditMode;
@@ -193,7 +193,7 @@ public partial class AddJobViewModel : ObservableObject
 
     public bool CanEditIdentity => true;
     public bool ShowHistoryTab => !IsImportPreviewMode;
-    public string PrimaryActionText => IsImportPreviewMode ? "確定" : "儲存設定";
+    public string PrimaryActionText => IsImportPreviewMode ? "確定" : IsEditMode ? "儲存變更" : "建立排程";
     public ScheduleRequest? ResultRequest { get; private set; }
 
     [ObservableProperty]

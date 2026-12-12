@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Input;
 using System.Windows.Threading;
 using Scheduler.Core.Models;
 using Scheduler.Ui;
@@ -347,7 +348,7 @@ public sealed class UiWindowConstructionTests
             var cases = new (Func<Window> Create, string[] Actions)[]
             {
                 (() => new MainWindow(store), new[] { "新增排程" }),
-                (() => new AddJobWindow(new AddJobViewModel(null, api, store), store), new[] { "儲存設定", "取消" }),
+                (() => new AddJobWindow(new AddJobViewModel(null, api, store), store), new[] { "建立排程", "取消" }),
                 (() => new AddJobWindow(AddJobViewModel.CreateForImportPreview(new ScheduleRequest(), api, store), store), new[] { "確定", "取消" }),
                 (() => new EditTriggerWindow(new EditTriggerViewModel(null, api, store) { ShowAdvancedSettings = true }), new[] { "確定", "取消" }),
                 (() => new WindowsImportWindow(windowsImport), new[] { "匯入", "取消" }),
@@ -3057,6 +3058,51 @@ public sealed class UiWindowConstructionTests
             finally
             {
                 main.Close();
+                window.Close();
+                directory.Delete(true);
+            }
+        });
+    }
+    [Theory]
+    [InlineData(1280, 672)]
+    [InlineData(2048, 1104)]
+    public async Task u10_PrimaryActionAndIdentityAccessKeys_OnSta(int width, int height)
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var directory = Directory.CreateTempSubdirectory();
+            var store = new UiSettingsStore(Path.Combine(directory.FullName, "ui-settings.json"));
+            var area = new Rect(0, 0, width, height);
+            var model = new AddJobViewModel(null, null, store);
+            var window = new AddJobWindow(model, store);
+            try
+            {
+                WindowPlacementHelper.ApplyWorkArea(window, new Rect(0, 0, 900, 780), area, area);
+                window.Show();
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                var button = (Button)window.FindName("SaveButton");
+                Assert.Equal("建立排程", button.Content);
+                var name = (TextBox)window.FindName("JobNameInput");
+                var group = (TextBox)window.FindName("JobGroupInput");
+                var scope = PresentationSource.FromVisual(window);
+                group.Focus();
+                AccessKeyManager.ProcessKey(scope, "M", false);
+                Assert.True(name.IsKeyboardFocused);
+                name.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+                Assert.True(group.IsKeyboardFocused);
+                name.Focus();
+                AccessKeyManager.ProcessKey(scope, "G", false);
+                Assert.True(group.IsKeyboardFocused);
+                name.IsEnabled = false;
+                AccessKeyManager.ProcessKey(scope, "M", false);
+                Assert.False(name.IsKeyboardFocused);
+                model.IsEditMode = true;
+                Assert.Equal("儲存變更", button.Content);
+                model.IsImportPreviewMode = true;
+                Assert.Equal("確定", button.Content);
+            }
+            finally
+            {
                 window.Close();
                 directory.Delete(true);
             }
