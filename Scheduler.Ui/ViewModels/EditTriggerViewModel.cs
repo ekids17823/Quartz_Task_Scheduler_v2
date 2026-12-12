@@ -15,6 +15,14 @@ public partial class EditTriggerViewModel : ObservableObject
 {
     private readonly TriggerDto _original;
     private readonly string? _initialEditorCron;
+    private readonly DateTime? _initialCronDate;
+    private int _previewVersion;
+
+    internal void InvalidatePreview()
+    {
+        _previewVersion++;
+        if (PreviewTimes.Count > 0) PreviewTimes.Clear();
+    }
     private readonly SchedulerApiService _apiService;
     private readonly UiSettingsStore _settingsStore;
     private bool _suppressAdvancedPrefSave;
@@ -283,6 +291,10 @@ public partial class EditTriggerViewModel : ObservableObject
         MonthDaysList[0].IsSelected = true;
 
         _original = existing ?? new TriggerDto();
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(ShowAdvancedSettings)) InvalidatePreview();
+        };
         
         if (existing != null)
         {
@@ -332,7 +344,8 @@ public partial class EditTriggerViewModel : ObservableObject
             CronExpression = existing.CronExpression ?? string.Empty;
             ParseCron(CronExpression, existing.UiTabType, existing.RepeatIntervalUnit);
             // 舊版每日 1/N 仍由 DailyInterval 接手，儲存時轉為標準每日 Cron。
-            if (IsWeekly || (IsMonthly && IsMonthlyModeOn) || (IsDaily && DailyInterval == 1))
+            if (!string.IsNullOrWhiteSpace(CronExpression)) _initialCronDate = StartAtDate;
+            if (IsWeekly || IsMonthly || (IsDaily && DailyInterval == 1))
                 _initialEditorCron = GenerateCron();
 
             if (HasNonDefaultAdvancedSettings())
@@ -416,6 +429,11 @@ public partial class EditTriggerViewModel : ObservableObject
         var parts = cron.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length >= 6)
         {
+            if (int.TryParse(parts[0], out int second) && second is >= 0 and < 60 &&
+                int.TryParse(parts[1], out int minute) && minute is >= 0 and < 60 &&
+                int.TryParse(parts[2], out int hour) && hour is >= 0 and < 24)
+                StartAtTimeString = $"{hour:D2}:{minute:D2}:{second:D2}";
+
             var dom = parts[3];
             var mon = parts[4];
             var dow = parts[5].ToUpperInvariant();
@@ -573,6 +591,10 @@ public partial class EditTriggerViewModel : ObservableObject
             start = new DateTimeOffset(StartAtDate.Value.Date.Add(startTime));
         }
         
+        // The clock edits the Cron rule. An unchanged effective date keeps its original boundary.
+        if (_initialCronDate.HasValue && StartAtDate == _initialCronDate && (IsDaily || IsWeekly || IsMonthly))
+            start = _original.StartAt;
+
         DateTimeOffset? end = null;
         if (HasEndDate && EndAtDate.HasValue && TimeSpan.TryParse(EndAtTimeString, out var endTime))
         {
@@ -729,9 +751,8 @@ public partial class EditTriggerViewModel : ObservableObject
                 return "請設定有效的到期日期與時間。";
             }
 
-            var start = new DateTimeOffset(StartAtDate.Value.Date.Add(startTime));
             var end = new DateTimeOffset(EndAtDate.Value.Date.Add(endTime));
-            if (end <= start)
+            if (end <= (ToDto().StartAt ?? DateTimeOffset.Now))
             {
                 field = nameof(EndAtDate);
                 return "到期時間必須晚於開始時間。";
@@ -753,6 +774,7 @@ public partial class EditTriggerViewModel : ObservableObject
             return;
         }
 
+        var version = _previewVersion;
         try
         {
             var result = await _apiService.PreviewTriggerAsync(new TriggerPreviewRequest
@@ -761,6 +783,7 @@ public partial class EditTriggerViewModel : ObservableObject
                 MisfireActionFireAndProceed = true,
                 Count = 10
             });
+            if (version != _previewVersion) return;
             PreviewTimes.Clear();
             foreach (var dt in result.NextFireTimesLocal)
             {
@@ -770,6 +793,7 @@ public partial class EditTriggerViewModel : ObservableObject
         }
         catch (Exception ex)
         {
+            if (version != _previewVersion) return;
             MessageBox.Show($"預覽失敗: {ex.Message}");
         }
     }

@@ -21,6 +21,72 @@ namespace Scheduler.Tests;
 public sealed class UiWindowConstructionTests
 {
     [Theory]
+    [InlineData("17 30 9 * * ?", false)]
+    [InlineData("17 30 9 ? * MON-FRI", true)]
+    [InlineData("17 30 9 15 * ?", false)]
+    [InlineData("17 30 9 ? * MON#2", true)]
+    public void r1_CronClock_OnSta(string cron, bool bounded) => RunOnSta(() =>
+    {
+        var dto = new TriggerDto { CronExpression = cron, StartAt = bounded ? new DateTimeOffset(DateTime.Today.AddHours(6)) : null };
+        var vm = new EditTriggerViewModel(dto);
+        var window = new EditTriggerWindow(vm);
+        try
+        {
+            Assert.Equal("09:30:17", vm.StartAtTimeString);
+            if (vm.IsMonthly) vm.MonthsList[0].IsSelected = false;
+            if (vm.IsWeekly) vm.WeekFri = false;
+            Assert.StartsWith("17 30 9 ", vm.ToDto().CronExpression);
+            Assert.Equal(dto.StartAt, vm.ToDto().StartAt);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task r1_PreviewVersion_OnSta() => RunOnStaAsync(async () =>
+    {
+        var delay = new TaskCompletionSource<bool>();
+        TriggerDto? sent = null;
+        using var api = new SchedulerApiService(new HttpClient(new PreviewHandler(async request =>
+        {
+            sent = (await request.Content!.ReadFromJsonAsync<TriggerPreviewRequest>())!.Trigger;
+            await delay.Task;
+            var cron = new Quartz.CronExpression(sent.CronExpression!);
+            var result = new TriggerPreviewResponse();
+            var cursor = new DateTimeOffset(DateTime.Today);
+            for (int i = 0; i < 10; i++)
+            {
+                cursor = cron.GetNextValidTimeAfter(cursor)!.Value;
+                result.NextFireTimesLocal.Add(cursor.LocalDateTime);
+            }
+            return new HttpResponseMessage { Content = JsonContent.Create(result) };
+        })) { BaseAddress = new Uri("http://localhost/") });
+        var vm = new EditTriggerViewModel(new TriggerDto { CronExpression = "0 30 9 ? * MON-FRI" }, api);
+        var window = new EditTriggerWindow(vm);
+        try
+        {
+            vm.PreviewTimes.Add("old");
+            var pending = vm.PreviewCommand.ExecuteAsync(null);
+            vm.WeekFri = false;
+            bool cleared = vm.PreviewTimes.Count == 0;
+            delay.SetResult(true);
+            await pending;
+            Assert.True(cleared);
+            Assert.Empty(vm.PreviewTimes);
+            await vm.PreviewCommand.ExecuteAsync(null);
+            Assert.Equal("0 30 9 ? * MON,TUE,WED,THU", sent!.CronExpression);
+            Assert.Equal(vm.ToDto().CronExpression, sent.CronExpression);
+            Assert.Null(sent.StartAt);
+            Assert.Equal(10, vm.PreviewTimes.Count);
+            Assert.All(vm.PreviewTimes, s =>
+            {
+                Assert.EndsWith("09:30:00", s);
+                Assert.InRange((int)DateTime.Parse(s).DayOfWeek, 1, 4);
+            });
+        }
+        finally { window.Close(); }
+    });
+
+    [Theory]
     [InlineData("Daily", "於每天的 07:30")]
     [InlineData("Weekly", "每個星期的 星期一 的 07:30")]
     [InlineData("Monthly", "於 每個月 的 第 15 天 的 07:30")]
