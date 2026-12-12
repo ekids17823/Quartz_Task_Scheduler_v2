@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Scheduler.Core.Models;
 using Scheduler.Ui;
@@ -561,6 +562,72 @@ public sealed class UiWindowConstructionTests
         finally
         {
             try { Directory.Delete(tempDir, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task m3_MainWindow_SelectedResultHasContrastInLightAndDark_OnSta()
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var store = new UiSettingsStore(Path.Combine(Path.GetTempPath(), $"m3-{Guid.NewGuid():N}.json"));
+            var win = new MainWindow(store);
+            var vm = Assert.IsType<MainViewModel>(win.DataContext);
+            try
+            {
+                var grid = (DataGrid)win.FindName("JobsDataGrid");
+                var job = new JobItemViewModel { JobName = "Demo", LastRunResult = "執行失敗 (2)" };
+                grid.ItemsSource = new[] { job };
+                grid.EnableColumnVirtualization = false;
+                var content = (FrameworkElement)win.Content;
+                content.Measure(new Size(1600, 700));
+                content.Arrange(new Rect(0, 0, 1600, 700));
+                content.UpdateLayout();
+                var row = Assert.IsType<DataGridRow>(grid.ItemContainerGenerator.ContainerFromItem(job));
+                var text = Assert.Single(FindVisualChildren<TextBlock>(row), t => t.Text == job.LastRunResult);
+                var cell = Assert.IsType<DataGridCell>(grid.Columns.Single(c => c.SortMemberPath == "LastRunResult")
+                    .GetCellContent(row).Parent);
+                var icon = Assert.Single(FindVisualChildren<Wpf.Ui.Controls.SymbolIcon>(cell));
+
+                foreach (var theme in new[] { Wpf.Ui.Appearance.ApplicationTheme.Light, Wpf.Ui.Appearance.ApplicationTheme.Dark })
+                {
+                    Wpf.Ui.Appearance.ApplicationThemeManager.Apply(theme);
+                    row.IsSelected = false;
+                    var critical = Assert.IsType<SolidColorBrush>(win.FindResource("SystemFillColorCriticalBrush")).Color;
+                    Assert.Equal(critical, Assert.IsType<SolidColorBrush>(text.Foreground).Color);
+                    Assert.Equal(critical, Assert.IsType<SolidColorBrush>(icon.Foreground).Color);
+
+                    row.IsSelected = true;
+                    var foreground = Assert.IsType<SolidColorBrush>(text.Foreground).Color;
+                    Assert.Equal(foreground, Assert.IsType<SolidColorBrush>(icon.Foreground).Color);
+                    var background = cell.Background is SolidColorBrush { Color.A: > 0 } cellBrush
+                        ? cellBrush.Color
+                        : Assert.IsType<SolidColorBrush>(row.Background).Color;
+                    double foregroundLuminance = Luminance(foreground);
+                    double backgroundLuminance = Luminance(background);
+                    double contrast = (Math.Max(foregroundLuminance, backgroundLuminance) + 0.05)
+                        / (Math.Min(foregroundLuminance, backgroundLuminance) + 0.05);
+                    Assert.True(contrast >= 4.5, $"{theme}: {foreground} / {background} = {contrast:F2}");
+                }
+            }
+            finally
+            {
+                Wpf.Ui.Appearance.ApplicationThemeManager.Apply(Wpf.Ui.Appearance.ApplicationTheme.Light);
+                await vm.DisposeAsync();
+                win.Close();
+                File.Delete(store.FilePath);
+            }
+        });
+
+        static double Luminance(Color color)
+        {
+            static double Linearize(byte value)
+            {
+                double channel = value / 255.0;
+                return channel <= 0.04045 ? channel / 12.92 : Math.Pow((channel + 0.055) / 1.055, 2.4);
+            }
+
+            return 0.2126 * Linearize(color.R) + 0.7152 * Linearize(color.G) + 0.0722 * Linearize(color.B);
         }
     }
 

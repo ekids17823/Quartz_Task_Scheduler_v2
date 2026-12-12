@@ -338,6 +338,9 @@
                                                             <Setter Property="Symbol" Value="ArrowForward24"/>
                                                             <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
                                                         </DataTrigger>
+                                                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                                                            <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=DataGridCell}}"/>
+                                                        </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
                                             </ui:SymbolIcon.Style>
@@ -356,6 +359,9 @@
                                                         </DataTrigger>
                                                         <DataTrigger Binding="{Binding LastResultKind}" Value="{x:Static vm:LastResultKind.Missed}">
                                                             <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                                                            <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=DataGridCell}}"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
