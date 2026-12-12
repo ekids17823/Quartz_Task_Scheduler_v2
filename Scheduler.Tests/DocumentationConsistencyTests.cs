@@ -29,6 +29,28 @@ public class DocumentationConsistencyTests
     }
 
     [Fact]
+    public void u1_u21_Round5ManualsAndReleaseNotesMatchUi()
+    {
+        var root = FindRepoRoot();
+        var notes = File.ReadAllText(Path.Combine(root, "docs", "09_版本更新說明.md"));
+        var start = notes.IndexOf("### 第 5 輪 UI 改善", StringComparison.Ordinal);
+        Assert.True(start >= 0);
+        var section = notes[start..].Split("\n### ", 2)[0];
+        var documented = Regex.Matches(section, @"U-(\d+)\b")
+            .Select(match => int.Parse(match.Groups[1].Value)).Order().ToArray();
+        Assert.Equal(Enumerable.Range(1, 21).Where(id => id != 18).ToArray(), documented);
+
+        foreach (var path in new[] { "docs/01_前端使用者操作手冊.md", "USER_MANUAL.md" })
+        {
+            var manual = File.ReadAllText(Path.Combine(root, path));
+            foreach (var label in new[] { "更多", "建立排程", "儲存變更", "預覽中…",
+                "執行限制", "補跑與重試", "輸出與結果", "已選 9 · 將匯入 0 · 略過 9" })
+                Assert.Contains(label, manual);
+            Assert.DoesNotContain("儲存設定", manual);
+        }
+    }
+
+    [Fact]
     public void F8_ReleaseNotesAndUpdatedDocs_ExistWithExpectedSectionsAndNoDeprecatedClaims()
     {
         var root = FindRepoRoot();
