@@ -29,7 +29,12 @@ public sealed class TailOutputBuffer
             return;
         }
 
-        var lineBytes = Encoding.UTF8.GetBytes(text + Environment.NewLine);
+        Append(text + Environment.NewLine);
+    }
+
+    internal void Append(string text)
+    {
+        var lineBytes = Encoding.UTF8.GetBytes(text);
         lock (_sync)
         {
             if (lineBytes.Length >= _maxBytes)

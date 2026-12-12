@@ -124,6 +124,28 @@ public sealed class ProcessRunnerBehaviorTests
         }
     }
 
+    [Fact]
+    public async Task b1a_ExitedParentDoesNotWaitForInheritedOutputPipes()
+    {
+        var result = await RunJobOnceViaQuartzAsync(new CapturingLogService(), "Inherited",
+            "cmd.exe", "/d /c start \"\" /b ping.exe -n 7 127.0.0.1 & echo PARENT_DONE",
+            timeout: TimeSpan.FromSeconds(4));
+        Assert.Equal(SchedulerEventIds.ActionCompleted, result.EventId);
+        Assert.Contains("PARENT_DONE", result.StdOut);
+    }
+
+    [Fact]
+    public async Task b1a_LongUnterminatedLinesKeepBothTails()
+    {
+        var result = await RunJobOnceViaQuartzAsync(new CapturingLogService(), "LongLine",
+            "powershell.exe", "-NoProfile -Command \"[Console]::Write(('x'*2000000)+'OUT'); [Console]::Error.Write(('y'*2000000)+'ERR')\"",
+            timeout: TimeSpan.FromSeconds(15));
+        Assert.Equal(SchedulerEventIds.ActionCompleted, result.EventId);
+        Assert.Contains("已截斷", result.StdOut);
+        Assert.EndsWith("OUT", result.StdOut?.TrimEnd());
+        Assert.EndsWith("ERR", result.StdErr?.TrimEnd());
+    }
+
     private static string FindRepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

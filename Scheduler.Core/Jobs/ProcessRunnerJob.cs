@@ -266,27 +266,6 @@ public class ProcessRunnerJob : IJob
 
                 using var process = new Process { StartInfo = processStartInfo };
 
-                if (isHidden)
-                {
-                    process.OutputDataReceived += (sender, e) =>
-                    {
-                        if (!string.IsNullOrEmpty(e.Data))
-                        {
-                            stdOutBuffer.AppendLine(e.Data);
-                            _logger.LogDebug("[{JobKey}] STDOUT: {Data}", jobKey, e.Data);
-                        }
-                    };
-
-                    process.ErrorDataReceived += (sender, e) =>
-                    {
-                        if (!string.IsNullOrEmpty(e.Data))
-                        {
-                            stdErrBuffer.AppendLine(e.Data);
-                            _logger.LogDebug("[{JobKey}] STDERR: {Data}", jobKey, e.Data);
-                        }
-                    };
-                }
-
                 process.Start();
                 if (isHidden)
                 {
@@ -304,12 +283,6 @@ public class ProcessRunnerJob : IJob
                 await SaveLog(SchedulerEventIds.WorkStarted, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, stopwatch.ElapsedMilliseconds, true, null, null, null, null);
                 // [200] 動作已經啟動
                 await SaveLog(SchedulerEventIds.ActionStarted, correlationId, jobKey.Name, jobKey.Group, DateTime.UtcNow, stopwatch.ElapsedMilliseconds, true, null, null, null, null);
-                if (isHidden)
-                {
-                    process.BeginOutputReadLine();
-                    process.BeginErrorReadLine();
-                }
-
                 // 超時 / 中斷 處理機制
                 using var cts = new CancellationTokenSource();
                 using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken, cts.Token);
@@ -319,6 +292,13 @@ public class ProcessRunnerJob : IJob
                     cts.CancelAfter(TimeSpan.FromSeconds(maxRunTimeSeconds.Value));
                 }
 
+                using var drain = new CancellationTokenSource();
+                using var stdout = isHidden ? process.StandardOutput : null;
+                using var stderr = isHidden ? process.StandardError : null;
+                var capture = isHidden
+                    ? Task.WhenAll(CaptureAsync(stdout!, stdOutBuffer, drain.Token),
+                                   CaptureAsync(stderr!, stdErrBuffer, drain.Token))
+                    : Task.CompletedTask;
                 try
                 {
                     await process.WaitForExitAsync(linkedCts.Token);
@@ -361,6 +341,19 @@ public class ProcessRunnerJob : IJob
                     if (process.HasExited)
                     {
                         exitCode = process.ExitCode;
+                    }
+                }
+
+                finally
+                {
+                    // 子程序可能繼承管線。主程序結束後僅短暫等候尾端資料，不無限等待 EOF。
+                    try
+                    {
+                        await capture.WaitAsync(TimeSpan.FromSeconds(1));
+                    }
+                    catch (TimeoutException)
+                    {
+                        drain.Cancel();
                     }
                 }
 
@@ -417,6 +410,29 @@ public class ProcessRunnerJob : IJob
         finally
         {
             _concurrencyGate.Exit(jobKey, fireInstanceId);
+        }
+    }
+
+    private async Task CaptureAsync(StreamReader reader, TailOutputBuffer buffer, CancellationToken token)
+    {
+        // 逐塊讀取，避免 ReadLine 為無換行的輸出配置無上限的字串。
+        var chars = new char[4097];
+        int pending = 0;
+        try
+        {
+            while (!token.IsCancellationRequested)
+            {
+                int read = await reader.ReadAsync(chars.AsMemory(pending, 4096), token);
+                if (read == 0) break;
+                int count = read + pending;
+                pending = char.IsHighSurrogate(chars[count - 1]) ? 1 : 0;
+                buffer.Append(new string(chars, 0, count - pending));
+                if (pending != 0) chars[0] = chars[count - 1];
+            }
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException)
+        {
+            if (!token.IsCancellationRequested) _logger.LogWarning(ex, "讀取程序輸出失敗");
         }
     }
 
