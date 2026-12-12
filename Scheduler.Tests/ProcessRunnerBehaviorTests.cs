@@ -25,6 +25,7 @@ public sealed class ProcessRunnerBehaviorTests
     private sealed class CapturingLogService : IJobExecutionLogService
     {
         public ConcurrentQueue<RecordedLog> Logs { get; } = new();
+        public Func<Task>? BeforeLaunch { get; set; }
 
         public Task SaveAsync(
             int eventId,
@@ -40,6 +41,7 @@ public sealed class ProcessRunnerBehaviorTests
             string? error)
         {
             Logs.Enqueue(new RecordedLog(eventId, name, isSuccess, exitCode, stdOut, stdErr, error));
+            if (eventId == SchedulerEventIds.ProcessCreated && BeforeLaunch != null) return BeforeLaunch();
             return Task.CompletedTask;
         }
 
@@ -76,11 +78,14 @@ public sealed class ProcessRunnerBehaviorTests
         string workingDirectory = "",
         bool isHidden = true,
         TimeSpan? timeout = null,
-        int maxSeconds = 0)
+        int maxSeconds = 0,
+        bool interruptBeforeLaunch = false)
     {
         await using var provider = BuildSchedulerProvider(logService);
         var scheduler = await provider.GetRequiredService<ISchedulerFactory>().GetScheduler();
         await scheduler.Start();
+        if (interruptBeforeLaunch)
+            logService.BeforeLaunch = () => scheduler.Interrupt(new JobKey(jobName, "BehaviorGroup"));
 
         try
         {
@@ -175,6 +180,16 @@ public sealed class ProcessRunnerBehaviorTests
             "cmd.exe", "/d /c exit 0", workingDirectory: missing);
         Assert.Equal(SchedulerEventIds.ActionFailed, result.EventId);
         Assert.Null(result.ExitCode);
+    }
+
+    [Fact]
+    public async Task b1e_InterruptBeforeLaunchDoesNotStartAction()
+    {
+        var logs = new CapturingLogService();
+        var result = await RunJobOnceViaQuartzAsync(logs, "Interrupted", "cmd.exe", "/d /c echo unwanted",
+            interruptBeforeLaunch: true);
+        Assert.DoesNotContain(logs.Logs, l => l.EventId is 100 or 200);
+        Assert.Equal(SchedulerEventIds.ActionStopped, result.EventId);
     }
 
     private static string FindRepoRoot()

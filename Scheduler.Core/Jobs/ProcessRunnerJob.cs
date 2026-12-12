@@ -266,6 +266,14 @@ public class ProcessRunnerJob : IJob
 
                 using var process = new Process { StartInfo = processStartInfo };
 
+                // 等待前一實例退出或寫入啟動紀錄期間，Quartz 可能已收到中斷。
+                if (context.CancellationToken.IsCancellationRequested)
+                {
+                    finalEventIdOverride = SchedulerEventIds.ActionStopped;
+                    var source = _concurrencyGate.GetInterruptInfo(jobKey, fireInstanceId)?.Source;
+                    errorMessage = $"程序啟動前已被強制中斷：中斷來源={source ?? "未知外部要求"}";
+                    return;
+                }
                 process.Start();
                 if (isHidden)
                 {
