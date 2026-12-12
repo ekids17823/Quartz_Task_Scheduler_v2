@@ -26,6 +26,21 @@ public sealed class WindowsTaskImportTests
         _fixture = fixture;
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void c2a_Utf16WithoutBom(bool bigEndian)
+    {
+        const string xml = "<?xml version=\"1.0\" encoding=\"UTF-16\"?><Task>報表</Task>";
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, xml, new UnicodeEncoding(bigEndian, false));
+            Assert.Equal(xml, WindowsImportViewModel.ReadXmlTextWithEncodingDetection(path));
+        }
+        finally { File.Delete(path); }
+    }
+
     [Fact]
     public void F6_XmlSamples_AllConvertWithExpectedStatusNotesFireTimesAndUiRoundTrip()
     {

@@ -557,7 +557,12 @@ public partial class WindowsImportViewModel : ObservableObject
     public static string ReadXmlTextWithEncodingDetection(string filePath)
     {
         using var fs = File.OpenRead(filePath);
-        using var reader = new StreamReader(fs, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        // 無 BOM 的 UTF-16 XML 仍可由開頭的 '<' 或空白辨認位元組順序。
+        int first = fs.ReadByte(), second = fs.ReadByte();
+        fs.Position = 0;
+        var encoding = first == 0 ? Encoding.BigEndianUnicode
+            : second == 0 ? Encoding.Unicode : Encoding.UTF8;
+        using var reader = new StreamReader(fs, encoding, detectEncodingFromByteOrderMarks: true);
         return reader.ReadToEnd();
     }
 
