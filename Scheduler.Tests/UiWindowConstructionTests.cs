@@ -2904,4 +2904,72 @@ public sealed class UiWindowConstructionTests
             folder.Delete(true);
         });
     }
+
+    [Theory]
+    [InlineData(1280, 672)]
+    [InlineData(2048, 1104)]
+    public async Task u7_OnlyLatestJsonPreviewCountsSelectedRows_OnSta(int width, int height)
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var requests = new List<TaskCompletionSource<HttpResponseMessage>>();
+            using var api = new SchedulerApiService(new HttpClient(new PreviewHandler(request =>
+            {
+                Assert.Contains("dryRun=true", request.RequestUri!.Query);
+                var pending = new TaskCompletionSource<HttpResponseMessage>();
+                requests.Add(pending);
+                return pending.Task;
+            })) { BaseAddress = new Uri("http://localhost/") });
+            var package = new JobExportPackage();
+            for (int i = 0; i < 9; i++) package.Jobs.Add(new JobExportItem { JobName = $"Demo{i}" });
+            var vm = new JsonImportViewModel(package, api);
+            var folder = Directory.CreateTempSubdirectory();
+            var window = new JsonImportWindow(vm, new UiSettingsStore(Path.Combine(folder.FullName, "prefs.json")));
+            async Task Reply(int index, Task preview, params string[] actions)
+            {
+                var result = new JobImportResult { DryRun = true };
+                for (int i = 0; i < 9; i++)
+                    result.Details.Add(new JobImportDetail { Action = actions[Math.Min(i, actions.Length - 1)], Message = "排程已存在。" });
+                requests[index].SetResult(new HttpResponseMessage { Content = JsonContent.Create(result) });
+                await preview.WaitAsync(TimeSpan.FromSeconds(5));
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            }
+            try
+            {
+                var area = new Rect(0, 0, width, height);
+                WindowPlacementHelper.ApplyWorkArea(window, new Rect(0, 0, 960, 640), area, area);
+                window.Show();
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                var confirm = (Button)window.FindName("ImportConfirmButton");
+                var counts = (TextBlock)window.FindName("PreviewCounts");
+                Assert.False(confirm.IsEnabled);
+                await Reply(0, vm.CurrentPreview, "略過");
+                Assert.Equal("已選 9 · 將匯入 0 · 略過 9", counts.Text);
+                Assert.False(confirm.IsEnabled);
+                await vm.ExecuteImportCommand.ExecuteAsync(null);
+                Assert.Single(requests);
+                vm.SelectedConflictMode = JsonImportViewModel.ModeCreateOnly;
+                var stale = vm.CurrentPreview;
+                vm.SelectedConflictMode = JsonImportViewModel.ModeOverwrite;
+                vm.Items[0].IsSelected = false;
+                Assert.False(confirm.IsEnabled);
+                await Reply(2, vm.CurrentPreview, "覆蓋");
+                Assert.True(confirm.IsEnabled);
+                await Reply(1, stale, "驗證失敗");
+                Assert.Equal("已選 8 · 將匯入 8 · 略過 0", counts.Text);
+                Assert.True(confirm.IsEnabled);
+                vm.SelectedConflictMode = JsonImportViewModel.ModeSkipExisting;
+                Assert.False(confirm.IsEnabled);
+                await Reply(3, vm.CurrentPreview, "驗證失敗", "新增", "略過");
+                Assert.Contains("排程已存在", vm.Items[0].PreviewStatus);
+                Assert.False(vm.Items[0].CanSelect);
+                Assert.Equal("已選 8 · 將匯入 1 · 略過 7", counts.Text);
+                vm.Items[1].IsSelected = false;
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                Assert.Equal("已選 7 · 將匯入 0 · 略過 7", counts.Text);
+                Assert.False(confirm.IsEnabled);
+            }
+            finally { window.Close(); folder.Delete(true); }
+        });
+    }
 }

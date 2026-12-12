@@ -135,7 +135,7 @@
 |1|U-3 工具列換行與刪除位置|完成 `f3d75e6`|`u3_DeleteStaysGroupedAcrossSplitterChanges_OnSta`、`u3_EnterAndEscapeDeclineDeletion_OnSta`|完整 dotnet test：314 通過、0 失敗、0 略過。|
 |2|U-5 觸發預覽捲到首筆|完成 `cedfb3b`|`u5_MondayPreviewShowsFirstDateOnce_OnSta`||
 |2|U-6 失敗事件詳情順序|完成 `ce19f20`|`u6_FirstOutputAcrossThreeHistoryViews_OnSta`||
-|2|U-7 JSON 預覽將匯入筆數|未開始|||
+|2|U-7 JSON 預覽將匯入筆數|進行中|||
 |3|U-8 連線文字對比|未開始|||
 |3|U-9 自動化名稱|未開始|||
 |3|U-10 建立／儲存按鈕文字與助憶鍵|未開始|||

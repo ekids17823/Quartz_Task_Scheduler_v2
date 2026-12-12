@@ -53,6 +53,32 @@ public partial class JsonImportViewModel : ObservableObject
     private readonly SchedulerApiService _apiService;
     internal SchedulerApiService ApiService => _apiService;
     private bool _suppressPreviewOnModeChange;
+    private int _previewVersion;
+    private bool _updatingRows;
+    private int _selected;
+    private int _skipped;
+
+    public string PreviewCounts { get; private set; } = string.Empty;
+
+    private void UpdateCounts()
+    {
+        if (_updatingRows) return;
+        _selected = _skipped = 0;
+        int importing = 0;
+        foreach (var row in Items.Where(row => row.IsSelected))
+        {
+            _selected++;
+            if (row.PreviewStatus == "略過") _skipped++;
+            if (row.PreviewStatus is "新增" or "覆蓋") importing++;
+        }
+        PreviewCounts = importing + _skipped == _selected
+            ? $"已選 {_selected} · 將匯入 {importing} · 略過 {_skipped}"
+            : $"已選 {_selected} · 將匯入 — · 略過 —";
+        OnPropertyChanged(nameof(PreviewCounts));
+        ExecuteImportCommand.NotifyCanExecuteChanged();
+    }
+
+    private bool CanImport() => !IsBusy && _selected != _skipped;
 
     public const string ModeSkipExisting = "略過已存在";
     public const string ModeOverwrite = "覆蓋";
@@ -71,6 +97,7 @@ public partial class JsonImportViewModel : ObservableObject
     private string _selectedConflictMode = ModeSkipExisting;
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ExecuteImportCommand))]
     private bool _isBusy;
 
     public JobImportResult? FinalResult { get; private set; }
@@ -83,8 +110,14 @@ public partial class JsonImportViewModel : ObservableObject
 
         foreach (var job in _package.Jobs)
         {
-            Items.Add(new JsonImportItemViewModel(job));
+            var row = new JsonImportItemViewModel(job);
+            row.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(row.IsSelected)) UpdateCounts();
+            };
+            Items.Add(row);
         }
+        UpdateCounts();
     }
 
     partial void OnSelectedConflictModeChanged(string value)
@@ -115,14 +148,21 @@ public partial class JsonImportViewModel : ObservableObject
         }
     }
 
-    public async Task RefreshPreviewAsync()
+    internal Task CurrentPreview { get; private set; } = Task.CompletedTask;
+
+    public Task RefreshPreviewAsync() => CurrentPreview = LoadPreviewAsync();
+
+    private async Task LoadPreviewAsync()
     {
         if (Items.Count == 0)
         {
             return;
         }
 
+        var version = ++_previewVersion;
         IsBusy = true;
+        foreach (var row in Items) row.PreviewStatus = "待預覽";
+        UpdateCounts();
         try
         {
             var pkg = new JobExportPackage
@@ -133,6 +173,8 @@ public partial class JsonImportViewModel : ObservableObject
             };
 
             var preview = await _apiService.ImportJobsAsync(pkg, ToApiMode(), dryRun: true);
+            if (version != _previewVersion) return;
+            _updatingRows = true;
             for (int i = 0; i < Items.Count; i++)
             {
                 var row = Items[i];
@@ -164,6 +206,7 @@ public partial class JsonImportViewModel : ObservableObject
         }
         catch (Exception ex)
         {
+            if (version != _previewVersion) return;
             foreach (var row in Items)
             {
                 row.PreviewStatus = $"預覽失敗：{ex.Message}";
@@ -171,38 +214,34 @@ public partial class JsonImportViewModel : ObservableObject
         }
         finally
         {
-            IsBusy = false;
+            if (version == _previewVersion)
+            {
+                _updatingRows = false;
+                UpdateCounts();
+                IsBusy = false;
+            }
         }
     }
 
     [RelayCommand]
-    private void SelectAll()
+    private void SelectAll() => SetSelection(true);
+
+    [RelayCommand]
+    private void ClearSelection() => SetSelection(false);
+
+    private void SetSelection(bool selected)
     {
-        foreach (var item in Items.Where(i => i.CanSelect))
-        {
-            item.IsSelected = true;
-        }
+        _updatingRows = true;
+        foreach (var item in Items) item.IsSelected = selected && item.CanSelect;
+        _updatingRows = false;
+        UpdateCounts();
     }
 
-    [RelayCommand]
-    private void ClearSelection()
-    {
-        foreach (var item in Items)
-        {
-            item.IsSelected = false;
-        }
-    }
-
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanImport))]
     private async Task ExecuteImportAsync(Window? window)
     {
+        if (!CanImport()) return;
         var selectedItems = Items.Where(i => i.IsSelected).ToList();
-        if (selectedItems.Count == 0)
-        {
-            MessageBox.Show("請至少勾選一筆要匯入的排程。", "匯入排程");
-            return;
-        }
-
         IsBusy = true;
         try
         {

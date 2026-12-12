@@ -31,7 +31,7 @@
             <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
                 <ui:Button Content="全選" Command="{Binding SelectAllCommand}" Margin="0,0,8,0"/>
                 <ui:Button Content="取消全選" Command="{Binding ClearSelectionCommand}" Margin="0,0,16,0"/>
-                <TextBlock Text="{Binding Items.Count, StringFormat=共 \{0\} 筆}" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                <TextBlock x:Name="PreviewCounts" Text="{Binding PreviewCounts}" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
             </StackPanel>
 
             <DataGrid x:Name="ImportPreviewGrid" Grid.Row="1" ItemsSource="{Binding Items}"
