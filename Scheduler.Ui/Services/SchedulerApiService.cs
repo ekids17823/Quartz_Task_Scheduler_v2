@@ -460,6 +460,7 @@ public class SchedulerApiService : IDisposable
 
     public void Dispose()
     {
+        _revision++;
         _httpClient.Dispose();
     }
 }

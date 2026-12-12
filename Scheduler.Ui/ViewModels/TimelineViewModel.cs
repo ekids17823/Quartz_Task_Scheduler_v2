@@ -43,6 +43,7 @@ public partial class TimelineViewModel : ObservableObject
     public const string Future24Hours = "未來 24 小時";
     public const string Future7Days = "未來 7 天";
 
+    internal bool IsClosed { get; set; }
     private readonly SchedulerApiService _apiService;
     internal SchedulerApiService ApiService => _apiService;
     private readonly Func<string, string, Task<bool>>? _openJobAsync;
@@ -149,7 +150,7 @@ public partial class TimelineViewModel : ObservableObject
         StatusText = "讀取未來排程時間軸中...";
         try
         {
-            while (true)
+            while (!IsClosed)
             {
                 long version = _horizonVersion;
                 int hours = ResolveHorizonHours(SelectedHorizon);
@@ -157,6 +158,7 @@ public partial class TimelineViewModel : ObservableObject
                 try
                 {
                     response = await _apiService.GetUpcomingScheduleAsync(hours);
+                    if (IsClosed) return;
                 }
                 catch (Exception) when (version != _horizonVersion)
                 {
@@ -171,6 +173,7 @@ public partial class TimelineViewModel : ObservableObject
         }
         catch (Exception ex)
         {
+            if (IsClosed) return;
             StatusText = $"載入失敗：{ex.Message}";
         }
         finally

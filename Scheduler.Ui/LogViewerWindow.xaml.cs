@@ -32,6 +32,11 @@ public partial class LogViewerWindow : FluentWindow
         TimeRangeComboBox.SelectedItem = LogTimeRangeHelper.Last7Days;
         _isInitializingTimeRange = false;
         UiSettingsStore.ApplyWindowSize(this, _settingsStore, "LogViewerWindow", LogsGrid);
+        Closed += (_, _) => {
+            _closed = true;
+            _loadVersion++;
+            if (apiService == null) _apiService.Dispose();
+        };
         Closed += (_, _) => UiSettingsStore.SaveWindowSize(this, _settingsStore, "LogViewerWindow", LogsGrid);
     }
 
@@ -60,6 +65,7 @@ public partial class LogViewerWindow : FluentWindow
         await LoadLogsAsync();
     }
 
+    private bool _closed;
     private int _loadVersion;
 
     private async Task LoadLogsAsync()
@@ -90,7 +96,7 @@ public partial class LogViewerWindow : FluentWindow
         }
 
         var output = await _apiService.GetJobLogOutputAsync(_jobGroup, _jobName, selected.Original.Id);
-        if (LogsGrid.SelectedItem is not JobLogEntryViewModel current || !ReferenceEquals(current, selected) || output == null)
+        if (_closed || LogsGrid.SelectedItem is not JobLogEntryViewModel current || !ReferenceEquals(current, selected) || output == null)
         {
             return;
         }

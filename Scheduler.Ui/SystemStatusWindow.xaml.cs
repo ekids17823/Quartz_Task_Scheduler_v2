@@ -21,6 +21,7 @@ public partial class SystemStatusWindow : FluentWindow
         _settingsStore = settingsStore ?? UiSettingsStore.Default;
         InitializeComponent();
         DataContext = viewModel;
+        Closed += (_, _) => viewModel.IsClosed = true;
         _api = viewModel.ApiService;
         IdentityColor.ItemsSource = InstanceColors.Palette.Keys
             .Select(name => new { Name = name, Brush = InstanceVisuals.BrushFor(name) }).ToArray();

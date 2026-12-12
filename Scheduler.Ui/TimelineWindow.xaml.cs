@@ -25,6 +25,7 @@ public partial class TimelineWindow : FluentWindow
         _settingsStore = settingsStore ?? UiSettingsStore.Default;
         InitializeComponent();
         DataContext = viewModel;
+        Closed += (_, _) => viewModel.IsClosed = true;
         viewModel.RowsChanging += SavePoint;
         viewModel.RowsChanged += RestorePoint;
         viewModel.ApiService.TrackWindow(this, Title);

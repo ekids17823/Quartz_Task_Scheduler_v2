@@ -479,6 +479,41 @@ public sealed partial class UiWindowConstructionTests
     });
 
     [Fact]
+    public Task b4a_ClosingDuringProbe_OnSta() => RunOnStaAsync(async () =>
+    {
+        var reply = new TaskCompletionSource<HttpResponseMessage>();
+        var api = new SchedulerApiService(new HttpClient(new PreviewHandler(_ => reply.Task))
+            { BaseAddress = new Uri("http://localhost:15296/") });
+        var vm = new MainViewModel(api);
+        var changes = new List<string?>();
+        await vm.DisposeAsync();
+        vm.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+        reply.SetException(new HttpRequestException());
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        await vm.LoadJobsCommand.ExecuteAsync(null);
+        Assert.Empty(changes);
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task b4a_ClosedLogsIgnoreLateResponse_OnSta(bool audit) => RunOnStaAsync(async () =>
+    {
+        var reply = new TaskCompletionSource<HttpResponseMessage>();
+        using var api = new SchedulerApiService(new HttpClient(new PreviewHandler(_ => reply.Task))
+            { BaseAddress = new Uri("http://localhost:15296/") });
+        Window window = audit ? new SystemLogViewerWindow(api) : new LogViewerWindow("G", "J", api);
+        window.Show();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        var grid = (DataGrid)window.FindName("LogsGrid");
+        window.Close();
+        var before = grid.ItemsSource;
+        reply.SetResult(new HttpResponseMessage { Content = JsonContent.Create(new[] { new { Id = 1 } }) });
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Assert.Same(before, grid.ItemsSource);
+    });
+
+    [Fact]
     public Task r9_EndpointRecovery_OnSta() => RunOnStaAsync(async () =>
     {
         bool stopped = false, listFailed = false;

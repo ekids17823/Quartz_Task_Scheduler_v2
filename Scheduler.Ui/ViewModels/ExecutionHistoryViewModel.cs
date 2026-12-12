@@ -63,6 +63,7 @@ public partial class ExecutionHistoryViewModel : ObservableObject
     public const string AllGroupOption = "(全部)";
     public const int PageSize = 200;
 
+    internal bool IsClosed { get; set; }
     private readonly SchedulerApiService _apiService;
     internal SchedulerApiService ApiService => _apiService;
     private readonly Func<string, string, long, Task<bool>>? _openJobHistoryAsync;
@@ -166,6 +167,7 @@ public partial class ExecutionHistoryViewModel : ObservableObject
         }
 
         var output = await _apiService.GetJobLogOutputAsync(entry.JobGroup, entry.JobName, entry.Original.Id);
+        if (IsClosed) return;
         if (!ReferenceEquals(SelectedLog, entry) || output == null)
         {
             return;
@@ -248,6 +250,7 @@ public partial class ExecutionHistoryViewModel : ObservableObject
         {
             var items = await _apiService.QueryLogsAsync(window.FromUtc, window.ToUtc, eventIds, group, name,
                 onlyResults: true, limit: PageSize, offset: 0);
+            if (IsClosed) return;
 
             _activeFromUtc = window.FromUtc;
             _activeToUtc = window.ToUtc;
@@ -269,6 +272,7 @@ public partial class ExecutionHistoryViewModel : ObservableObject
         }
         catch (Exception ex)
         {
+            if (IsClosed) return;
             StatusText = $"查詢失敗：{ex.Message}";
         }
         finally
@@ -296,6 +300,7 @@ public partial class ExecutionHistoryViewModel : ObservableObject
                 onlyResults: true,
                 limit: PageSize,
                 offset: _currentOffset);
+            if (IsClosed) return;
 
             foreach (var item in items)
             {
@@ -308,6 +313,7 @@ public partial class ExecutionHistoryViewModel : ObservableObject
         }
         catch (Exception ex)
         {
+            if (IsClosed) return;
             StatusText = $"載入更多紀錄失敗：{ex.Message}";
         }
         finally

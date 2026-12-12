@@ -108,6 +108,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     internal TimeSpan ApiLaunchTimeout { get; set; } = TimeSpan.FromSeconds(30);
     internal Func<string, bool>? LaunchApiHandler { get; set; }
+    private bool _disposed;
     private CancellationTokenSource? _apiLaunchCts;
 
     public bool CanShowStartApiButton =>
@@ -204,6 +205,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     private async Task RefreshJobsAndConnectionAsync(string source)
     {
+        if (_disposed) return;
         var probeId = Interlocked.Increment(ref _nextProbeId);
         if (Interlocked.CompareExchange(ref _healthProbeInProgress, 1, 0) != 0)
         {
@@ -245,6 +247,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
                 }
             }
 
+            if (_disposed) return;
             var previousVisualState = ConnectionVisualState;
             var stateUpdate = health != null
                 ? _connectionState.ApplySuccess(probeId)
@@ -334,6 +337,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         _apiLaunchCts?.Dispose();
         var launchCts = new CancellationTokenSource(ApiLaunchTimeout);
         _apiLaunchCts = launchCts;
+        var launchToken = launchCts.Token;
 
         StatusBarMessage = string.Empty;
         IsStartingApi = true;
@@ -347,13 +351,14 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
                 return;
             }
 
-            while (!launchCts.Token.IsCancellationRequested)
+            while (!launchToken.IsCancellationRequested)
             {
                 try
                 {
-                    using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(launchCts.Token);
+                    using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(launchToken);
                     probeCts.CancelAfter(HealthCheckTimeout);
                     var health = await _apiService.CheckHealthAsync(probeCts.Token);
+                    if (_disposed) return;
                     if (health != null)
                     {
                         var probeId = Interlocked.Increment(ref _nextProbeId);
@@ -363,7 +368,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
                         return;
                     }
                 }
-                catch (OperationCanceledException) when (launchCts.Token.IsCancellationRequested)
+                catch (OperationCanceledException) when (launchToken.IsCancellationRequested)
                 {
                     break;
                 }
@@ -373,7 +378,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
                 try
                 {
-                    await Task.Delay(TimeSpan.FromMilliseconds(350), launchCts.Token);
+                    await Task.Delay(TimeSpan.FromMilliseconds(350), launchToken);
                 }
                 catch (OperationCanceledException)
                 {
@@ -381,14 +386,14 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
                 }
             }
 
-            if (!IsConnected)
+            if (!_disposed && !IsConnected)
             {
                 StatusBarMessage = "API 未在 30 秒內回應";
             }
         }
         finally
         {
-            IsStartingApi = false;
+            if (!_disposed) IsStartingApi = false;
         }
     }
 
@@ -413,12 +418,14 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             using var jobsCts = new CancellationTokenSource(JobsRefreshTimeout);
             var jobs = await _apiService.GetAllJobsAsync(jobsCts.Token);
+            if (_disposed) return;
             ApplyJobsSnapshot(jobs);
             _connectionLog.RecordJobsRefresh(true);
             ApplyConnectionState(_connectionState.ApplyJobsRefreshSuccess(DateTimeOffset.Now));
         }
         catch (Exception ex)
         {
+            if (_disposed) return;
             InvalidateSnapshot();
             _connectionLog.RecordJobsRefresh(false);
             ApplyConnectionState(_connectionState.ApplyJobsRefreshFailure());
@@ -734,6 +741,8 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        if (_disposed) return;
+        _disposed = true;
         _apiLaunchCts?.Cancel();
         _apiLaunchCts?.Dispose();
         _refreshTimer.Stop();

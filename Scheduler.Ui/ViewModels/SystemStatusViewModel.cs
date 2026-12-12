@@ -25,6 +25,7 @@ public sealed class SystemJobStatusRowViewModel
 
 public partial class SystemStatusViewModel : ObservableObject
 {
+    internal bool IsClosed { get; set; }
     private readonly SchedulerApiService _apiService;
     internal SchedulerApiService ApiService => _apiService;
     private readonly IStartupTaskService _startupTaskService;
@@ -135,6 +136,7 @@ public partial class SystemStatusViewModel : ObservableObject
         try
         {
             var status = await _apiService.GetSystemStatusAsync();
+            if (IsClosed) return;
             if (IsLocalApi && !_apiService.IsDefaultConnection)
             {
                 var folder = System.IO.Path.GetDirectoryName(status.Database.Path);
@@ -151,6 +153,7 @@ public partial class SystemStatusViewModel : ObservableObject
         }
         catch (Exception ex)
         {
+            if (IsClosed) return;
             StatusMessage = $"讀取系統狀態失敗：{ex.Message}";
         }
         finally
