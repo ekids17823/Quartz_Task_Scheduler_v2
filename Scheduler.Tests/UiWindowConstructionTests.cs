@@ -74,6 +74,53 @@ public sealed class UiWindowConstructionTests
     [Theory]
     [InlineData(1280, 672)]
     [InlineData(2048, 1104)]
+    public async Task u19_StatusActionsStayWithSectionHeadings_OnSta(int width, int height)
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var directory = Directory.CreateTempSubdirectory();
+            var store = new UiSettingsStore(Path.Combine(directory.FullName, "ui-settings.json"));
+            var vm = new SystemStatusViewModel();
+            var window = new SystemStatusWindow(vm, store) { DataContext = null };
+            try
+            {
+                var area = new Rect(0, 0, width, height);
+                WindowPlacementHelper.ApplyWorkArea(window, new Rect(0, 0, 1000, 700), area, area);
+                window.Show();
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                window.DataContext = vm;
+                window.UpdateLayout();
+                foreach (var (name, title) in new[] { ("BackupNowButton", "資料庫與排程"), ("RegisterStartupButton", "自動啟動") })
+                {
+                    var button = (Wpf.Ui.Controls.Button)window.FindName(name);
+                    var group = Assert.IsType<StackPanel>(button.Parent);
+                    var header = Assert.IsType<WrapPanel>(group.Parent);
+                    var label = Assert.IsType<TextBlock>(header.Children[0]);
+                    Assert.Equal(title, label.Text);
+                    Assert.True(group.TranslatePoint(new Point(), header).X >= label.ActualWidth);
+                    Assert.Equal(8, button.Margin.Right);
+                    foreach (var action in group.Children.Cast<Wpf.Ui.Controls.Button>())
+                    {
+                        Assert.False(action.IsDefault);
+                        Assert.NotEqual(Wpf.Ui.Controls.ControlAppearance.Primary, action.Appearance);
+                    }
+                    header.Width = group.DesiredSize.Width;
+                    window.UpdateLayout();
+                    Assert.True(group.TranslatePoint(new Point(), header).Y >= label.ActualHeight - 1,
+                        $"Header {header.RenderSize}, label {label.RenderSize}, actions {group.RenderSize} at {group.TranslatePoint(new Point(), header)}");
+                }
+            }
+            finally
+            {
+                window.Close();
+                directory.Delete(true);
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData(1280, 672)]
+    [InlineData(2048, 1104)]
     public async Task u1_KeyColumnsRemainReadableAndRestoreWidths_OnSta(int width, int height)
     {
         await RunOnStaAsync(async () =>

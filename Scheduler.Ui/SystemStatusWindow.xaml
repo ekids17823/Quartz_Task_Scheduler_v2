@@ -71,8 +71,18 @@
                     </GroupBox>
 
                     <!-- 區塊二：資料庫與排程 -->
-                    <GroupBox Header="資料庫與排程" Margin="0,0,0,12" Padding="10">
+                    <GroupBox Margin="0,0,0,12" Padding="10">
                         <StackPanel>
+                            <WrapPanel Margin="0,0,0,8">
+                                <TextBlock Text="資料庫與排程" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:Button x:Name="BackupNowButton" Content="立即備份" Icon="{ui:SymbolIcon Save24}"
+                                               Command="{Binding BackupNowCommand}" Margin="0,0,8,0" Padding="12,5"/>
+                                    <ui:Button x:Name="OpenBackupFolderButton" Content="開啟備份資料夾" Icon="{ui:SymbolIcon FolderOpen24}"
+                                               Command="{Binding OpenBackupFolderCommand}"
+                                               Visibility="{Binding IsLocalApi, Converter={StaticResource BoolToVis}}" Padding="12,5"/>
+                                </StackPanel>
+                            </WrapPanel>
                             <Grid Margin="0,0,0,10">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="120"/>
@@ -126,20 +136,25 @@
                                     <DataGridTextColumn Header="訊息" Binding="{Binding LastMessage}" Width="*" MinWidth="44" ElementStyle="{StaticResource SystemJobTextStyle}"/>
                                 </DataGrid.Columns>
                             </DataGrid>
-
-                            <StackPanel Orientation="Horizontal">
-                                <ui:Button x:Name="BackupNowButton" Content="立即備份" Icon="{ui:SymbolIcon Save24}" Appearance="Primary"
-                                           Command="{Binding BackupNowCommand}" Margin="0,0,10,0" Padding="12,5"/>
-                                <ui:Button x:Name="OpenBackupFolderButton" Content="開啟備份資料夾" Icon="{ui:SymbolIcon FolderOpen24}"
-                                           Command="{Binding OpenBackupFolderCommand}"
-                                           Visibility="{Binding IsLocalApi, Converter={StaticResource BoolToVis}}" Padding="12,5"/>
-                            </StackPanel>
                         </StackPanel>
                     </GroupBox>
 
                     <!-- 區塊三：自動啟動 -->
-                    <GroupBox x:Name="StartupTaskGroupBox" Header="自動啟動" Padding="10">
+                    <GroupBox x:Name="StartupTaskGroupBox" Padding="10">
                         <StackPanel>
+                            <WrapPanel Margin="0,0,0,8">
+                                <TextBlock Text="自動啟動" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:Button x:Name="RegisterStartupButton"
+                                               Content="{Binding RegisterStartupButtonText}"
+                                               Command="{Binding RegisterOrUpdateStartupCommand}"
+                                               Margin="0,0,8,0" Padding="12,5"/>
+                                    <ui:Button x:Name="UnregisterStartupButton"
+                                               Content="移除自動啟動"
+                                               Command="{Binding UnregisterStartupCommand}"
+                                               Padding="12,5"/>
+                                </StackPanel>
+                            </WrapPanel>
                             <Grid Margin="0,0,0,10">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="120"/>
@@ -167,17 +182,6 @@
                                 <TextBlock x:Name="StartupTaskNameTextBlock" Grid.Row="3" Grid.Column="1" Text="{Binding StartupTaskName}"
                                            controls:TruncatedTextToolTipBehavior.AutoToolTipWhenTruncated="True" Margin="0,4"/>
                             </Grid>
-
-                            <StackPanel Orientation="Horizontal">
-                                <ui:Button x:Name="RegisterStartupButton"
-                                           Content="{Binding RegisterStartupButtonText}"
-                                           Command="{Binding RegisterOrUpdateStartupCommand}"
-                                           Appearance="Primary" Margin="0,0,10,0" Padding="12,5"/>
-                                <ui:Button x:Name="UnregisterStartupButton"
-                                           Content="移除自動啟動"
-                                           Command="{Binding UnregisterStartupCommand}"
-                                           Padding="12,5"/>
-                            </StackPanel>
                         </StackPanel>
                     </GroupBox>
                 </StackPanel>
