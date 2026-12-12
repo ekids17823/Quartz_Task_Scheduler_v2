@@ -10,7 +10,7 @@ public class SystemLogEntryViewModel
     public AuditLogEntry Original { get; }
     public SystemLogEntryViewModel(AuditLogEntry entry) => Original = entry;
 
-    public string EventTime => Original.EventTimeUtc.ToLocalTime().ToString("yyyy/M/d tt hh:mm:ss");
+    public string EventTime => Original.EventTimeUtc.ToLocalTime().ToString("yyyy/MM/dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
     
     public string Target => $"{Original.JobGroup}.{Original.JobName}";
     public string EventTitle => SchedulerEventDescriptions.GetTitle(Original.EventId);

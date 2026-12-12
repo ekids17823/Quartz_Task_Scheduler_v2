@@ -120,7 +120,7 @@
                     </Style>
                 </DataGrid.RowStyle>
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="時間" Binding="{Binding EventTime}" Width="220" ElementStyle="{StaticResource CellTextStyle}"/>
+                    <DataGridTextColumn Header="時間" Binding="{Binding EventTime}" SortMemberPath="Original.FireTimeUtc" Width="220" ElementStyle="{StaticResource CellTextStyle}"/>
                     <DataGridTextColumn Header="群組" Binding="{Binding JobGroup}" Width="140" ElementStyle="{StaticResource CellTextStyle}"/>
                     <DataGridTextColumn Header="名稱" Binding="{Binding JobName}" Width="170" ElementStyle="{StaticResource CellTextStyle}"/>
                     <DataGridTextColumn Header="事件" Binding="{Binding EventId}" Width="75" ElementStyle="{StaticResource CellTextStyle}"/>

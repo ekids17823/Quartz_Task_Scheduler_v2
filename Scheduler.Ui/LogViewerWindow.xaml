@@ -69,7 +69,7 @@
             </DataGrid.RowStyle>
             <DataGrid.Columns>
                 <DataGridTemplateColumn Header="等級" SortMemberPath="LevelText" Width="80" CellTemplate="{StaticResource LogLevelTemplate}"/>
-                <DataGridTextColumn Header="日期和時間" Binding="{Binding EventTime}" Width="220" ElementStyle="{StaticResource CellTextStyle}"/>
+                <DataGridTextColumn Header="日期和時間" Binding="{Binding EventTime}" SortMemberPath="Original.FireTimeUtc" Width="220" ElementStyle="{StaticResource CellTextStyle}"/>
                 <DataGridTextColumn Header="事件識別碼" Binding="{Binding EventId}" Width="90" ElementStyle="{StaticResource CellTextStyle}"/>
                 <DataGridTextColumn Header="說明" Binding="{Binding EventTitle}" Width="140" ElementStyle="{StaticResource CellTextStyle}"/>
                 <DataGridTextColumn Header="工作類別" Binding="{Binding Category}" Width="320" ElementStyle="{StaticResource CellTextStyle}"/>

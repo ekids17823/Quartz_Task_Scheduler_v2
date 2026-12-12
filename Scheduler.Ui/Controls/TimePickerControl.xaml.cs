@@ -75,10 +75,7 @@ public partial class TimePickerControl : UserControl
     public static string FormatDisplay(TimeSpan time)
     {
         var h24 = ((time.Hours % 24) + 24) % 24;
-        var amPm = h24 < 12 ? "上午" : "下午";
-        int h12 = h24 % 12;
-        if (h12 == 0) h12 = 12;
-        return $"{amPm} {h12:D2}:{time.Minutes:D2}:{time.Seconds:D2}";
+        return $"{h24:D2}:{time.Minutes:D2}:{time.Seconds:D2}";
     }
 
     public static bool TryParseFlexibleTime(string? input, out TimeSpan result)
@@ -285,37 +282,37 @@ public partial class TimePickerControl : UserControl
             if (caret <= 2)
             {
                 updated = ShiftTimeSpan(ts, TimeSpan.FromHours(delta));
-                segmentStart = 3;
+                segmentStart = 0;
             }
             else
             {
                 updated = ShiftTimeSpan(ts, TimeSpan.FromMinutes(delta));
-                segmentStart = 6;
+                segmentStart = 3;
             }
             segmentLength = 2;
         }
         else if (caret <= firstColon)
         {
             updated = ShiftTimeSpan(ts, TimeSpan.FromHours(delta));
-            segmentStart = hasAmPmPrefix ? 3 : 0;
+            segmentStart = 0;
             segmentLength = 2;
         }
         else if (secondColon >= 0 && caret <= secondColon)
         {
             updated = ShiftTimeSpan(ts, TimeSpan.FromMinutes(delta));
-            segmentStart = hasAmPmPrefix ? 6 : 3;
+            segmentStart = 3;
             segmentLength = 2;
         }
         else if (secondColon >= 0)
         {
             updated = ShiftTimeSpan(ts, TimeSpan.FromSeconds(delta));
-            segmentStart = hasAmPmPrefix ? 9 : 6;
+            segmentStart = 6;
             segmentLength = 2;
         }
         else
         {
             updated = ShiftTimeSpan(ts, TimeSpan.FromMinutes(delta));
-            segmentStart = hasAmPmPrefix ? 6 : 3;
+            segmentStart = 3;
             segmentLength = 2;
         }
 

@@ -6,6 +6,9 @@ namespace Scheduler.Core.Helpers;
 
 public static class TriggerDescriptionHelper
 {
+    private static string FormatTime(DateTime value) =>
+        value.ToString(value.Second == 0 ? "HH:mm" : "HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+
     public static string GetDescription(TriggerDto trigger)
     {
         if (TriggerValidationHelper.IsOnStartup(trigger))
@@ -15,8 +18,8 @@ public static class TriggerDescriptionHelper
 
         string baseDesc = string.Empty;
         var st = trigger.StartAt?.ToLocalTime().DateTime;
-        var start = st?.ToString("yyyy/M/d") ?? "現在";
-        var time = st?.ToString("tt hh:mm:ss") ?? "";
+        var start = st?.ToString("yyyy/MM/dd", System.Globalization.CultureInfo.InvariantCulture) ?? "現在";
+        var time = st.HasValue ? FormatTime(st.Value) : "";
 
         if (string.IsNullOrWhiteSpace(trigger.CronExpression))
         {
@@ -37,7 +40,7 @@ public static class TriggerDescriptionHelper
                 if (int.TryParse(hourStr, out int h) && int.TryParse(minStr, out int m) && int.TryParse(secStr, out int s))
                 {
                     var dt = DateTime.Today.AddHours(h).AddMinutes(m).AddSeconds(s);
-                    exactTime = dt.ToString("tt hh:mm:ss");
+                    exactTime = FormatTime(dt);
                 }
                 
                 var dom = parts[3];

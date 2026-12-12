@@ -34,7 +34,7 @@ public class JobLogEntryViewModel
         _ => SymbolRegular.Info24
     };
 
-    public string EventTime => Original.FireTimeUtc.ToLocalTime().ToString("yyyy/M/d tt hh:mm:ss");
+    public string EventTime => Original.FireTimeUtc.ToLocalTime().ToString("yyyy/MM/dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
     public string Duration => Original.RunTimeMs >= 1000 ? $"{Original.RunTimeMs / 1000.0:0.##} 秒" : $"{Original.RunTimeMs} 毫秒";
     public string EventId => Original.EventId.ToString();
     public string EventTitle => SchedulerEventDescriptions.GetTitle(Original.EventId);

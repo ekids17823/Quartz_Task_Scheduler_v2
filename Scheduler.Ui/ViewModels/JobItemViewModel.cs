@@ -60,7 +60,7 @@ public partial class JobItemViewModel : ObservableObject
             relative = $"{Math.Max(1, (int)Math.Floor(delta.TotalDays))} 天後";
         }
 
-        return $"{target:yyyy/MM/dd HH:mm:ss}（{relative}）";
+        return FormattableString.Invariant($"{target:yyyy/MM/dd HH:mm:ss}（{relative}）");
     }
 
     [ObservableProperty]

@@ -20,6 +20,73 @@ namespace Scheduler.Tests;
 
 public sealed class UiWindowConstructionTests
 {
+    [Theory]
+    [InlineData("0930", "09:30:00")]
+    [InlineData("9:30", "09:30:00")]
+    [InlineData("上午 9:30", "09:30:00")]
+    [InlineData("下午 2:05", "14:05:00")]
+    [InlineData("2:05:45 PM", "14:05:45")]
+    [InlineData("235959", "23:59:59")]
+    [InlineData("上午 12:00", "00:00:00")]
+    [InlineData("下午 12:00", "12:00:00")]
+    public void u22_TimePicker_OnSta(string input, string expected) => RunOnSta(() =>
+    {
+        var picker = new Scheduler.Ui.Controls.TimePickerControl();
+        var box = (TextBox)picker.FindName("TimeTextBox");
+        box.Text = input;
+        box.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));
+        Assert.True(picker.IsValid);
+        Assert.Equal(expected, picker.Time);
+        Assert.Equal(expected, box.Text);
+    });
+
+    [Fact]
+    public void u22_LogSorting_OnSta() => RunOnSta(() =>
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        var store = new UiSettingsStore(Path.Combine(dir.FullName, "settings.json"));
+        using var api = new SchedulerApiService("http://127.0.0.1:1/");
+        var views = new (Window Window, string Grid, string Member)[]
+        {
+            (new ExecutionHistoryWindow(new ExecutionHistoryViewModel(api), store), "ExecutionLogsGrid", "FireTimeUtc"),
+            (new AddJobWindow(new AddJobViewModel(null, api, store), store), "HistoryLogsGrid", "FireTimeUtc"),
+            (new LogViewerWindow("G", "N", api, store), "LogsGrid", "FireTimeUtc"),
+            (new SystemLogViewerWindow(api, store), "LogsGrid", "EventTimeUtc")
+        };
+        try
+        {
+            var midnight = new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Local);
+            var ordered = new[] { midnight.AddMonths(-1).AddSeconds(-1), midnight.AddMonths(-1),
+                midnight.AddDays(-1), midnight.AddSeconds(-1), midnight, midnight.AddDays(1) }
+                .Select(d => d.ToUniversalTime()).ToArray();
+            foreach (var (window, name, member) in views)
+            {
+                var grid = (DataGrid)window.FindName(name);
+                var column = Assert.Single(grid.Columns.OfType<DataGridTextColumn>(),
+                    c => c.Binding is System.Windows.Data.Binding { Path.Path: "EventTime" });
+                Assert.Equal("Original." + member, column.SortMemberPath);
+                var rows = ordered.Reverse().Select(utc =>
+                {
+                    var log = new JobLogEntry { FireTimeUtc = utc };
+                    return window switch
+                    {
+                        SystemLogViewerWindow => (object)new SystemLogEntryViewModel(new AuditLogEntry { EventTimeUtc = utc }),
+                        ExecutionHistoryWindow => new CrossJobLogEntryViewModel(log),
+                        _ => new JobLogEntryViewModel(log)
+                    };
+                }).ToList();
+                var view = new System.Windows.Data.ListCollectionView(rows);
+                view.SortDescriptions.Add(new SortDescription(column.SortMemberPath, ListSortDirection.Ascending));
+                Assert.Equal(rows.AsEnumerable().Reverse(), view.Cast<object>());
+            }
+        }
+        finally
+        {
+            foreach (var item in views) item.Window.Close();
+            dir.Delete(true);
+        }
+    });
+
     [Fact]
     public void u18_NearestAndDensePoints_OnSta() => RunOnSta(() =>
     {
@@ -2374,12 +2441,12 @@ public sealed class UiWindowConstructionTests
     }
 
     [Theory]
-    [InlineData("0930", true, "09:30:00", "上午 09:30:00")]
-    [InlineData("9:30", true, "09:30:00", "上午 09:30:00")]
-    [InlineData("09:30:00", true, "09:30:00", "上午 09:30:00")]
-    [InlineData("21:30", true, "21:30:00", "下午 09:30:00")]
-    [InlineData("下午 02:15:30", true, "14:15:30", "下午 02:15:30")]
-    [InlineData("上午 12:05:00", true, "00:05:00", "上午 12:05:00")]
+    [InlineData("0930", true, "09:30:00", "09:30:00")]
+    [InlineData("9:30", true, "09:30:00", "09:30:00")]
+    [InlineData("09:30:00", true, "09:30:00", "09:30:00")]
+    [InlineData("21:30", true, "21:30:00", "21:30:00")]
+    [InlineData("下午 02:15:30", true, "14:15:30", "14:15:30")]
+    [InlineData("上午 12:05:00", true, "00:05:00", "00:05:00")]
     [InlineData("25:00", false, "", "")]
     [InlineData("abc", false, "", "")]
     [InlineData("", false, "", "")]
@@ -2458,17 +2525,17 @@ public sealed class UiWindowConstructionTests
                     Assert.True(timePicker.IsValid);
                     Assert.Equal("09:30:00", vm.StartAtTimeString);
                     timeTextBox.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));
-                    Assert.Equal("上午 09:30:00", timeTextBox.Text);
+                    Assert.Equal("09:30:00", timeTextBox.Text);
 
-                    timeTextBox.CaretIndex = 4; // "上午 0|9:30:00" -> 小時
+                    timeTextBox.CaretIndex = 1; // "0|9:30:00" -> 小時
                     timePicker.AdjustAtCaret(1);
                     Assert.Equal("10:30:00", vm.StartAtTimeString);
 
-                    timeTextBox.CaretIndex = 7; // "上午 10:|30:00" -> 分鐘
+                    timeTextBox.CaretIndex = 4; // "10:|30:00" -> 分鐘
                     timePicker.AdjustAtCaret(1);
                     Assert.Equal("10:31:00", vm.StartAtTimeString);
 
-                    timeTextBox.CaretIndex = 10; // "上午 10:31:|00" -> 秒
+                    timeTextBox.CaretIndex = 7; // "10:31:|00" -> 秒
                     timePicker.AdjustAtCaret(1);
                     Assert.Equal("10:31:01", vm.StartAtTimeString);
                     Assert.True(vm.CanSave);

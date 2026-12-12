@@ -757,7 +757,7 @@ public partial class EditTriggerViewModel : ObservableObject
             PreviewTimes.Clear();
             foreach (var dt in result.NextFireTimesLocal)
             {
-                PreviewTimes.Add(dt.ToString("yyyy/MM/dd HH:mm:ss"));
+                PreviewTimes.Add(dt.ToString("yyyy/MM/dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture));
             }
             PreviewReady?.Invoke();
         }

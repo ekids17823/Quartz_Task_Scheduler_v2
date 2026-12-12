@@ -29,6 +29,21 @@ public class DocumentationConsistencyTests
     }
 
     [Fact]
+    public void u22_NoMeridiemFormats()
+    {
+        var root = FindRepoRoot();
+        foreach (var project in Directory.EnumerateDirectories(root, "Scheduler.*"))
+        {
+            if (Path.GetFileName(project) == "Scheduler.Tests") continue;
+            var sources = Directory.EnumerateFiles(project, "*", SearchOption.AllDirectories)
+                .Where(path => Path.GetExtension(path) is ".cs" or ".xaml")
+                .Where(path => !path.Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj"));
+            foreach (var file in sources)
+                Assert.False(Regex.IsMatch(File.ReadAllText(file), @"(?<![a-zA-Z])tt(?![a-zA-Z])|tt[hH]|[hHms]tt\b"), file);
+        }
+    }
+
+    [Fact]
     public void u23_ManualsAndRound6NotesDescribeThemeAndStatusIcons()
     {
         var root = FindRepoRoot();

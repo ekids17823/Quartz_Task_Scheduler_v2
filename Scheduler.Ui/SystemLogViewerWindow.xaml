@@ -64,7 +64,7 @@
             </DataGrid.RowStyle>
             <DataGrid.Columns>
                 <DataGridTemplateColumn Header="類型" SortMemberPath="LevelText" Width="120" MinWidth="112" CellTemplate="{StaticResource LogLevelTemplate}"/>
-                <DataGridTextColumn Header="觸發時間" Binding="{Binding EventTime}" Width="220" ElementStyle="{StaticResource CellTextStyle}"/>
+                <DataGridTextColumn Header="觸發時間" Binding="{Binding EventTime}" SortMemberPath="Original.EventTimeUtc" Width="220" ElementStyle="{StaticResource CellTextStyle}"/>
                 <DataGridTextColumn Header="事件 ID" Binding="{Binding Original.EventId}" Width="90" ElementStyle="{StaticResource CellTextStyle}"/>
                 <DataGridTextColumn Header="說明" Binding="{Binding EventTitle}" Width="140" ElementStyle="{StaticResource CellTextStyle}"/>
                 <DataGridTextColumn Header="操作分類" Binding="{Binding Category}" Width="160" ElementStyle="{StaticResource CellTextStyle}"/>

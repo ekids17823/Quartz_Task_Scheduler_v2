@@ -20,7 +20,7 @@
             </Grid.ColumnDefinitions>
 
             <TextBox x:Name="TimeTextBox" Grid.Column="0"
-                     Text="上午 12:00:00"
+                     Text="00:00:00"
                      BorderThickness="0" Background="Transparent" Padding="6,0,6,0"
                      VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                      VerticalAlignment="Center"
