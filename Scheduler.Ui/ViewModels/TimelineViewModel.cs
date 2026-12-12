@@ -62,9 +62,12 @@ public partial class TimelineViewModel : ObservableObject
     [ObservableProperty]
     private string _selectedHorizon = Future24Hours;
 
+    private long _horizonVersion;
+
     partial void OnSelectedHorizonChanged(string value)
     {
-        if (HasLoadedOnce)
+        _horizonVersion++;
+        if (HasLoadedOnce && !IsLoading)
         {
             _ = RefreshAsync();
         }
@@ -146,10 +149,25 @@ public partial class TimelineViewModel : ObservableObject
         StatusText = "讀取未來排程時間軸中...";
         try
         {
-            int hours = ResolveHorizonHours(SelectedHorizon);
-            var response = await _apiService.GetUpcomingScheduleAsync(hours);
-            ApplyResponse(response);
-            HasLoadedOnce = true;
+            while (true)
+            {
+                long version = _horizonVersion;
+                int hours = ResolveHorizonHours(SelectedHorizon);
+                UpcomingScheduleResponse response;
+                try
+                {
+                    response = await _apiService.GetUpcomingScheduleAsync(hours);
+                }
+                catch (Exception) when (version != _horizonVersion)
+                {
+                    continue;
+                }
+
+                if (version != _horizonVersion) continue;
+                ApplyResponse(response);
+                HasLoadedOnce = true;
+                break;
+            }
         }
         catch (Exception ex)
         {

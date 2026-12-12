@@ -21,6 +21,40 @@ namespace Scheduler.Tests;
 public sealed partial class UiWindowConstructionTests
 {
     [Fact]
+    public Task s4_LatestPeriod_OnSta() => RunOnStaAsync(async () =>
+    {
+        var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var requests = new List<string>();
+        var start = DateTime.UtcNow;
+        using var api = new SchedulerApiService(new HttpClient(new PreviewHandler(async request =>
+        {
+            requests.Add(request.RequestUri!.Query);
+            await gate.Task;
+            int hours = requests.Count == 1 ? 24 : 168;
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new UpcomingScheduleResponse
+                {
+                    FromUtc = start, ToUtc = start.AddHours(hours),
+                    Items = [new UpcomingOccurrenceDto { JobName = hours.ToString(), FireTimeUtc = start }]
+                })
+            };
+        })) { BaseAddress = new Uri("http://localhost/") });
+        var vm = new TimelineViewModel(api);
+        var names = new List<string>();
+        vm.Rows.CollectionChanged += (_, _) => names.AddRange(vm.Rows.Select(r => r.JobName));
+        var pending = vm.RefreshAsync();
+        vm.SelectedHorizon = TimelineViewModel.Future6Hours;
+        vm.SelectedHorizon = TimelineViewModel.Future7Days;
+        gate.SetResult(true);
+        await pending;
+        Assert.Equal(new[] { "?hours=24", "?hours=168" }, requests);
+        Assert.Equal("168", Assert.Single(names));
+        Assert.Equal(start.AddDays(7), vm.WindowEndUtc);
+        Assert.Contains("1 次", vm.StatusText);
+    });
+
+    [Fact]
     public void s3_RestorePoint_OnSta() => RunOnSta(() =>
     {
         var dir = Directory.CreateTempSubdirectory();
