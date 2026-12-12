@@ -304,7 +304,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
         Volatile.Write(ref _lastAppliedProbeId, update.LastAppliedProbeId);
         IsConnected = update.IsConnected;
-        if (!IsConnected) _apiService.SetJobsOffline(true);
+        if (!IsConnected) InvalidateSnapshot();
         ConnectionVisualState = update.VisualState;
         ApiStatusText = update.StatusText;
         LastUpdatedText = update.LastUpdatedText;
@@ -414,13 +414,12 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             using var jobsCts = new CancellationTokenSource(JobsRefreshTimeout);
             var jobs = await _apiService.GetAllJobsAsync(jobsCts.Token);
             ApplyJobsSnapshot(jobs);
-            _apiService.SetJobsOffline(false);
             _connectionLog.RecordJobsRefresh(true);
             ApplyConnectionState(_connectionState.ApplyJobsRefreshSuccess(DateTimeOffset.Now));
         }
         catch (Exception ex)
         {
-            _apiService.SetJobsOffline(true);
+            InvalidateSnapshot();
             _connectionLog.RecordJobsRefresh(false);
             ApplyConnectionState(_connectionState.ApplyJobsRefreshFailure());
             _connectionLog.Write(new
@@ -478,6 +477,8 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             GroupTreeRoots,
             Jobs.Select(j => j.JobGroup),
             SelectedGroupPath);
+        _hasSnapshot = true;
+        _apiService.SetJobsOffline(false);
         if (!string.Equals(nextGroupPath, SelectedGroupPath, StringComparison.OrdinalIgnoreCase))
         {
             SelectedGroupPath = nextGroupPath;
@@ -770,6 +771,10 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         OnPropertyChanged(nameof(EnableToolTip));
         OnPropertyChanged(nameof(DisableToolTip));
         LoadJobsCommand.NotifyCanExecuteChanged();
+        RenameGroupCommand.NotifyCanExecuteChanged();
+        EnableGroupJobsCommand.NotifyCanExecuteChanged();
+        DisableGroupJobsCommand.NotifyCanExecuteChanged();
+        AddJobInGroupCommand.NotifyCanExecuteChanged();
         OpenAddJobCommand.NotifyCanExecuteChanged();
         ImportJobsCommand.NotifyCanExecuteChanged();
         OpenWindowsImportCommand.NotifyCanExecuteChanged();
@@ -786,13 +791,24 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         ExportSelectedJobCommand.NotifyCanExecuteChanged();
     }
 
-    private bool CanStartNewAction() => !IsBatchRunning;
+    private bool _hasSnapshot;
+
+    private void InvalidateSnapshot()
+    {
+        _hasSnapshot = false;
+        _apiService.SetJobsOffline(true);
+        NotifySelectionCommands();
+    }
+
+    private bool CanStartNewAction() => _hasSnapshot && !IsBatchRunning;
+    private bool CanEditJob() => _hasSnapshot && HasSelectedJob();
+    private bool CanDeleteJob() => _hasSnapshot && HasAnySelectedJob();
     private bool HasSelectedJob() => !IsBatchRunning && SelectedJob != null && SelectedJobs.Count <= 1;
     public bool CanViewLastOutput() => HasSelectedJob() && SelectedJob != null && SelectedJob.LastResultKind != LastResultKind.NeverRun;
     private bool HasAnySelectedJob() => !IsBatchRunning && (SelectedJobs.Count > 0 || SelectedJob != null);
     private bool CanUseActiveJob()
     {
-        if (IsBatchRunning) return false;
+        if (!CanStartNewAction()) return false;
         var targets = GetTargetJobs();
         return targets.Count > 1
             ? targets.Any(j => j.IsActiveState)
@@ -801,7 +817,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     private bool CanEnableSelectedJob()
     {
-        if (IsBatchRunning) return false;
+        if (!CanStartNewAction()) return false;
         var targets = GetTargetJobs();
         return targets.Count > 1
             ? targets.Any(j => j.IsDisabledState)
@@ -821,6 +837,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     [RelayCommand(CanExecute = nameof(CanStartNewAction))]
     private void OpenAddJob()
     {
+        if (!CanStartNewAction()) return;
         var vm = new AddJobViewModel(null, _apiService);
         var window = new AddJobWindow(vm);
         if (window.ShowDialog() == true)
@@ -833,9 +850,10 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
-    [RelayCommand(CanExecute = nameof(HasSelectedJob))]
+    [RelayCommand(CanExecute = nameof(CanEditJob))]
     private void EditJob()
     {
+        if (!CanEditJob()) return;
         if (SelectedJob == null) return;
         var vm = new AddJobViewModel(SelectedJob, _apiService);
         var window = new AddJobWindow(vm);
@@ -849,9 +867,10 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
-    [RelayCommand(CanExecute = nameof(HasSelectedJob))]
+    [RelayCommand(CanExecute = nameof(CanEditJob))]
     private void DuplicateJob()
     {
+        if (!CanEditJob()) return;
         if (SelectedJob == null) return;
         var suggestedName = GenerateDuplicateName(
             SelectedJob.JobName,
@@ -900,6 +919,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     [RelayCommand(CanExecute = nameof(CanUseActiveJob))]
     private async Task RunJobAsync()
     {
+        if (!CanUseActiveJob()) return;
         var targets = GetTargetJobs();
         if (targets.Count == 0) return;
 
@@ -920,7 +940,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
         var result = await RunBatchAsync(
             targets,
-            j => j.IsActiveState,
+            j => _hasSnapshot && j.IsActiveState,
             j => _apiService.TriggerJobAsync(j.JobGroup, j.JobName));
         await LoadJobsAsync();
         ShowBatchResultDialog("批次執行結果", result);
@@ -936,14 +956,14 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             ? $"您確定要強制結束正在執行的排程「{running[0].JobName}」嗎？這會傳送中斷訊號給程序。"
             : $"確定要結束 {running.Count} 個排程嗎？{Environment.NewLine}" +
               string.Join(Environment.NewLine, running.Select(j => $"• {j.JobGroup}.{j.JobName}"));
-        if (!ConfirmAction("確認結束", message)) return;
+        if (!ConfirmAction("確認結束", message) || !_hasSnapshot) return;
 
         try
         {
             // Only confirmed jobs still running in the fresh server snapshot may be interrupted.
             var current = (await _apiService.GetAllJobsAsync()).Where(j => j.State == "執行中")
                 .Select(j => (j.JobGroup, j.JobName)).ToHashSet();
-            bool Eligible(JobItemViewModel job) => running.Contains(job) && job.State == "執行中"
+            bool Eligible(JobItemViewModel job) => _hasSnapshot && running.Contains(job) && job.State == "執行中"
                 && current.Contains((job.JobGroup, job.JobName));
             if (targets.Count == 1)
             {
@@ -967,11 +987,12 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
-    private bool CanEndJob() => !IsBatchRunning && GetTargetJobs().Any(j => j.State == "執行中");
+    private bool CanEndJob() => CanStartNewAction() && GetTargetJobs().Any(j => j.State == "執行中");
 
     [RelayCommand(CanExecute = nameof(CanUseActiveJob))]
     private async Task DisableJobAsync()
     {
+        if (!CanUseActiveJob()) return;
         var targets = GetTargetJobs();
         if (targets.Count == 0) return;
 
@@ -992,7 +1013,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
         var result = await RunBatchAsync(
             targets,
-            j => j.IsActiveState,
+            j => _hasSnapshot && j.IsActiveState,
             j => _apiService.PauseJobAsync(j.JobGroup, j.JobName));
         await LoadJobsAsync();
         ShowBatchResultDialog("批次停用結果", result);
@@ -1001,6 +1022,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     [RelayCommand(CanExecute = nameof(CanEnableSelectedJob))]
     private async Task EnableJobAsync()
     {
+        if (!CanEnableSelectedJob()) return;
         var targets = GetTargetJobs();
         if (targets.Count == 0) return;
 
@@ -1021,22 +1043,23 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
         var result = await RunBatchAsync(
             targets,
-            j => j.IsDisabledState,
+            j => _hasSnapshot && j.IsDisabledState,
             j => _apiService.ResumeJobAsync(j.JobGroup, j.JobName));
         await LoadJobsAsync();
         ShowBatchResultDialog("批次啟用結果", result);
     }
 
-    [RelayCommand(CanExecute = nameof(HasAnySelectedJob))]
+    [RelayCommand(CanExecute = nameof(CanDeleteJob))]
     private async Task DeleteJobAsync()
     {
+        if (!CanDeleteJob()) return;
         var targets = GetTargetJobs();
         if (targets.Count == 0) return;
 
         if (targets.Count == 1)
         {
             var single = targets[0];
-            if (!ConfirmDelete($"您確定要徹底刪除排程「{single.JobName}」嗎？這個動作無法復原。")) return;
+            if (!ConfirmDelete($"您確定要徹底刪除排程「{single.JobName}」嗎？這個動作無法復原。") || !_hasSnapshot || !Jobs.Contains(single)) return;
 
             try
             {
@@ -1054,7 +1077,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
         var result = await RunBatchAsync(
             targets,
-            _ => true,
+            j => _hasSnapshot && Jobs.Contains(j),
             j => _apiService.DeleteJobAsync(j.JobGroup, j.JobName));
         await LoadJobsAsync();
         ShowBatchResultDialog("批次刪除結果", result);
@@ -1246,9 +1269,10 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         ShowBatchResultDialog("批次匯出結果", batchResult);
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanStartNewAction))]
     private async Task ImportJobsAsync()
     {
+        if (!CanStartNewAction()) return;
         try
         {
             var dialog = new OpenFileDialog
@@ -1327,9 +1351,10 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         window.ShowDialog();
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanStartNewAction))]
     private void OpenWindowsImport()
     {
+        if (!CanStartNewAction()) return;
         var viewModel = new WindowsImportViewModel(_apiService);
         var window = new WindowsImportWindow(viewModel);
         if (window.ShowDialog() == true)
@@ -1507,9 +1532,10 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         return null;
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanStartNewAction))]
     private void AddJobInGroup(GroupTreeNodeViewModel? node)
     {
+        if (!CanStartNewAction()) return;
         var target = node ?? FindSelectedGroupNode();
         var vm = new AddJobViewModel(null, _apiService);
         if (target != null && !string.IsNullOrWhiteSpace(target.FullPath))
@@ -1529,9 +1555,10 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanStartNewAction))]
     private async Task DisableGroupJobsAsync(GroupTreeNodeViewModel? node)
     {
+        if (!CanStartNewAction()) return;
         var target = node ?? FindSelectedGroupNode();
         var targets = FilterJobsInGroupSubtree(Jobs, target?.FullPath);
         if (targets.Count == 0)
@@ -1550,15 +1577,16 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
         var result = await RunBatchAsync(
             targets,
-            j => j.IsActiveState,
+            j => _hasSnapshot && j.IsActiveState,
             j => _apiService.PauseJobAsync(j.JobGroup, j.JobName));
         await LoadJobsAsync();
         ShowBatchResultDialog("批次停用結果", result);
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanStartNewAction))]
     private async Task EnableGroupJobsAsync(GroupTreeNodeViewModel? node)
     {
+        if (!CanStartNewAction()) return;
         var target = node ?? FindSelectedGroupNode();
         var targets = FilterJobsInGroupSubtree(Jobs, target?.FullPath);
         if (targets.Count == 0)
@@ -1577,7 +1605,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
         var result = await RunBatchAsync(
             targets,
-            j => j.IsDisabledState,
+            j => _hasSnapshot && j.IsDisabledState,
             j => _apiService.ResumeJobAsync(j.JobGroup, j.JobName));
         await LoadJobsAsync();
         ShowBatchResultDialog("批次啟用結果", result);
@@ -1624,9 +1652,10 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         ShowBatchResultDialog("匯出群組結果", result);
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanStartNewAction))]
     private async Task RenameGroupAsync(GroupTreeNodeViewModel? node)
     {
+        if (!CanStartNewAction()) return;
         var target = node ?? FindSelectedGroupNode();
         if (target == null || !target.CanRenameGroup || string.IsNullOrWhiteSpace(target.FullPath))
         {
@@ -1653,6 +1682,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
                 return;
             }
 
+            if (!_hasSnapshot) return;
             var realResult = await _apiService.RenameGroupAsync(target.FullPath, newGroup, dryRun: false);
             if (realResult.Failed.Count > 0)
             {

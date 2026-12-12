@@ -20,6 +20,58 @@ namespace Scheduler.Tests;
 
 public sealed class UiWindowConstructionTests
 {
+    [Fact]
+    public Task r9_EndpointRecovery_OnSta() => RunOnStaAsync(async () =>
+    {
+        bool stopped = false, listFailed = false;
+        int writes = 0;
+        JobInfo[] jobs = [new() { JobGroup = "G", JobName = "A", State = "執行中" },
+            new() { JobGroup = "G", JobName = "B", State = "已停用" }];
+        MainViewModel Open(int port)
+        {
+            var api = new SchedulerApiService(new HttpClient(new PreviewHandler(req =>
+            {
+                if (req.Method != HttpMethod.Get) writes++;
+                var list = req.RequestUri!.AbsolutePath.EndsWith("/jobs");
+                if (port == 5296 && (stopped || (list && listFailed))) throw new HttpRequestException();
+                return Task.FromResult(new HttpResponseMessage
+                {
+                    Content = list ? JsonContent.Create(jobs) : JsonContent.Create(new { ProcessId = 1 })
+                });
+            })) { BaseAddress = new Uri($"http://localhost:{port}/") });
+            return new MainViewModel(api);
+        }
+        await using var a = Open(5296);
+        await using var b = Open(5297);
+        foreach (var vm in new[] { a, b })
+        {
+            await vm.LoadJobsCommand.ExecuteAsync(null);
+            vm.SelectedJob = vm.Jobs[0];
+            vm.SetSelectedJobs(vm.Jobs.ToArray());
+            Assert.True(vm.EndJobCommand.CanExecute(null));
+        }
+        stopped = true;
+        for (int i = 0; i < 3; i++) await a.LoadJobsCommand.ExecuteAsync(null);
+        Assert.False(a.IsConnected);
+        Assert.True(b.EndJobCommand.CanExecute(null));
+        foreach (var cmd in new[] { a.RunJobCommand, a.EndJobCommand, a.EnableJobCommand, a.DisableJobCommand, a.DeleteJobCommand })
+        {
+            Assert.False(cmd.CanExecute(null));
+            await cmd.ExecuteAsync(null);
+        }
+        stopped = false;
+        listFailed = true;
+        await a.LoadJobsCommand.ExecuteAsync(null);
+        Assert.False(a.DeleteJobCommand.CanExecute(null));
+        jobs = [jobs[0]];
+        listFailed = false;
+        await a.LoadJobsCommand.ExecuteAsync(null);
+        Assert.Single(a.SelectedJobs);
+        Assert.True(a.EndJobCommand.CanExecute(null));
+        Assert.False(a.EnableJobCommand.CanExecute(null));
+        Assert.Equal(0, writes);
+    });
+
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
