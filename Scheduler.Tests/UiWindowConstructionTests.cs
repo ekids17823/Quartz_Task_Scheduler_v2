@@ -20,6 +20,44 @@ namespace Scheduler.Tests;
 
 public sealed partial class UiWindowConstructionTests
 {
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void s8_WeeklyPreview_OnSta(int source) => RunOnSta(() =>
+    {
+        using var api = new SchedulerApiService("http://127.0.0.1:1/");
+        var vm = new WindowsImportViewModel(api) { SelectedSourceTabIndex = source };
+        vm.LocalTasks.Add(new LocalWindowsTaskItemViewModel(new LocalWindowsTaskSummary()));
+        var item = new WindowsImportPreviewItemViewModel(new WindowsTaskConversion
+        {
+            Status = "Full", Request = new ScheduleRequest
+            {
+                JobName = "週報", Triggers = { new TriggerDto { CronExpression = "0 30 14 ? * MON-FRI" } }
+            }
+        });
+        vm.PreviewItems.Add(item);
+        var win = new WindowsImportWindow(vm) { Width = 1216, Height = 638 };
+        try
+        {
+            win.Show();
+            win.UpdateLayout();
+            var grid = win.PreviewDataGrid;
+            var text = FindVisualChildren<TextBlock>(grid).Single(t => t.Text == item.TriggerSummary);
+            Assert.Contains("星期一至星期五", text.Text);
+            Assert.Contains("14:30", text.Text);
+            Assert.Equal(TextWrapping.Wrap, text.TextWrapping);
+            Assert.Equal(item.TriggerSummary, System.Windows.Automation.AutomationProperties.GetName(text));
+            var probe = new TextBlock { Text = text.Text, TextWrapping = TextWrapping.Wrap,
+                FontSize = text.FontSize, FontFamily = text.FontFamily };
+            probe.Measure(new Size(text.ActualWidth, double.PositiveInfinity));
+            Assert.True(probe.DesiredSize.Height <= text.ActualHeight + 1);
+            var button = FindVisualChildren<Button>(grid).Single(b => Equals(b.Content, "內容..."));
+            Assert.True(button.ActualHeight >= 28 && button.Focusable);
+            Assert.True(button.TranslatePoint(default, grid).X + button.ActualWidth <= grid.ActualWidth);
+        }
+        finally { win.Close(); }
+    });
+
     [Fact]
     public void s7_EventTitle_OnSta() => RunOnSta(() =>
     {
