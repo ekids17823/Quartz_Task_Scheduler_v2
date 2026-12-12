@@ -21,6 +21,23 @@ namespace Scheduler.Tests;
 public sealed class UiWindowConstructionTests
 {
     [Theory]
+    [InlineData("Daily", "於每天的 07:30")]
+    [InlineData("Weekly", "每個星期的 星期一 的 07:30")]
+    [InlineData("Monthly", "於 每個月 的 第 15 天 的 07:30")]
+    public void w3_EditorSummary_OnSta(string mode, string expected) => RunOnSta(() =>
+    {
+        var vm = new EditTriggerViewModel(null)
+        {
+            IsOneTime = false, IsDaily = mode == "Daily", IsWeekly = mode == "Weekly",
+            IsMonthly = mode == "Monthly", WeekMon = true, MonthlyDaysText = "15",
+            StartAtDate = new DateTime(2030, 1, 7), StartAtTimeString = "07:30:00"
+        };
+        var window = new EditTriggerWindow(vm);
+        try { Assert.Equal($"從 2030/01/07 開始，{expected}", vm.ToDto().HumanDescription); }
+        finally { window.Close(); }
+    });
+
+    [Theory]
     [InlineData("0 0 9 1/3 * ?", "0 0 9 * * ?")]
     [InlineData("0 0 9 ? * *", "0 0 9 ? * *")]
     public void w1_DailyRoundTrip_OnSta(string cron, string expected) => RunOnSta(() =>

@@ -6,7 +6,7 @@ namespace Scheduler.Core.Helpers;
 
 public static class TriggerDescriptionHelper
 {
-    private static string FormatTime(DateTime value) =>
+    private static string FormatTime(TimeOnly value) =>
         value.ToString(value.Second == 0 ? "HH:mm" : "HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
 
     private static readonly string[] MonthNames =
@@ -46,6 +46,77 @@ public static class TriggerDescriptionHelper
         return string.Join("、", labels);
     }
 
+    private static int[] ExpandTimeField(string field, int limit)
+    {
+        var values = new SortedSet<int>();
+        foreach (var token in field.Split(','))
+        {
+            var parts = token.Split('/');
+            int step = 1;
+            if (parts.Length > 2 || (parts.Length == 2 &&
+                (!int.TryParse(parts[1], out step) || step < 1 || step >= limit))) return [];
+
+            int first = 0, last = limit - 1;
+            if (parts[0] != "*")
+            {
+                var bounds = parts[0].Split('-');
+                if (bounds.Length > 2 || !int.TryParse(bounds[0], out first) || first < 0 || first >= limit)
+                    return [];
+                if (bounds.Length == 2)
+                {
+                    if (!int.TryParse(bounds[1], out last) || last < first || last >= limit) return [];
+                }
+                else if (parts.Length == 1) last = first;
+            }
+            for (int i = first; i <= last; i += step) values.Add(i);
+        }
+        return values.ToArray();
+    }
+
+    private static string? DescribeCronTime(string[] parts, string period, string separator)
+    {
+        var seconds = ExpandTimeField(parts[0], 60);
+        var minutes = ExpandTimeField(parts[1], 60);
+        var hours = ExpandTimeField(parts[2], 24);
+        int count = seconds.Length * minutes.Length * hours.Length;
+        if (count == 0) return null;
+
+        bool repeating = parts.Take(3).Any(field => field.IndexOfAny(['*', '-', '/']) >= 0);
+        if (!repeating || count == 1)
+        {
+            if (count > 4) return $"{period} {count} 次";
+            var times = from h in hours from m in minutes from s in seconds
+                        select FormatTime(new TimeOnly(h, m, s));
+            if (period == "每天") period = "於每天";
+            return $"{period}{separator}的 {string.Join("、", times)}";
+        }
+
+        // 僅在整段時間內間距一致時顯示固定週期，避免跨小時後的間距被誤述。
+        if (seconds.Length != 1) return null;
+        var stamps = (from h in hours from m in minutes select h * 60 + m).ToArray();
+        int interval = stamps[1] - stamps[0];
+        for (int i = 2; i < stamps.Length; i++)
+            if (stamps[i] - stamps[i - 1] != interval) return null;
+
+        var prefix = period == "每天" ? "" : period + "，";
+        if (hours.Length == 24 && minutes.Length == 1 && seconds[0] == 0)
+            return $"{prefix}每小時的第 {minutes[0]} 分";
+
+        var frequency = interval switch
+        {
+            1 => "每分鐘",
+            60 => "每小時",
+            _ when interval % 60 == 0 => $"每 {interval / 60} 小時",
+            _ => $"每 {interval} 分鐘"
+        };
+        if (seconds[0] == 0 && stamps[0] == 0 && stamps[^1] + interval == 1440)
+            return prefix + frequency;
+
+        var start = FormatTime(new TimeOnly(hours[0], minutes[0], seconds[0]));
+        var end = FormatTime(new TimeOnly(hours[^1], minutes[^1], seconds[0]));
+        return $"{period} {start}～{end} {frequency}";
+    }
+
     public static string GetDescription(TriggerDto trigger)
     {
         if (TriggerValidationHelper.IsOnStartup(trigger))
@@ -56,7 +127,7 @@ public static class TriggerDescriptionHelper
         string baseDesc = string.Empty;
         var st = trigger.StartAt?.ToLocalTime().DateTime;
         var start = st?.ToString("yyyy/MM/dd", System.Globalization.CultureInfo.InvariantCulture) ?? "現在";
-        var time = st.HasValue ? FormatTime(st.Value) : "";
+        var time = st.HasValue ? FormatTime(TimeOnly.FromDateTime(st.Value)) : "";
 
         if (string.IsNullOrWhiteSpace(trigger.CronExpression))
         {
@@ -68,18 +139,11 @@ public static class TriggerDescriptionHelper
         else
         {
             var parts = trigger.CronExpression.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            string? summary = null;
             if (parts.Length >= 6)
             {
-                var hourStr = parts[2];
-                var minStr = parts[1];
-                var secStr = parts[0];
-                string exactTime = time; 
-                if (int.TryParse(hourStr, out int h) && int.TryParse(minStr, out int m) && int.TryParse(secStr, out int s))
-                {
-                    var dt = DateTime.Today.AddHours(h).AddMinutes(m).AddSeconds(s);
-                    exactTime = FormatTime(dt);
-                }
-                
+                string period;
+                string separator = "";
                 var dom = parts[3];
                 var mth = parts[4];
                 var dow = parts[5].ToUpperInvariant();
@@ -100,25 +164,28 @@ public static class TriggerDescriptionHelper
                 {
                     int interval = 1;
                     if (int.TryParse(dom.Substring(2), out int i)) interval = i;
-                    if (interval == 1) baseDesc = $"從 {start} 開始，{scope}於每天的 {exactTime}";
-                    else baseDesc = $"從 {start} 開始，{scope}每隔 {interval} 天的 {exactTime}";
+                    if (interval == 1) period = "每天";
+                    else period = $"每隔 {interval} 天";
                 }
                 else if (trigger.DailyInterval.HasValue && trigger.DailyInterval.Value > 1 && (dom == "*" || dom == "?") && (dow == "?" || dow == "*"))
                 {
-                    baseDesc = $"從 {start} 開始，{scope}每隔 {trigger.DailyInterval.Value} 天的 {exactTime}";
+                    period = $"每隔 {trigger.DailyInterval.Value} 天";
                 }
                 else if ((dom == "*" || dom == "?") && !dow.Contains("#") && !(dow.Length > 1 && dow.EndsWith("L")) && dow != "?" && dow != "*") 
                 {
                     var days = CronDays.Parse(dow);
                     if (days.Length == 0) return "自訂排程";
                     var prefix = trigger.WeeklyInterval is > 1 ? $"每隔 {trigger.WeeklyInterval} 個星期的 "
-                        : days.Length == 7 ? "於" : "每個星期的 ";
-                    baseDesc = $"從 {start} 開始，{scope}{prefix}{FormatDays(days)} 的 {exactTime}";
+                        : days.Length == 7 ? "" : "每個星期的 ";
+                    period = prefix + FormatDays(days);
+                    if (days.Length != 7) separator = " ";
                 }
                 else if (dom != "*" && dom != "?") 
                 {
                     string domDesc = dom == "L" ? "最後一天" : $"第 {dom.Replace(",", "、")} 天";
-                    baseDesc = $"從 {start} 開始，於 {monthPrefix} 的 {domDesc} 的 {exactTime}";
+                    scope = "";
+                    separator = " ";
+                    period = $"於 {monthPrefix} 的 {domDesc}";
                 }
                 else if (dow.Contains("#") || dow.Contains("L") && dow.Length > 1)
                 {
@@ -133,13 +200,19 @@ public static class TriggerDescriptionHelper
                     var day = CronDays.Parse(dow.Split('#')[0].TrimEnd('L'));
                     if (day.Length == 1) dowDesc = CronDays.Label(day[0]);
 
-                    baseDesc = $"從 {start} 開始，於 {monthPrefix} 的 {seq} {dowDesc} 的 {exactTime}";
+                    scope = "";
+                    separator = " ";
+                    period = $"於 {monthPrefix} 的 {seq} {dowDesc}";
                 }
                 else 
                 {
-                    baseDesc = $"從 {start} 開始，{scope}於每天的 {exactTime}";
+                    period = "每天";
                 }
+                var description = DescribeCronTime(parts, period, separator);
+                if (description != null) summary = $"從 {start} 開始，{scope}{description}";
             }
+            if (summary != null)
+                baseDesc = summary;
             else
             {
                 var custom = System.Text.RegularExpressions.Regex.Replace(trigger.CronExpression,
