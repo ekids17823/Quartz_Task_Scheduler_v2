@@ -203,11 +203,9 @@
 
             <!-- 下方詳情與標準輸出/錯誤 -->
             <GroupBox Grid.Row="3" Header="{Binding SelectedItem.EventId, ElementName=ExecutionLogsGrid, StringFormat='事件 \{0\}，TaskScheduler', TargetNullValue='(未選取事件)'}">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="5">
-                    <controls:LogDetail x:Name="DetailsView" DataContext="{Binding SelectedItem, ElementName=ExecutionLogsGrid}"
-                                        StdOut="{Binding DataContext.SelectedStdOut, ElementName=ExecutionLogsGrid}"
-                                        StdErr="{Binding DataContext.SelectedStdErr, ElementName=ExecutionLogsGrid}"/>
-                </ScrollViewer>
+                <controls:LogDetail x:Name="DetailsView" Margin="5" DataContext="{Binding SelectedItem, ElementName=ExecutionLogsGrid}"
+                                    StdOut="{Binding DataContext.SelectedStdOut, ElementName=ExecutionLogsGrid}"
+                                    StdErr="{Binding DataContext.SelectedStdErr, ElementName=ExecutionLogsGrid}"/>
             </GroupBox>
         </Grid>
     </Grid>

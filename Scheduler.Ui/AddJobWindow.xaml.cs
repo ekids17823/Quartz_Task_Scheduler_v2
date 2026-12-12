@@ -48,7 +48,7 @@ public partial class AddJobWindow : FluentWindow
         {
             HistoryLogsGrid.ScrollIntoView(HistoryLogsGrid.SelectedItem);
         }
-        HistoryOutputScrollViewer?.ScrollToTop();
+        DetailsView.OutputScroll.ScrollToTop();
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e)

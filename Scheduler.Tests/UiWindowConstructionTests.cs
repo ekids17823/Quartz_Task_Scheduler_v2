@@ -20,6 +20,41 @@ namespace Scheduler.Tests;
 
 public sealed partial class UiWindowConstructionTests
 {
+    [Fact]
+    public void s6_FixedDetail_OnSta() => RunOnSta(() =>
+    {
+        var detail = new Scheduler.Ui.Controls.LogDetail();
+        var win = new Window { Content = detail, Width = 580, Height = 240 };
+        try
+        {
+            win.Show();
+            var copy = FindVisualChildren<Button>(detail).Single(b => Equals(b.Content, "複製全文"));
+            Assert.False(copy.IsEnabled);
+            var entry = new JobLogEntry { Id = 1, EventId = 203 };
+            detail.DataContext = new JobLogEntryViewModel(entry);
+            detail.StdErr = new string('X', 12000);
+            win.UpdateLayout();
+            var scroll = FindVisualChildren<ScrollViewer>(detail).First();
+            scroll.ScrollToBottom();
+            win.UpdateLayout();
+            Assert.True(scroll.VerticalOffset > 0);
+            Assert.True(copy.IsEnabled && copy.ActualHeight >= 28);
+            Assert.True(copy.TranslatePoint(default, detail).Y >= 0);
+            var offset = scroll.VerticalOffset;
+            detail.DataContext = null;
+            detail.StdErr = "";
+            detail.DataContext = new JobLogEntryViewModel(entry);
+            win.UpdateLayout();
+            detail.StdErr = new string('X', 12000);
+            win.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Assert.Equal(offset, scroll.VerticalOffset);
+            detail.DataContext = new JobLogEntryViewModel(new JobLogEntry { Id = 2, EventId = 203 });
+            win.UpdateLayout();
+            Assert.Equal(0, scroll.VerticalOffset);
+        }
+        finally { win.Close(); }
+    });
+
     [Theory]
     [InlineData(240)]
     [InlineData(430)]
@@ -3876,7 +3911,7 @@ public sealed partial class UiWindowConstructionTests
                 var addWin = new AddJobWindow(new AddJobViewModel(new JobItemViewModel { JobGroup = "G", JobName = "N" }, null, store), store);
                 try
                 {
-                    var scroller = addWin.FindName("HistoryOutputScrollViewer") as ScrollViewer;
+                    var scroller = addWin.DetailsView.OutputScroll;
                     Assert.NotNull(scroller);
                 }
                 finally
@@ -4543,7 +4578,7 @@ public sealed partial class UiWindowConstructionTests
                     await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                     var grid = (DataGrid)window.FindName(name);
                     var detail = (Scheduler.Ui.Controls.LogDetail)window.FindName("DetailsView");
-                    var scroll = (ScrollViewer)detail.Parent;
+                    var scroll = detail.OutputScroll;
                     if (window is AddJobWindow && model.Logs.Count == 0)
                         foreach (var log in logs) model.Logs.Add(new JobLogEntryViewModel(log));
                     Assert.Equal(2, grid.Items.Count);

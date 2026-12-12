@@ -7,6 +7,9 @@ namespace Scheduler.Ui.Controls;
 
 public partial class LogDetail : UserControl
 {
+    private int? _lastId;
+    private double _restoreOffset;
+
     public LogDetail() => InitializeComponent();
 
     public static readonly DependencyProperty StdOutProperty = DependencyProperty.Register(
@@ -23,6 +26,11 @@ public partial class LogDetail : UserControl
     private static void OutputChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
     {
         var view = (LogDetail)sender;
+        if (view._restoreOffset > 0 && e.NewValue is string { Length: > 0 })
+        {
+            view.OutputScroll.ScrollToVerticalOffset(view._restoreOffset);
+            view._restoreOffset = 0;
+        }
         view.StandardOutput.Visibility = string.IsNullOrEmpty(view.StdOut) ? Visibility.Collapsed : Visibility.Visible;
         view.ErrorOutput.Visibility = string.IsNullOrEmpty(view.StdErr) ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -37,8 +45,9 @@ public partial class LogDetail : UserControl
         };
         Visibility = entry == null ? Visibility.Collapsed : Visibility.Visible;
         var failed = entry?.EventId is SchedulerEventIds.ActionFailed or SchedulerEventIds.ActionStopped;
-        Grid.SetRow(ErrorOutput, failed ? 1 : 3);
-        Grid.SetRow(StandardOutput, failed ? 3 : 1);
+        CopyButton.IsEnabled = entry != null;
+        Grid.SetRow(ErrorOutput, failed ? 0 : 2);
+        Grid.SetRow(StandardOutput, failed ? 2 : 0);
         Summary.Text = string.Empty;
         if (failed && entry != null)
         {
@@ -46,6 +55,22 @@ public partial class LogDetail : UserControl
             var duration = entry.RunTimeMs >= 1000 ? $"{entry.RunTimeMs / 1000.0:0.##} 秒" : $"{entry.RunTimeMs} 毫秒";
             Summary.Text = $"執行失敗{code} · {duration}";
         }
-        (Parent as ScrollViewer)?.ScrollToTop();
+        // Rebinding the grid can briefly clear selection before the same ID returns.
+        if (entry == null)
+        {
+            _restoreOffset = OutputScroll.VerticalOffset;
+            return;
+        }
+        if (_lastId != entry.Id || entry.Id == 0)
+        {
+            _restoreOffset = 0;
+            OutputScroll.ScrollToTop();
+        }
+        else
+        {
+            _restoreOffset = Math.Max(_restoreOffset, OutputScroll.VerticalOffset);
+            OutputScroll.ScrollToVerticalOffset(_restoreOffset);
+        }
+        _lastId = entry.Id;
     }
 }

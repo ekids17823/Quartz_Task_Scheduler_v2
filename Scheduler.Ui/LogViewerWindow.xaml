@@ -80,10 +80,8 @@
         <GridSplitter Grid.Row="2" Height="5" HorizontalAlignment="Stretch" Background="{DynamicResource DividerBrush}" Margin="0,5"/>
 
         <GroupBox Grid.Row="3" Header="{Binding SelectedItem.EventId, ElementName=LogsGrid, StringFormat='事件 \{0\}，TaskScheduler', TargetNullValue='(未選取事件)'}">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="5">
-                <controls:LogDetail x:Name="DetailsView" DataContext="{Binding SelectedItem, ElementName=LogsGrid}"
-                                    CopyRequested="CopyFullButton_Click"/>
-            </ScrollViewer>
+            <controls:LogDetail x:Name="DetailsView" Margin="5" DataContext="{Binding SelectedItem, ElementName=LogsGrid}"
+                                CopyRequested="CopyFullButton_Click"/>
         </GroupBox>
         </Grid>
     </Grid>
