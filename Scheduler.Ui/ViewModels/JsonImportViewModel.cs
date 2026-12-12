@@ -213,7 +213,10 @@ public partial class JsonImportViewModel : ObservableObject
             };
 
             FinalResult = await _apiService.ImportJobsAsync(pkg, ToApiMode(), dryRun: false);
-            ImportedItemsSnapshot = selectedItems.Select(i => i.Item).ToList();
+            ImportedItemsSnapshot = selectedItems.Zip(FinalResult.Details)
+                .Where(pair => pair.Second.Action is "新增" or "覆蓋")
+                .Select(pair => pair.First.Item)
+                .ToList();
 
             if (window != null)
             {

@@ -140,6 +140,39 @@ public sealed class BatchOperationsTests
     }
 
     [Fact]
+    public async Task B10_JsonImportSnapshot_ContainsOnlySuccessfullyImportedJobs()
+    {
+        var result = new JobImportResult
+        {
+            ImportedCount = 1,
+            SkippedCount = 1,
+            Details =
+            {
+                new JobImportDetail { JobKey = "G/Existing", Action = "略過" },
+                new JobImportDetail { JobKey = "G/New", Action = "新增" }
+            }
+        };
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = System.Net.Http.Json.JsonContent.Create(result)
+        });
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1:5196/") };
+        var package = new JobExportPackage
+        {
+            Jobs =
+            {
+                new JobExportItem { JobGroup = "G", JobName = "Existing", FileName = "cmd.exe" },
+                new JobExportItem { JobGroup = "G", JobName = "New", FileName = "cmd.exe" }
+            }
+        };
+        var vm = new JsonImportViewModel(package, new SchedulerApiService(http));
+
+        await vm.ExecuteImportCommand.ExecuteAsync(null);
+
+        Assert.Equal("New", Assert.Single(vm.ImportedItemsSnapshot).JobName);
+    }
+
+    [Fact]
     public async Task A3_JsonImportViewModel_DefaultsSkipExisting_UpdatesPreviewAndRespectsSelection()
     {
         var recordedUrls = new List<string>();
