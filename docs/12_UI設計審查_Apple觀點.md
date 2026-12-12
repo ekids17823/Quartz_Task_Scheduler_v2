@@ -354,7 +354,7 @@ U-18、U-22 依第 2 節建議施作。U-22 接受觸發摘要不再與 Windows 
 
 ## 12　第 9 輪：星期範圍的顯示與解析（由實作者更新）
 
-整體狀態：進行中
+整體狀態：全部完成
 
 ### 12.1　問題（驗收者：Claude，2026-12-13）
 
@@ -375,6 +375,6 @@ Cron 星期欄位可寫範圍（`MON-FRI`、`2-6`）或混合（`MON-WED,FRI`）
 
 |編號|狀態|commit|測試|備註|
 |---|---|---|---|---|
-|W-1|完成|9db0eb1|w1_Parse、w1_EditorRoundTrip_OnSta、w1_NextFire|17/17，跨週依 Quartz 循環展開|
+|W-1|完成|9db0eb1、c7b8a49|w1_Parse、w1_EditorRoundTrip_OnSta、w1_NextFire、w1_DailyRoundTrip_OnSta|19/19，跨週依 Quartz 循環展開|
 |W-2|完成|7734897|w2_ChineseSummary、w2_CustomSummary|含 U-22 與管理記錄回歸 28/28|
-|D|進行中||||
+|D|完成|84dd8ad|d9_SummaryExamples|docs/01、09 已更新。建置 0 警告、0 錯誤。完整 dotnet test 433/433 通過，0 失敗、0 略過，耗時 1 分 24 秒，未跑耐久測試。|
