@@ -275,6 +275,7 @@ public partial class AddJobViewModel : ObservableObject
     private string _author = string.Empty;
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(EditTriggerCommand), nameof(DeleteTriggerCommand))]
     private TriggerDto? _selectedTrigger;
 
     [ObservableProperty]
@@ -892,7 +893,9 @@ public partial class AddJobViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
+    private bool HasSelectedTrigger() => SelectedTrigger != null;
+
+    [RelayCommand(CanExecute = nameof(HasSelectedTrigger))]
     private void EditTrigger()
     {
         if (SelectedTrigger == null) return;
@@ -906,12 +909,13 @@ public partial class AddJobViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasSelectedTrigger))]
     private void DeleteTrigger()
     {
         if (SelectedTrigger != null)
         {
             Triggers.Remove(SelectedTrigger);
+            SelectedTrigger = null;
         }
     }
 

@@ -73,8 +73,8 @@
                     </DataGrid>
                     
                     <StackPanel Grid.Row="2" Orientation="Horizontal">
-                        <Button Content="新增(N)..." Command="{Binding AddTriggerCommand}" Width="80" Margin="0,0,10,0"/>
-                        <Button Content="編輯(E)..." Command="{Binding EditTriggerCommand}" Width="80" Margin="0,0,10,0"/>
+                        <Button Content="新增(N)…" Command="{Binding AddTriggerCommand}" Width="80" Margin="0,0,10,0"/>
+                        <Button Content="編輯(E)…" Command="{Binding EditTriggerCommand}" Width="80" Margin="0,0,10,0"/>
                         <Button Content="刪除(D)" Command="{Binding DeleteTriggerCommand}" Width="80"/>
                     </StackPanel>
                     </Grid>

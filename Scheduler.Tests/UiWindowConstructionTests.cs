@@ -3108,4 +3108,53 @@ public sealed class UiWindowConstructionTests
             }
         });
     }
+    [Theory]
+    [InlineData(1280, 672)]
+    [InlineData(2048, 1104)]
+    public async Task u11_TriggerActionsFollowSelection_OnSta(int width, int height)
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var directory = Directory.CreateTempSubdirectory();
+            var store = new UiSettingsStore(Path.Combine(directory.FullName, "ui-settings.json"));
+            var area = new Rect(0, 0, width, height);
+            var model = new AddJobViewModel(null, null, store);
+            var window = new AddJobWindow(model, store);
+            try
+            {
+                WindowPlacementHelper.ApplyWorkArea(window, new Rect(0, 0, 900, 780), area, area);
+                window.Show();
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                model.Triggers.Clear();
+                model.SelectedTabIndex = 1;
+                window.UpdateLayout();
+                var grid = FindDescendants<DataGrid>(window).Single(g => g.ItemsSource == model.Triggers);
+                Assert.Same(model.EditTriggerCommand, grid.InputBindings.OfType<MouseBinding>().Single().Command);
+                Button ActionButton(ICommand command) =>
+                    FindDescendants<Button>(window).Single(b => b.Command == command);
+                var add = ActionButton(model.AddTriggerCommand);
+                var edit = ActionButton(model.EditTriggerCommand);
+                var delete = ActionButton(model.DeleteTriggerCommand);
+                Assert.True(add.IsEnabled);
+                Assert.False(edit.IsEnabled);
+                Assert.False(delete.IsEnabled);
+                model.Triggers.Add(new TriggerDto());
+                Assert.False(edit.IsEnabled);
+                grid.SelectedIndex = 0;
+                Assert.True(edit.IsEnabled);
+                Assert.True(delete.IsEnabled);
+                model.DeleteTriggerCommand.Execute(null);
+                Assert.Empty(model.Triggers);
+                Assert.Null(model.SelectedTrigger);
+                Assert.False(edit.IsEnabled);
+                Assert.False(delete.IsEnabled);
+                Assert.True(add.IsEnabled);
+            }
+            finally
+            {
+                window.Close();
+                directory.Delete(true);
+            }
+        });
+    }
 }
