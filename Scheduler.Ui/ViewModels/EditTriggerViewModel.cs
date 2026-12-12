@@ -346,9 +346,11 @@ public partial class EditTriggerViewModel : ObservableObject
             }
             
             CronExpression = existing.CronExpression ?? string.Empty;
-            // 既有下拉選單沒有秒，沿用自訂規則摘要與起訖編輯，避免默默改成分鐘。
+            // 進階重複只列分鐘及小時，定期循環另有天。其餘單位保留原規則。
             IsCustomCron = !CanRepresent(CronExpression)
-                || (repVal > 0 && existing.RepeatIntervalUnit == "Second");
+                || (repVal > 0 && existing.RepeatIntervalUnit == "Second")
+                || (repVal > 0 && existing.RepeatIntervalUnit == "Day"
+                    && (existing.UiTabType == "OneTime" || (existing.UiTabType != "Interval" && HasRepeatDuration)));
             if (IsCustomCron)
             {
                 IsOneTime = false;

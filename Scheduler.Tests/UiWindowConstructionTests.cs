@@ -57,6 +57,18 @@ public sealed partial class UiWindowConstructionTests
     });
 
     [Fact]
+    public void c3d_KeepDayRepeat_OnSta() => RunOnSta(() =>
+    {
+        using var api = new SchedulerApiService("http://127.0.0.1:1/");
+        var dto = new TriggerDto { UiTabType = "OneTime", RepeatInterval = 2, RepeatIntervalUnit = "Day",
+            RepeatDuration = 10, RepeatDurationUnit = "Day" };
+        var saved = new EditTriggerViewModel(dto, api).ToDto();
+        Assert.Equal("Day", saved.RepeatIntervalUnit);
+        Assert.Equal(2, saved.RepeatInterval);
+        Assert.Equal(10, saved.RepeatDuration);
+    });
+
+    [Fact]
     public void c3c_DefaultDuration_OnSta() => RunOnSta(() =>
     {
         using var api = new SchedulerApiService("http://127.0.0.1:1/");
