@@ -70,16 +70,14 @@ public partial class LogViewerWindow : FluentWindow
         var formattedLogs = logs.Select(x => new JobLogEntryViewModel(x)).ToList();
         LogsGrid.ItemsSource = formattedLogs;
         LogCountText.Text = $"事件數目: {formattedLogs.Count}";
-        OutputPanel.Visibility = Visibility.Collapsed;
-        StdOutBox.Text = string.Empty;
-        StdErrBox.Text = string.Empty;
+        DetailsView.StdOut = string.Empty;
+        DetailsView.StdErr = string.Empty;
     }
 
     private async void LogsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        OutputPanel.Visibility = Visibility.Collapsed;
-        StdOutBox.Text = string.Empty;
-        StdErrBox.Text = string.Empty;
+        DetailsView.StdOut = string.Empty;
+        DetailsView.StdErr = string.Empty;
 
         if (LogsGrid.SelectedItem is not JobLogEntryViewModel selected || !selected.Original.HasOutput)
         {
@@ -92,12 +90,8 @@ public partial class LogViewerWindow : FluentWindow
             return;
         }
 
-        StdOutBox.Text = output.StdOut ?? string.Empty;
-        StdErrBox.Text = output.StdErr ?? string.Empty;
-        if (!string.IsNullOrEmpty(StdOutBox.Text) || !string.IsNullOrEmpty(StdErrBox.Text))
-        {
-            OutputPanel.Visibility = Visibility.Visible;
-        }
+        DetailsView.StdOut = output.StdOut ?? string.Empty;
+        DetailsView.StdErr = output.StdErr ?? string.Empty;
     }
 
     private void CopyFullButton_Click(object sender, RoutedEventArgs e)
@@ -116,18 +110,18 @@ public partial class LogViewerWindow : FluentWindow
             sb.AppendLine(selected.Original.ErrorMessage);
         }
 
-        if (!string.IsNullOrEmpty(StdOutBox.Text))
+        if (!string.IsNullOrEmpty(DetailsView.StdOut))
         {
             sb.AppendLine();
             sb.AppendLine("[StdOut]");
-            sb.AppendLine(StdOutBox.Text);
+            sb.AppendLine(DetailsView.StdOut);
         }
 
-        if (!string.IsNullOrEmpty(StdErrBox.Text))
+        if (!string.IsNullOrEmpty(DetailsView.StdErr))
         {
             sb.AppendLine();
             sb.AppendLine("[StdErr]");
-            sb.AppendLine(StdErrBox.Text);
+            sb.AppendLine(DetailsView.StdErr);
         }
 
         Clipboard.SetText(sb.ToString());

@@ -87,26 +87,8 @@
 
         <GroupBox Grid.Row="3" Header="{Binding SelectedItem.EventId, ElementName=LogsGrid, StringFormat='事件 \{0\}，TaskScheduler', TargetNullValue='(未選取事件)'}">
             <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="5">
-                <StackPanel>
-                    <TextBlock Text="{Binding SelectedItem.Description, ElementName=LogsGrid}" TextWrapping="Wrap" Margin="10,10,10,15" FontSize="14"/>
-                    
-                    <StackPanel Visibility="{Binding SelectedItem.ErrorMessageVisibility, ElementName=LogsGrid, FallbackValue=Collapsed}">
-                        <TextBlock Text="[詳細系統日誌 / 原生錯誤內容]" Foreground="Gray" FontWeight="Bold" Margin="10,0,10,5"/>
-                        <TextBlock Text="{Binding SelectedItem.Original.ErrorMessage, ElementName=LogsGrid}" TextWrapping="Wrap" Margin="10,0,10,10" FontFamily="Consolas" Foreground="DarkRed"/>
-                    </StackPanel>
-
-                    <StackPanel x:Name="OutputPanel" Visibility="Collapsed" Margin="10,5,10,5">
-                        <Grid Margin="0,0,0,5">
-                            <TextBlock Text="[標準輸出 (StdOut)]" Foreground="Gray" FontWeight="Bold" VerticalAlignment="Center"/>
-                            <ui:Button Content="複製全文" Click="CopyFullButton_Click" HorizontalAlignment="Right" Padding="8,2"/>
-                        </Grid>
-                        <TextBox x:Name="StdOutBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
-                                 FontFamily="Consolas" FontSize="12" MaxHeight="140" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Margin="0,0,0,8"/>
-                        <TextBlock Text="[標準錯誤 (StdErr)]" Foreground="Gray" FontWeight="Bold" Margin="0,0,0,5"/>
-                        <TextBox x:Name="StdErrBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
-                                 FontFamily="Consolas" FontSize="12" MaxHeight="110" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
-                    </StackPanel>
-                </StackPanel>
+                <controls:LogDetail x:Name="DetailsView" DataContext="{Binding SelectedItem, ElementName=LogsGrid}"
+                                    CopyRequested="CopyFullButton_Click"/>
             </ScrollViewer>
         </GroupBox>
         </Grid>

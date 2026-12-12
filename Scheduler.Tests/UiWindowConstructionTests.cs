@@ -2834,4 +2834,74 @@ public sealed class UiWindowConstructionTests
             finally { window.Close(); folder.Delete(true); }
         });
     }
+
+    [Theory]
+    [InlineData(1280, 672)]
+    [InlineData(2048, 1104)]
+    public async Task u6_FirstOutputAcrossThreeHistoryViews_OnSta(int width, int height)
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var logs = new[]
+            {
+                new JobLogEntry { JobGroup = "G", JobName = "N", Id = 1, EventId = 203, ExitCode = 7,
+                    RunTimeMs = 54, HasOutput = true, ErrorMessage = new string('x', 3000) },
+                new JobLogEntry { JobGroup = "G", JobName = "N", Id = 2, EventId = 201, ExitCode = 0, HasOutput = true }
+            };
+            using var api = new SchedulerApiService(new HttpClient(new PreviewHandler(request =>
+            {
+                var path = request.RequestUri!.AbsolutePath;
+                return Task.FromResult(new HttpResponseMessage
+                {
+                    Content = path.EndsWith("/output")
+                        ? JsonContent.Create(path.EndsWith("/1/output")
+                            ? new JobLogOutputDto { StdErr = "Missing input file" }
+                            : new JobLogOutputDto { StdOut = "OK", StdErr = "secondary" })
+                        : JsonContent.Create(logs)
+                });
+            })) { BaseAddress = new Uri("http://localhost/") });
+            var folder = Directory.CreateTempSubdirectory();
+            var store = new UiSettingsStore(Path.Combine(folder.FullName, "prefs.json"));
+            var model = new AddJobViewModel(new JobItemViewModel { JobGroup = "G", JobName = "N" }, api, store)
+                { SelectedTabIndex = 4 };
+            var area = new Rect(0, 0, width, height);
+            foreach (var (window, name) in new (Window, string)[]
+            {
+                (new AddJobWindow(model, store), "HistoryLogsGrid"),
+                (new ExecutionHistoryWindow(new ExecutionHistoryViewModel(api), store), "ExecutionLogsGrid"),
+                (new LogViewerWindow("G", "N", api, store), "LogsGrid")
+            })
+            {
+                try
+                {
+                    WindowPlacementHelper.ApplyWorkArea(window, new Rect(0, 0, window.Width, window.Height), area, area);
+                    window.Show();
+                    await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    var grid = (DataGrid)window.FindName(name);
+                    var detail = (Scheduler.Ui.Controls.LogDetail)window.FindName("DetailsView");
+                    var scroll = (ScrollViewer)detail.Parent;
+                    if (window is AddJobWindow && model.Logs.Count == 0)
+                        foreach (var log in logs) model.Logs.Add(new JobLogEntryViewModel(log));
+                    Assert.Equal(2, grid.Items.Count);
+                    grid.SelectedIndex = 0;
+                    await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    Assert.Equal("執行失敗 · 結束碼 7 · 54 毫秒", detail.Summary.Text);
+                    Assert.Equal("Missing input file", detail.StdErrBox.Text);
+                    Assert.True(detail.StdErrBox.IsVisible);
+                    Assert.Equal(Visibility.Collapsed, detail.StandardOutput.Visibility);
+                    Assert.InRange(detail.StdErrBox.TranslatePoint(default, scroll).Y, 0, scroll.ActualHeight - detail.StdErrBox.ActualHeight);
+                    scroll.ScrollToBottom();
+                    await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    Assert.True(scroll.VerticalOffset > 0);
+                    grid.SelectedIndex = 1;
+                    await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    Assert.Equal(0, scroll.VerticalOffset);
+                    Assert.Equal("OK", detail.StdOutBox.Text);
+                    Assert.True(detail.StdOutBox.TranslatePoint(default, scroll).Y < detail.StdErrBox.TranslatePoint(default, scroll).Y);
+                }
+                finally { window.Close(); }
+            }
+            folder.Delete(true);
+        });
+    }
 }
