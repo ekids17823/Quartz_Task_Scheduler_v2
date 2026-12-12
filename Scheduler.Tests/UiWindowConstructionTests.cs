@@ -3245,4 +3245,45 @@ public sealed class UiWindowConstructionTests
             }
         });
     }
+
+    [Theory]
+    [InlineData(1280, 672)]
+    [InlineData(2048, 1104)]
+    public async Task u14_HistorySkipsAdvancedToggleAndKeepsPreference_OnSta(int width, int height)
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var directory = Directory.CreateTempSubdirectory();
+            var store = new UiSettingsStore(Path.Combine(directory.FullName, "ui-settings.json"));
+            var area = new Rect(0, 0, width, height);
+            var model = new AddJobViewModel(null, null, store);
+            var window = new AddJobWindow(model, store);
+            try
+            {
+                WindowPlacementHelper.ApplyWorkArea(window, new Rect(0, 0, 900, 780), area, area);
+                window.Show();
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                var toggle = (CheckBox)window.FindName("ShowAdvancedSettingsCheckBox");
+                foreach (var preference in new[] { true, false })
+                {
+                    model.ShowAdvancedSettings = preference;
+                    model.SelectedTabIndex = 4;
+                    window.UpdateLayout();
+                    Assert.Equal(Visibility.Hidden, toggle.Visibility);
+                    Assert.False(toggle.IsTabStop);
+                    Assert.True(((Button)window.FindName("HistoryCloseButton")).IsVisible);
+                    model.SelectedTabIndex = 3;
+                    window.UpdateLayout();
+                    Assert.True(toggle.IsVisible && toggle.IsTabStop);
+                    Assert.Equal(preference, toggle.IsChecked);
+                    Assert.Equal(preference, model.ShowAdvancedSettings);
+                }
+            }
+            finally
+            {
+                window.Close();
+                directory.Delete(true);
+            }
+        });
+    }
 }
