@@ -88,6 +88,7 @@ public static class LocalApiLauncher
             UseShellExecute = true
         };
 
-        return Process.Start(psi) != null;
+        using var process = Process.Start(psi);
+        return process != null;
     }
 }

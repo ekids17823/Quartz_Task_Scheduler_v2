@@ -570,6 +570,21 @@ public sealed partial class UiWindowConstructionTests
         finally { folder.Delete(true); }
     });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task b5b_ActionDisposesResponse(bool success)
+    {
+        using var content = new StringContent("test");
+        using var api = new SchedulerApiService(new HttpClient(new PreviewHandler(_ =>
+            Task.FromResult(new HttpResponseMessage(success ? System.Net.HttpStatusCode.OK :
+                System.Net.HttpStatusCode.BadRequest) { Content = content })))
+            { BaseAddress = new Uri("http://localhost:15296/") });
+        if (success) await api.TriggerJobAsync("G", "J");
+        else Assert.NotNull(await Record.ExceptionAsync(() => api.TriggerJobAsync("G", "J")));
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => content.ReadAsStringAsync());
+    }
+
     [Fact]
     public Task r9_EndpointRecovery_OnSta() => RunOnStaAsync(async () =>
     {

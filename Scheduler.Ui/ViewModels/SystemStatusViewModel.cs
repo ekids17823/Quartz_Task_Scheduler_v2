@@ -317,7 +317,7 @@ public partial class SystemStatusViewModel : ObservableObject
         try
         {
             Directory.CreateDirectory(BackupDirectory);
-            Process.Start(new ProcessStartInfo
+            using var process = Process.Start(new ProcessStartInfo
             {
                 FileName = BackupDirectory,
                 UseShellExecute = true

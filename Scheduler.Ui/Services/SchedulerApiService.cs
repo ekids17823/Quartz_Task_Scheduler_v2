@@ -178,7 +178,7 @@ public class SchedulerApiService : IDisposable
     public async Task CreateJobAsync(ScheduleRequest request, bool isCreateMode = false)
     {
         var path = isCreateMode ? "api/jobs?mode=create" : "api/jobs";
-        var response = await _httpClient.PostAsJsonAsync(path, request);
+        using var response = await _httpClient.PostAsJsonAsync(path, request);
         await EnsureSuccessAsync(response);
     }
 
@@ -219,25 +219,25 @@ public class SchedulerApiService : IDisposable
 
     public async Task TriggerJobAsync(string group, string name)
     {
-        var response = await _httpClient.PostAsync($"{BuildJobPath(group, name)}/trigger", null);
+        using var response = await _httpClient.PostAsync($"{BuildJobPath(group, name)}/trigger", null);
         await EnsureSuccessAsync(response);
     }
 
     public async Task PauseJobAsync(string group, string name)
     {
-        var response = await _httpClient.PostAsync($"{BuildJobPath(group, name)}/pause", null);
+        using var response = await _httpClient.PostAsync($"{BuildJobPath(group, name)}/pause", null);
         await EnsureSuccessAsync(response);
     }
 
     public async Task ResumeJobAsync(string group, string name)
     {
-        var response = await _httpClient.PostAsync($"{BuildJobPath(group, name)}/resume", null);
+        using var response = await _httpClient.PostAsync($"{BuildJobPath(group, name)}/resume", null);
         await EnsureSuccessAsync(response);
     }
 
     public async Task DeleteJobAsync(string group, string name)
     {
-        var response = await _httpClient.DeleteAsync(BuildJobPath(group, name));
+        using var response = await _httpClient.DeleteAsync(BuildJobPath(group, name));
         await EnsureSuccessAsync(response);
     }
 
@@ -254,7 +254,7 @@ public class SchedulerApiService : IDisposable
     public async Task<JobImportResult> ImportJobsAsync(JobExportPackage package, string mode = "overwrite", bool dryRun = false)
     {
         var url = $"api/jobs/import?mode={Uri.EscapeDataString(mode)}&dryRun={(dryRun ? "true" : "false")}";
-        var response = await _httpClient.PostAsJsonAsync(url, package);
+        using var response = await _httpClient.PostAsJsonAsync(url, package);
         await EnsureSuccessAsync(response);
         return await response.Content.ReadFromJsonAsync<JobImportResult>() ?? new JobImportResult();
     }
@@ -267,35 +267,35 @@ public class SchedulerApiService : IDisposable
 
     public async Task<List<WindowsTaskConversion>> ConvertWindowsTasksAsync(List<WindowsTaskConvertItem> items)
     {
-        var response = await _httpClient.PostAsJsonAsync("api/windows-tasks/convert", items);
+        using var response = await _httpClient.PostAsJsonAsync("api/windows-tasks/convert", items);
         await EnsureSuccessAsync(response);
         return await response.Content.ReadFromJsonAsync<List<WindowsTaskConversion>>() ?? new List<WindowsTaskConversion>();
     }
 
     public async Task<List<WindowsTaskConversion>> ConvertLocalWindowsTasksAsync(List<string> paths)
     {
-        var response = await _httpClient.PostAsJsonAsync("api/windows-tasks/convert-local", new ConvertLocalWindowsTasksRequest { Paths = paths });
+        using var response = await _httpClient.PostAsJsonAsync("api/windows-tasks/convert-local", new ConvertLocalWindowsTasksRequest { Paths = paths });
         await EnsureSuccessAsync(response);
         return await response.Content.ReadFromJsonAsync<List<WindowsTaskConversion>>() ?? new List<WindowsTaskConversion>();
     }
 
     public async Task<DisableWindowsTasksResponse> DisableLocalWindowsTasksAsync(List<string> paths)
     {
-        var response = await _httpClient.PostAsJsonAsync("api/windows-tasks/disable", new DisableWindowsTasksRequest { Paths = paths });
+        using var response = await _httpClient.PostAsJsonAsync("api/windows-tasks/disable", new DisableWindowsTasksRequest { Paths = paths });
         await EnsureSuccessAsync(response);
         return await response.Content.ReadFromJsonAsync<DisableWindowsTasksResponse>() ?? new DisableWindowsTasksResponse();
     }
 
     public async Task<TriggerPreviewResponse> PreviewTriggerAsync(TriggerPreviewRequest request)
     {
-        var response = await _httpClient.PostAsJsonAsync("api/triggers/preview", request);
+        using var response = await _httpClient.PostAsJsonAsync("api/triggers/preview", request);
         await EnsureSuccessAsync(response);
         return await response.Content.ReadFromJsonAsync<TriggerPreviewResponse>() ?? new TriggerPreviewResponse();
     }
 
     public async Task InterruptJobAsync(string group, string name)
     {
-        var response = await _httpClient.PostAsync($"{BuildJobPath(group, name)}/interrupt", null);
+        using var response = await _httpClient.PostAsync($"{BuildJobPath(group, name)}/interrupt", null);
         await EnsureSuccessAsync(response);
     }
 
