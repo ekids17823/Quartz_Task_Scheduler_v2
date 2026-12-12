@@ -144,7 +144,7 @@
 |4|U-13 設定分頁分組|完成 `516e106`|`u13_RetryDelayAndAdvancedValuesSurviveToggle_OnSta`||
 |4|U-14 歷程頁隱藏進階開關|完成 `fc5bf43`|`u14_HistorySkipsAdvancedToggleAndKeepsPreference_OnSta`||
 |4|U-15 Esc 取消一致|完成 `f8e487d`|`u15_EscapeClosesCalendarBeforeDialog_OnSta`||
-|4|U-16 執行紀錄查詢合併按鈕|進行中|||
+|4|U-16 執行紀錄查詢合併按鈕|完成 `fa2f024`|`u16_SearchShortcutsShareQueryAndPaging_OnSta`||
 |4|U-17 管理記錄標題與選取|未開始|||
 |5|U-19 系統狀態動作按鈕|未開始|||
 |5|U-20 Windows 匯入主次按鈕|未開始|||
