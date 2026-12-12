@@ -317,7 +317,7 @@
 
 ## 11　第 8 輪：U-18 時間軸點選與 U-22 時間格式（由實作者更新）
 
-整體狀態：進行中
+整體狀態：全部完成
 
 ### 11.1　擁有者決定（2026-12-13）
 
@@ -337,4 +337,4 @@ U-18、U-22 依第 2 節建議施作。U-22 接受觸發摘要不再與 Windows 
 |---|---|---|---|---|
 |U-18|完成|`844d1c4`|u18_NearestAndDensePoints_OnSta、u18_KeyboardAndAutomation_OnSta|建置 0 警告、0 錯誤，U-18 與 A14 共 7 項通過。|
 |U-22|完成|`db9e1f6`|u22_TriggerSummary、u22_StartupAndCustom、u22_LocalTimeAndDescriptions、u22_TimePicker_OnSta、u22_LogSorting_OnSta、u22_NoMeridiemFormats|建置 0 警告、0 錯誤，相關測試 43 項通過。|
-|D|進行中||||
+|D|完成|`b29cc12`|d_Round8TimelineAndTimeFormats|建置 0 警告、0 錯誤，文件測試 7 項通過。完整 dotnet test 共 398 項通過、0 失敗、0 略過。隔離耐久測試達標（埠 15386，50 個排程每 10 秒執行，持續 10 分鐘）。第 2～10 分鐘私有記憶體 79.2 → 83.5 MB（+4.3 MB），Handle 623、805、778、765、711，未持續成長。事件 201 共 2,991 筆（每排程 59～60 筆），資料庫鎖定錯誤 0 次。測試 API 已停止，暫存目錄已刪除。|
