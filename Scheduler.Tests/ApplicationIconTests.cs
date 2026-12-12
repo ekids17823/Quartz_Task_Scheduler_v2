@@ -91,69 +91,36 @@ public sealed class ApplicationIconTests
         }
     }
 
-    private static string CandidateFile(string name) =>
-        Path.Combine(FindRepoRoot(), "assets", "icons", "candidates", name);
-
-    [Theory]
-    [InlineData("A")]
-    [InlineData("B")]
-    [InlineData("C")]
-    public void n1_SvgPair_HasOneReplaceableApiBadge(string family)
+    [Fact]
+    public void n2_Clock_HasSeparatedBlueBadgeAt16px()
     {
-        XNamespace svg = "http://www.w3.org/2000/svg";
-        var ui = XElement.Load(CandidateFile($"{family}-ui.svg"));
-        var api = XElement.Load(CandidateFile($"{family}-api.svg"));
-        foreach (var icon in new[] { ui, api })
-        {
-            Assert.Equal(svg + "svg", icon.Name);
-            Assert.Equal("0 0 16 16", (string?)icon.Attribute("viewBox"));
-            Assert.NotEmpty(icon.Elements(svg + "path"));
-            Assert.All(icon.Descendants(), e =>
-                Assert.Contains(e.Name.LocalName, new[] { "path", "circle", "rect" }));
-        }
-
-        Assert.DoesNotContain(ui.Descendants(), IsBadge);
-        var badge = Assert.Single(api.Descendants(), IsBadge);
-        Assert.Equal(svg + "circle", badge.Name);
-        Assert.Equal("3", (string?)badge.Attribute("r"));
-        Assert.Equal(Palette()["藍"], (string?)badge.Attribute("fill"));
-
-        static bool IsBadge(XElement e) => (string?)e.Attribute("id") == "accent";
+        var dir = Path.Combine(FindRepoRoot(), "assets", "icons");
+        using var api = new System.Drawing.Icon(Path.Combine(dir, "scheduler-api.ico"), 16, 16);
+        using var pixels = api.ToBitmap();
+        Assert.Equal(16, pixels.Width);
+        Assert.True(pixels.GetPixel(8, 11).R > 210);
+        Assert.True(pixels.GetPixel(11, 8).R > 210);
+        var blue = Scheduler.Core.Constants.InstanceColors.Palette["藍"];
+        Assert.Equal(System.Drawing.ColorTranslator.FromHtml(blue).ToArgb(), pixels.GetPixel(11, 11).ToArgb());
+        Assert.True(pixels.GetPixel(11, 11).G - pixels.GetPixel(4, 6).G > 40);
+        var svg = XElement.Load(Path.Combine(dir, "scheduler-api.svg"));
+        Assert.Equal(blue, (string?)Assert.Single(svg.Elements(), e => (string?)e.Attribute("id") == "accent").Attribute("fill"));
     }
 
-    private static Dictionary<string, string> Palette() =>
-        System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(
-            File.ReadAllText(CandidateFile("palette.json")))!;
-
     [Fact]
-    public void n1_Preview_ShowsSixAccentsOnBothBackgrounds()
+    public void n2_Palette_ContrastsAgainstBothTaskbars()
     {
-        var palette = Palette();
+        var palette = Scheduler.Core.Constants.InstanceColors.Palette;
         Assert.Equal(new[] { "藍", "綠", "紫", "紅", "橘", "青灰" }, palette.Keys.ToArray());
         var colors = palette.Values.Select(System.Drawing.ColorTranslator.FromHtml).ToArray();
         Assert.Equal(6, colors.Select(c => c.ToArgb()).Distinct().Count());
 
-        using var preview = new System.Drawing.Bitmap(CandidateFile("candidates.png"));
-        Assert.Equal(1920, preview.Width);
-        Assert.Equal(1320, preview.Height);
-        foreach (var left in new[] { 0, 960 })
+        foreach (var background in new[] { System.Drawing.Color.White, System.Drawing.Color.FromArgb(32,32,32) })
+        foreach (var color in colors)
         {
-            var background = preview.GetPixel(left, 0);
-            Assert.Equal(left == 0 ? 0xFFFFFF : 0x202020, background.ToArgb() & 0xFFFFFF);
-            for (int i = 0; i < colors.Length; i++)
-            {
-                var a = Luminance(colors[i]) + 0.05;
-                var b = Luminance(background) + 0.05;
-                Assert.True(Math.Max(a, b) / Math.Min(a, b) >= 3);
-
-                // The badge center is one quarter of the icon width below and right of center.
-                foreach (var row in new[] { 0, 440, 880 })
-                foreach (var (size, y) in new[] { (16, 392), (32, 352) })
-                {
-                    var pixel = preview.GetPixel(left + 628 + i * 56 + size / 4, row + y + size / 4);
-                    Assert.Equal(colors[i].ToArgb(), pixel.ToArgb());
-                }
-            }
+            var a = Luminance(color) + 0.05;
+            var b = Luminance(background) + 0.05;
+            Assert.True(Math.Max(a, b) / Math.Min(a, b) >= 3);
         }
 
         static double Luminance(System.Drawing.Color c)
@@ -162,30 +129,6 @@ public sealed class ApplicationIconTests
                 v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
 
             return 0.2126 * Linear(c.R / 255d) + 0.7152 * Linear(c.G / 255d) + 0.0722 * Linear(c.B / 255d);
-        }
-    }
-
-    [Fact]
-    public void n1_Preview_HasFiveSizesForEachPair()
-    {
-        using var preview = new System.Drawing.Bitmap(CandidateFile("candidates.png"));
-        var blue = System.Drawing.ColorTranslator.FromHtml(Palette()["藍"]).ToArgb();
-        // Centers of the UI samples in each panel. API is beside the large sample
-        // and below each of the small ones.
-        var samples = new[] { (256, 160, 222), (16, 680, 152), (24, 752, 152),
-                              (32, 824, 152), (48, 896, 152) };
-        foreach (var left in new[] { 0, 960 })
-        foreach (var row in new[] { 0, 440, 880 })
-        foreach (var (size, x, y) in samples)
-        {
-            var background = preview.GetPixel(left, row).ToArgb();
-            var offset = size / 4;
-            int ui = preview.GetPixel(left + x + offset, row + y + offset).ToArgb();
-            Assert.NotEqual(background, ui);
-            Assert.NotEqual(blue, ui);
-            int apiX = left + x + (size == 256 ? 288 : 0);
-            int apiY = row + y + (size == 256 ? 0 : 72);
-            Assert.Equal(blue, preview.GetPixel(apiX + offset, apiY + offset).ToArgb());
         }
     }
 

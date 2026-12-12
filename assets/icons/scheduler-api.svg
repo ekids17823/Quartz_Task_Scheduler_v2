@@ -1,27 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
-  <defs>
-    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#2563EB"/>
-      <stop offset="100%" stop-color="#1E3A8A"/>
-    </linearGradient>
-  </defs>
-  <!-- 主底板：高對比深藍圓角徽章 + 淺/深背景皆清晰之外框 -->
-  <rect x="14" y="14" width="228" height="228" rx="52" fill="url(#bgGrad)" stroke="#0F172A" stroke-width="8"/>
-  <rect x="20" y="20" width="216" height="216" rx="46" fill="none" stroke="#93C5FD" stroke-opacity="0.45" stroke-width="4"/>
-  <!-- 時鐘外環 -->
-  <circle cx="122" cy="122" r="70" fill="#1E40AF" stroke="#FFFFFF" stroke-width="18"/>
-  <!-- 指針 -->
-  <line x1="122" y1="122" x2="122" y2="78" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round"/>
-  <line x1="122" y1="122" x2="156" y2="138" stroke="#93C5FD" stroke-width="16" stroke-linecap="round"/>
-  <circle cx="122" cy="122" r="11" fill="#FFFFFF"/>
-  <!-- API 徽章：琥珀橘齒輪 -->
-  <circle cx="192" cy="192" r="48" fill="#F59E0B" stroke="#FFFFFF" stroke-width="10"/>
-  <circle cx="192" cy="192" r="53" fill="none" stroke="#0F172A" stroke-width="3"/>
-  <g transform="translate(192,192)" fill="#FFFFFF">
-    <rect x="-6" y="-29" width="12" height="58" rx="3"/>
-    <rect x="-6" y="-29" width="12" height="58" rx="3" transform="rotate(60)"/>
-    <rect x="-6" y="-29" width="12" height="58" rx="3" transform="rotate(120)"/>
-    <circle cx="0" cy="0" r="19"/>
-    <circle cx="0" cy="0" r="8" fill="#F59E0B"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="256" height="256">
+  <circle cx="8" cy="8" r="7.5" fill="#365FE1"/>
+  <path d="M8 .5A7.5 7.5 0 0 1 15.5 8H13A5 5 0 0 0 8 3Z" fill="#60E6DA"/>
+  <path d="M8 4.75V8L5.25 9.75" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="11.825" cy="11.825" r="4.175" fill="#FFFFFF"/>
+  <circle id="accent" cx="12" cy="12" r="3" fill="#0095D9"/>
 </svg>

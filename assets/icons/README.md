@@ -2,9 +2,9 @@
 
 本目錄存放原創設計之 UI 與 API 應用程式圖示，未引用任何需授權之外部素材、圖庫或字型：
 
-- `scheduler-ui.svg` / `scheduler-ui.ico`：深藍時鐘主圖形搭配右下角鮮綠播放符號，用於 `Scheduler.Ui.exe` 與所有 UI 視窗。
-- `scheduler-api.svg` / `scheduler-api.ico`：同系列深藍時鐘主圖形搭配右下角琥珀橘齒輪符號，用於 `Scheduler.Api.exe` 與通知區域圖示。
-- `preview.png`：16、32、48、256 px 於白色（`#FFFFFF`）與深灰（`#202020`）背景之對照圖。
+- `scheduler-ui.svg` / `scheduler-ui.ico`：藍色時鐘搭配薄荷色弧線，用於 `Scheduler.Ui.exe` 與所有 UI 視窗。
+- `scheduler-api.svg` / `scheduler-api.ico`：同款時鐘右下方加上白環與亮藍角標，用於 `Scheduler.Api.exe` 與通知區域圖示。
+- `preview.png`：16、24、32、48、256 px 於白色（`#FFFFFF`）與深灰（`#202020`）背景之對照圖。
 
 ## 重新產生圖示
 
