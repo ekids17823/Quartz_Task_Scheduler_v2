@@ -20,6 +20,19 @@ namespace Scheduler.Tests;
 
 public sealed partial class UiWindowConstructionTests
 {
+    [Theory]
+    [InlineData("Interval", null)]
+    [InlineData("Daily", "0 0 9 * * ?")]
+    [InlineData("OneTime", null)]
+    public void c3a_KeepDescription_OnSta(string type, string? cron) => RunOnSta(() =>
+    {
+        using var api = new SchedulerApiService("http://127.0.0.1:1/");
+        var original = new TriggerDto { UiTabType = type, CronExpression = cron,
+            Description = "第二個觸發程序", RepeatInterval = type == "Interval" ? 5 : null };
+        var vm = new EditTriggerViewModel(original, api);
+        Assert.Equal(original.Description, vm.ToDto().Description);
+    });
+
     [Fact]
     public void s10_NineResults_OnSta() => RunOnSta(() =>
     {

@@ -666,6 +666,7 @@ public partial class EditTriggerViewModel : ObservableObject
             {
                 TriggerName = _original.TriggerName,
                 TriggerGroup = _original.TriggerGroup,
+                Description = _original.Description,
                 StartAt = start,
                 EndAt = end,
                 RepeatInterval = IntervalValue,
@@ -683,6 +684,7 @@ public partial class EditTriggerViewModel : ObservableObject
         {
             TriggerName = _original.TriggerName,
             TriggerGroup = _original.TriggerGroup,
+            Description = _original.Description,
             StartAt = start,
             EndAt = end,
             RepeatInterval = IsRepeating ? Math.Max(1, RepeatInterval) : null,
