@@ -108,7 +108,12 @@ public sealed class WindowsTaskDisableTests
                     ImportedCount = 1,
                     SkippedCount = 1,
                     FailedCount = 0,
-                    ImportedJobs = { "Ops/TaskOne" }
+                    ImportedJobs = { "Ops/TaskOne" },
+                    Details =
+                    {
+                        new JobImportDetail { JobKey = "Ops/TaskOne", Action = "新增" },
+                        new JobImportDetail { JobKey = "Ops/TaskOne", Action = "略過" }
+                    }
                 });
             }
 
@@ -141,7 +146,7 @@ public sealed class WindowsTaskDisableTests
         {
             vm.PreviewItems.Clear();
             vm.PreviewItems.Add(CreateSelectedPreviewItem(@"\Ops\TaskOne", "Ops", "TaskOne"));
-            vm.PreviewItems.Add(CreateSelectedPreviewItem(@"\Ops\TaskSkipped", "Ops", "TaskSkipped"));
+            vm.PreviewItems.Add(CreateSelectedPreviewItem(@"\Ops\TaskSkipped", "Ops", "TaskOne"));
         }
 
         // 1. 預設不勾選：絕不呼叫 /disable

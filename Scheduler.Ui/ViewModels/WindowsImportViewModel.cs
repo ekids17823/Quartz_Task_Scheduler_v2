@@ -416,12 +416,12 @@ public partial class WindowsImportViewModel : ObservableObject
             DisableWindowsTasksResponse? disableResult = null;
             if (IsLocalSourceTabSelected && DisableOriginalWindowsTasks && finalResult.ImportedJobs.Count > 0)
             {
-                var importedKeySet = new HashSet<string>(finalResult.ImportedJobs, StringComparer.OrdinalIgnoreCase);
-                var pathsToDisable = selectedItems
-                    .Where(item => item.Request != null
-                        && importedKeySet.Contains($"{item.Request.JobGroup}/{item.Request.JobName}")
-                        && !string.IsNullOrWhiteSpace(item.SourcePath))
-                    .Select(item => item.SourcePath.Trim())
+                var pathsToDisable = selectedItems.Zip(finalResult.Details)
+                    .Where(pair => pair.Second.Action is "新增" or "覆蓋"
+                        && string.Equals(pair.Second.JobKey,
+                            $"{pair.First.GroupDisplay}/{pair.First.NameDisplay}", StringComparison.Ordinal)
+                        && !string.IsNullOrWhiteSpace(pair.First.SourcePath))
+                    .Select(pair => pair.First.SourcePath.Trim())
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList();
 
