@@ -1,3 +1,4 @@
+using System;
 using System.Windows;
 using Scheduler.Core.Models;
 using Scheduler.Ui.Services;
@@ -81,9 +82,16 @@ public partial class AddJobWindow : FluentWindow
     private static System.Windows.MessageBoxResult PromptSaveChanges(Window owner)
     {
         var result = System.Windows.MessageBoxResult.Cancel;
+        var prompt = CreateSaveChangesPrompt(value => result = value);
+        prompt.Owner = owner;
+        prompt.ShowDialog();
+        return result;
+    }
+
+    internal static Window CreateSaveChangesPrompt(Action<System.Windows.MessageBoxResult> complete)
+    {
         var prompt = new Window
         {
-            Owner = owner,
             Title = "儲存變更",
             Width = 340,
             Height = 150,
@@ -112,13 +120,13 @@ public partial class AddJobWindow : FluentWindow
         System.Windows.Controls.Grid.SetRow(buttons, 1);
 
         var saveBtn = new Wpf.Ui.Controls.Button { Content = "儲存", Appearance = ControlAppearance.Primary, Width = 76, Margin = new Thickness(0, 0, 8, 0) };
-        saveBtn.Click += (_, _) => { result = System.Windows.MessageBoxResult.Yes; prompt.Close(); };
+        saveBtn.Click += (_, _) => { complete(System.Windows.MessageBoxResult.Yes); prompt.Close(); };
 
         var discardBtn = new Wpf.Ui.Controls.Button { Content = "不儲存", Width = 76, Margin = new Thickness(0, 0, 8, 0) };
-        discardBtn.Click += (_, _) => { result = System.Windows.MessageBoxResult.No; prompt.Close(); };
+        discardBtn.Click += (_, _) => { complete(System.Windows.MessageBoxResult.No); prompt.Close(); };
 
         var cancelBtn = new Wpf.Ui.Controls.Button { Content = "取消", Width = 76 };
-        cancelBtn.Click += (_, _) => { result = System.Windows.MessageBoxResult.Cancel; prompt.Close(); };
+        cancelBtn.Click += (_, _) => { complete(System.Windows.MessageBoxResult.Cancel); prompt.Close(); };
 
         buttons.Children.Add(saveBtn);
         buttons.Children.Add(discardBtn);
@@ -126,7 +134,6 @@ public partial class AddJobWindow : FluentWindow
         root.Children.Add(buttons);
 
         prompt.Content = root;
-        prompt.ShowDialog();
-        return result;
+        return prompt;
     }
 }

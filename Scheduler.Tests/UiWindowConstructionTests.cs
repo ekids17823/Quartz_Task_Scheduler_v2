@@ -2089,6 +2089,26 @@ public sealed class UiWindowConstructionTests
         });
     }
 
+    [Fact]
+    public void B14_SaveChangesPrompt_ConstructsAndOffersAllThreeChoicesOnSta()
+    {
+        RunOnSta(() =>
+        {
+            var window = AddJobWindow.CreateSaveChangesPrompt(_ => { });
+            try
+            {
+                var grid = Assert.IsType<Grid>(window.Content);
+                var controls = Assert.Single(grid.Children.OfType<StackPanel>());
+                var buttons = controls.Children.OfType<Wpf.Ui.Controls.Button>().ToArray();
+                Assert.Equal(new[] { "儲存", "不儲存", "取消" }, buttons.Select(button => button.Content?.ToString()));
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))
