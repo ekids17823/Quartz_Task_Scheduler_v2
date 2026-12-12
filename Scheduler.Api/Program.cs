@@ -85,7 +85,8 @@ if (OperatingSystem.IsWindows() && !isTestHost && !builder.Environment.IsEnviron
 }
 if (builder.Configuration.GetValue("ScheduleExecutionFileLog:Enabled", true))
 {
-    builder.Logging.AddProvider(new ScheduleExecutionFileLoggerProvider(builder.Configuration, builder.Environment.ContentRootPath));
+    builder.Services.AddSingleton<ILoggerProvider>(sp => new ScheduleExecutionFileLoggerProvider(
+        sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<IHostEnvironment>().ContentRootPath));
 }
 if (OperatingSystem.IsWindows() && !isTestHost && !builder.Environment.IsEnvironment("Testing"))
 {

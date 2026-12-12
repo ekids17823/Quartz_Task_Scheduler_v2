@@ -9,6 +9,35 @@ namespace Scheduler.Tests;
 public sealed class SingleInstanceGuardTests
 {
     [Fact]
+    public void c4b_HostReleasesFileLogger()
+    {
+        string path;
+        using (var host = new JobsApiIntegrationFixture())
+        {
+            path = Directory.GetCurrentDirectory();
+            var logger = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
+                .GetRequiredService<ILoggerFactory>(host.Services).CreateLogger("Scheduler.Tests.Shutdown");
+            logger.LogError("shutdown probe");
+            Assert.True(SpinWait.SpinUntil(() => Directory.GetFiles(path, "schedule-execution-*.log",
+                SearchOption.AllDirectories).Length > 0, TimeSpan.FromSeconds(5)));
+        }
+        if (!Directory.Exists(path)) return;
+        foreach (var file in Directory.GetFiles(path, "schedule-execution-*.log", SearchOption.AllDirectories))
+        {
+            Assert.True(SpinWait.SpinUntil(() =>
+            {
+                try
+                {
+                    using var stream = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None);
+                    return true;
+                }
+                catch (FileNotFoundException) { return true; }
+                catch (IOException) { return false; }
+            }, TimeSpan.FromSeconds(5)));
+        }
+    }
+
+    [Fact]
     public void N01_SingleInstanceMutex_SecondAcquireFailsAndWritesLog()
     {
         var dir = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
