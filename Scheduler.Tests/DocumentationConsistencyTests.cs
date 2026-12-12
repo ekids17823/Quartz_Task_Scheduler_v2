@@ -12,6 +12,25 @@ namespace Scheduler.Tests;
 /// </summary>
 public class DocumentationConsistencyTests
 {
+    [Theory]
+    [InlineData("01_前端使用者操作手冊.md")]
+    [InlineData("09_版本更新說明.md")]
+    public void d9_SummaryExamples(string file)
+    {
+        var text = File.ReadAllText(Path.Combine(FindRepoRoot(), "docs", file));
+        foreach (var (fields, label) in new[]
+        {
+            ("? * MON-FRI", "星期一至星期五"), ("? * 2-6", "星期一至星期五"),
+            ("? * MON,WED,FRI", "星期一、星期三、星期五"), ("? * 1-7", "每天"),
+            ("1 JAN-MAR ?", "一月至三月")
+        })
+        {
+            var dto = new Scheduler.Core.Models.TriggerDto { CronExpression = $"0 30 7 {fields}" };
+            Assert.Contains(label, dto.HumanDescription);
+            Assert.Contains($"「{label}」", text);
+        }
+    }
+
     private static string FindRepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

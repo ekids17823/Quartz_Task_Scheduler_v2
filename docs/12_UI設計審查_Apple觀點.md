@@ -376,5 +376,5 @@ Cron 星期欄位可寫範圍（`MON-FRI`、`2-6`）或混合（`MON-WED,FRI`）
 |編號|狀態|commit|測試|備註|
 |---|---|---|---|---|
 |W-1|完成|9db0eb1|w1_Parse、w1_EditorRoundTrip_OnSta、w1_NextFire|17/17，跨週依 Quartz 循環展開|
-|W-2|進行中||||
-|D|未開始||||
+|W-2|完成|7734897|w2_ChineseSummary、w2_CustomSummary|含 U-22 與管理記錄回歸 28/28|
+|D|進行中||||
