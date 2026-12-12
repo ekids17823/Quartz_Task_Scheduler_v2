@@ -1,3 +1,5 @@
+using System.Net.Http;
+using System.Net.Http.Json;
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
@@ -2768,5 +2770,68 @@ public sealed class UiWindowConstructionTests
             }
         }
         return null;
+    }
+
+    private sealed class PreviewHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+            => respond(request);
+    }
+
+    [Theory]
+    [InlineData(1280, 672)]
+    [InlineData(2048, 1104)]
+    public async Task u5_MondayPreviewShowsFirstDateOnce_OnSta(int width, int height)
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var reply = new TaskCompletionSource<HttpResponseMessage>();
+            int calls = 0;
+            using var api = new SchedulerApiService(new HttpClient(new PreviewHandler(_ =>
+            {
+                calls++;
+                return reply.Task;
+            })) { BaseAddress = new Uri("http://localhost/") });
+            var folder = Directory.CreateTempSubdirectory();
+            var store = new UiSettingsStore(Path.Combine(folder.FullName, "prefs.json"));
+            var vm = new EditTriggerViewModel(null, api, store)
+                { IsOneTime = false, IsWeekly = true, WeekMon = true, ShowAdvancedSettings = true };
+            var window = new EditTriggerWindow(vm);
+            try
+            {
+                var area = new Rect(0, 0, width, height);
+                WindowPlacementHelper.ApplyWorkArea(window, new Rect(0, 0, 840, 760), area, area);
+                window.Show();
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                var button = (Button)window.FindName("PreviewButton");
+                var save = (Button)window.FindName("SaveButton");
+                var before = save.TranslatePoint(default, window);
+                var pending = vm.PreviewCommand.ExecuteAsync(null);
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                Assert.False(button.IsEnabled);
+                Assert.False(vm.PreviewCommand.CanExecute(null));
+                Assert.Equal("預覽中…", ((TextBlock)button.Content).Text);
+                Assert.Equal(1, calls);
+                var monday = new DateTime(2030, 1, 7, 9, 0, 0);
+                reply.SetResult(new HttpResponseMessage
+                {
+                    Content = JsonContent.Create(new TriggerPreviewResponse
+                    {
+                        NextFireTimesLocal = Enumerable.Range(0, 10).Select(i => monday.AddDays(i * 7)).ToList()
+                    })
+                });
+                await pending;
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                var scroll = (ScrollViewer)window.FindName("TriggerEditorScroll");
+                var list = (ListBox)window.FindName("PreviewList");
+                var first = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(0);
+                Assert.Equal("2030/01/07 09:00:00", first.Content);
+                Assert.InRange(first.TranslatePoint(default, scroll).Y, -1, scroll.ActualHeight - first.ActualHeight + 1);
+                Assert.Equal(before, save.TranslatePoint(default, window));
+                Assert.True(button.IsEnabled);
+                Assert.True(button.IsFocused);
+            }
+            finally { window.Close(); folder.Delete(true); }
+        });
     }
 }

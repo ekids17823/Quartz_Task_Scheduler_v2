@@ -337,6 +337,8 @@ public partial class EditTriggerViewModel : ObservableObject
         }
     }
 
+    internal void RevealAdvancedSettings() => SetShowAdvancedSettingsSilent(true);
+
     private void SetShowAdvancedSettingsSilent(bool value)
     {
         _suppressAdvancedPrefSave = true;
@@ -614,25 +616,40 @@ public partial class EditTriggerViewModel : ObservableObject
         };
     }
 
-    public string? ValidateInput()
+    public string? ValidateInput() => ValidateInput(out _);
+
+    internal event Action<string>? InvalidField;
+    internal event Action? PreviewReady;
+
+    private string? ValidateInput(out string field)
     {
+        field = string.Empty;
         if (IsOnStartup)
         {
             if (StartupDelaySeconds < 0 || StartupDelaySeconds > 3600)
             {
+                field = nameof(StartupDelaySeconds);
                 return "API 啟動延遲秒數必須介於 0 至 3600 秒之間。";
             }
 
             return null;
         }
 
+        if (!IsStartTimeValid || (HasEndDate && !IsEndTimeValid))
+        {
+            field = !IsStartTimeValid ? nameof(StartAtTimeString) : nameof(EndAtTimeString);
+            return !IsStartTimeValid ? "請設定有效的開始日期與時間。" : "請設定有效的到期日期與時間。";
+        }
+
         if (IsInterval && IntervalValue < 1)
         {
+            field = nameof(IntervalValue);
             return "定期循環的間隔數值必須大於或等於 1。";
         }
 
         if (IsDaily && DailyInterval < 1)
         {
+            field = nameof(DailyInterval);
             return "每天的間隔天數必須大於或等於 1。";
         }
 
@@ -640,11 +657,13 @@ public partial class EditTriggerViewModel : ObservableObject
         {
             if (WeeklyInterval < 1)
             {
+                field = nameof(WeeklyInterval);
                 return "每週的間隔週數必須大於或等於 1。";
             }
 
             if (!(WeekSun || WeekMon || WeekTue || WeekWed || WeekThu || WeekFri || WeekSat))
             {
+                field = nameof(WeekSun);
                 return "每週排程至少須選取一個星期。";
             }
         }
@@ -653,6 +672,7 @@ public partial class EditTriggerViewModel : ObservableObject
         {
             if (!MonthsList.Any(m => m.IsSelected))
             {
+                field = nameof(MonthsList);
                 return "每月排程至少須選取一個月份。";
             }
 
@@ -661,11 +681,13 @@ public partial class EditTriggerViewModel : ObservableObject
                 var selectedDays = MonthDaysList.Where(d => d.IsSelected).ToList();
                 if (selectedDays.Count == 0)
                 {
+                    field = nameof(MonthDaysList);
                     return "每月「天」模式至少須選取一個日期。";
                 }
 
                 if (selectedDays.Any(d => d.Value == "L") && selectedDays.Count > 1)
                 {
+                    field = nameof(MonthDaysList);
                     return "每月日期選取「最後」時，不可同時選取其他日期。";
                 }
             }
@@ -675,11 +697,13 @@ public partial class EditTriggerViewModel : ObservableObject
         {
             if (RepeatInterval < 1)
             {
+                field = nameof(RepeatInterval);
                 return "重複工作間隔必須大於或等於 1。";
             }
 
             if (HasRepeatDuration && RepeatDuration < 1)
             {
+                field = nameof(RepeatDuration);
                 return "持續時間必須大於或等於 1。";
             }
         }
@@ -688,11 +712,13 @@ public partial class EditTriggerViewModel : ObservableObject
         {
             if (!StartAtDate.HasValue || !TimeSpan.TryParse(StartAtTimeString, out var startTime))
             {
+                field = nameof(StartAtDate);
                 return "請設定有效的開始日期與時間。";
             }
 
             if (!EndAtDate.HasValue || !TimeSpan.TryParse(EndAtTimeString, out var endTime))
             {
+                field = nameof(EndAtDate);
                 return "請設定有效的到期日期與時間。";
             }
 
@@ -700,6 +726,7 @@ public partial class EditTriggerViewModel : ObservableObject
             var end = new DateTimeOffset(EndAtDate.Value.Date.Add(endTime));
             if (end <= start)
             {
+                field = nameof(EndAtDate);
                 return "到期時間必須晚於開始時間。";
             }
         }
@@ -711,10 +738,11 @@ public partial class EditTriggerViewModel : ObservableObject
     private async Task PreviewAsync()
     {
         FlushActiveControlBindings();
-        var error = ValidateInput();
+        var error = ValidateInput(out var field);
         if (error != null)
         {
             MessageBox.Show(error, "設定無效", MessageBoxButton.OK, MessageBoxImage.Warning);
+            InvalidField?.Invoke(field);
             return;
         }
 
@@ -731,6 +759,7 @@ public partial class EditTriggerViewModel : ObservableObject
             {
                 PreviewTimes.Add(dt.ToString("yyyy/MM/dd HH:mm:ss"));
             }
+            PreviewReady?.Invoke();
         }
         catch (Exception ex)
         {
@@ -742,10 +771,11 @@ public partial class EditTriggerViewModel : ObservableObject
     private void Save(Window window)
     {
         FlushActiveControlBindings();
-        var error = ValidateInput();
+        var error = ValidateInput(out var field);
         if (error != null)
         {
             MessageBox.Show(error, "設定無效", MessageBoxButton.OK, MessageBoxImage.Warning);
+            InvalidField?.Invoke(field);
             return;
         }
 

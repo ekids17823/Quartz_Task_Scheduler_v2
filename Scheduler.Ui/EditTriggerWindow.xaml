@@ -90,7 +90,7 @@
                         <StackPanel Visibility="{Binding IsOnStartup, Converter={StaticResource BoolToVis}}">
                             <StackPanel Orientation="Horizontal" Height="45" Margin="0,0,0,0">
                                 <TextBlock Text="延遲" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                <TextBox Text="{Binding StartupDelaySeconds, UpdateSourceTrigger=PropertyChanged}" Width="60" Margin="0,0,8,0"/>
+                                <TextBox x:Name="StartupDelaySecondsBox" Text="{Binding StartupDelaySeconds, UpdateSourceTrigger=PropertyChanged}" Width="60" Margin="0,0,8,0"/>
                                 <TextBlock Text="秒" VerticalAlignment="Center"/>
                             </StackPanel>
                         </StackPanel>
@@ -99,7 +99,7 @@
                         <StackPanel Visibility="{Binding IsInterval, Converter={StaticResource BoolToVis}}">
                             <StackPanel Orientation="Horizontal" Height="45" Margin="0,0,0,0">
                                 <TextBlock Text="每隔(C): " VerticalAlignment="Center" Width="60"/>
-                                <TextBox Text="{Binding IntervalValue}" Width="50" Margin="0,0,10,0"/>
+                                <TextBox x:Name="IntervalValueBox" Text="{Binding IntervalValue}" Width="50" Margin="0,0,10,0"/>
                                 <ComboBox SelectedIndex="{Binding IntervalUnitIndex}" Width="80">
                                     <ComboBoxItem Content="分鐘"/>
                                     <ComboBoxItem Content="小時"/>
@@ -112,7 +112,7 @@
                         <StackPanel Visibility="{Binding IsDaily, Converter={StaticResource BoolToVis}}">
                             <StackPanel Orientation="Horizontal" Height="45" Margin="0,0,0,0">
                                 <TextBlock Text="每隔(C): " VerticalAlignment="Center" Width="60"/>
-                                <TextBox Text="{Binding DailyInterval}" Width="50" Margin="0,0,10,0"/>
+                                <TextBox x:Name="DailyIntervalBox" Text="{Binding DailyInterval}" Width="50" Margin="0,0,10,0"/>
                                 <TextBlock Text="天" VerticalAlignment="Center"/>
                             </StackPanel>
                         </StackPanel>
@@ -121,11 +121,11 @@
                         <StackPanel Visibility="{Binding IsWeekly, Converter={StaticResource BoolToVis}}">
                             <StackPanel Orientation="Horizontal" Height="45" Margin="0,0,0,10">
                                 <TextBlock Text="每隔(C): " VerticalAlignment="Center" Width="60"/>
-                                <TextBox Text="{Binding WeeklyInterval}" Width="50" Margin="0,0,10,0"/>
+                                <TextBox x:Name="WeeklyIntervalBox" Text="{Binding WeeklyInterval}" Width="50" Margin="0,0,10,0"/>
                                 <TextBlock Text="星期 的:" VerticalAlignment="Center"/>
                             </StackPanel>
                             <WrapPanel>
-                                <CheckBox Content="星期日(U)" IsChecked="{Binding WeekSun}" Width="100" Margin="0,0,0,10"/>
+                                <CheckBox x:Name="SundayBox" Content="星期日(U)" IsChecked="{Binding WeekSun}" Width="100" Margin="0,0,0,10"/>
                                 <CheckBox Content="星期一(A)" IsChecked="{Binding WeekMon}" Width="100" Margin="0,0,0,10"/>
                                 <CheckBox Content="星期二(T)" IsChecked="{Binding WeekTue}" Width="100" Margin="0,0,0,10"/>
                                 <CheckBox Content="星期三(E)" IsChecked="{Binding WeekWed}" Width="100" Margin="0,0,0,10"/>
@@ -222,7 +222,7 @@
                 <!-- 每隔多久重複 -->
                 <StackPanel Orientation="Horizontal" Margin="0,5,0,10">
                     <CheckBox Content="重複工作每隔(P): " IsChecked="{Binding IsRepeating}" IsEnabled="{Binding CanUseAdvancedRepeat}" VerticalAlignment="Center" Width="180"/>
-                    <TextBox Text="{Binding RepeatInterval, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsRepeating}" Width="50" Margin="0,0,5,0"/>
+                    <TextBox x:Name="RepeatIntervalBox" Text="{Binding RepeatInterval, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsRepeating}" Width="50" Margin="0,0,5,0"/>
                     <ComboBox SelectedIndex="{Binding RepeatIntervalUnitIndex}" IsEnabled="{Binding IsRepeating}" Width="80">
                         <ComboBoxItem Content="分鐘"/>
                         <ComboBoxItem Content="小時"/>
@@ -231,7 +231,7 @@
                 
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                     <CheckBox Content="持續時間(D): " IsChecked="{Binding HasRepeatDuration}" IsEnabled="{Binding IsRepeating}" VerticalAlignment="Center" Width="180" Margin="20,0,0,0"/>
-                    <TextBox Text="{Binding RepeatDuration, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding HasRepeatDuration}" Width="50" Margin="0,0,5,0"/>
+                    <TextBox x:Name="RepeatDurationBox" Text="{Binding RepeatDuration, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding HasRepeatDuration}" Width="50" Margin="0,0,5,0"/>
                     <ComboBox SelectedIndex="{Binding RepeatDurationUnitIndex}" IsEnabled="{Binding HasRepeatDuration}" Width="80">
                         <ComboBoxItem Content="分鐘"/>
                         <ComboBoxItem Content="小時"/>
@@ -243,7 +243,7 @@
 
         <!-- 預覽未來 10 次 -->
         <GroupBox Grid.Row="3" Header="預覽未來 10 次執行時間" Padding="8" Margin="0,10,0,10">
-            <ListBox ItemsSource="{Binding PreviewTimes}" FontFamily="Consolas" FontSize="12"/>
+            <ListBox x:Name="PreviewList" ItemsSource="{Binding PreviewTimes}" FontFamily="Consolas" FontSize="12"/>
         </GroupBox>
 
         </Grid>
@@ -258,7 +258,20 @@
             <CheckBox x:Name="ShowAdvancedSettingsCheckBox" Grid.Column="0" Content="顯示進階設定"
                       IsChecked="{Binding ShowAdvancedSettings, Mode=TwoWay}" VerticalAlignment="Center"/>
             <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
-                <ui:Button Content="預覽未來 10 次" Command="{Binding PreviewCommand}" Margin="0,0,10,0"/>
+                <ui:Button x:Name="PreviewButton" Command="{Binding PreviewCommand}" Width="144" Margin="0,0,8,0">
+                    <TextBlock>
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Text" Value="預覽未來 10 次"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding PreviewCommand.IsRunning}" Value="True">
+                                        <Setter Property="Text" Value="預覽中…"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </ui:Button>
                 <ui:Button x:Name="SaveButton" Appearance="Primary" Content="確定" IsEnabled="{Binding CanSave}" Command="{Binding SaveCommand}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}" Width="100" Margin="0,0,10,0"/>
                 <ui:Button Content="取消" Click="Cancel_Click" Width="80"/>
             </StackPanel>

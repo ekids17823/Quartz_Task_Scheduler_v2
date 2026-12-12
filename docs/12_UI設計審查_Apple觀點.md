@@ -133,7 +133,7 @@
 |1|U-2 視窗標題顯示 host:port|完成 `8c7bdf9`|`u2_SameJobShowsEndpointInBothTitles_OnSta`||
 |1|U-4 選取數|完成 `0858a26`|`u4_SelectionAndActionCountsFollowFilterAndRefresh_OnSta`||
 |1|U-3 工具列換行與刪除位置|完成 `f3d75e6`|`u3_DeleteStaysGroupedAcrossSplitterChanges_OnSta`、`u3_EnterAndEscapeDeclineDeletion_OnSta`|完整 dotnet test：314 通過、0 失敗、0 略過。|
-|2|U-5 觸發預覽捲到首筆|未開始|||
+|2|U-5 觸發預覽捲到首筆|進行中|||
 |2|U-6 失敗事件詳情順序|未開始|||
 |2|U-7 JSON 預覽將匯入筆數|未開始|||
 |3|U-8 連線文字對比|未開始|||
