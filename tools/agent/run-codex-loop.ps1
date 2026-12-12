@@ -8,7 +8,7 @@
       5 小時用量 >= -Threshold 時，等到 resets_at 之後再開始；
       週用量 >= -WeeklyStop 時停止並說明原因。
   - 執行中額度用盡導致 codex 結束時，等到重置後以同一份 prompt 重新執行（prompt 會先處理未 commit 的半成品）。
-  - 進度檔出現「整體狀態：全部完成」時結束；出現「整體狀態：需要擁有者」時停止並顯示原因。
+  - 進度檔出現「整體狀態：全部完成」時結束；出現「整體狀態：需要擁有者」時停止並顯示原因；找不到「整體狀態：進行中」也停止（結束代碼 7），不空跑 codex。
   - 執行期間防止電腦進入睡眠。
 
 .EXAMPLE
@@ -58,18 +58,26 @@ function Set-KeepAwake([bool]$on) {
 }
 
 function Get-Usage {
-    $file = $UsageFile
-    if (-not $file) {
+    # 同一份紀錄可能同時有 limit_id=codex（含用量）與 limit_id=premium（primary 為 null）的 rate_limits；
+    # 額度用盡後的新紀錄甚至只有 premium。因此由新到舊逐檔、逐行往回找第一筆含有效 primary／secondary 的資料。
+    $pattern = '"primary":\{"used_percent":([\d.]+),"window_minutes":\d+,"resets_at":(\d+)\},"secondary":\{"used_percent":([\d.]+),"window_minutes":\d+,"resets_at":(\d+)'
+    if ($UsageFile) { $files = @($UsageFile) }
+    else {
         $root = Join-Path $env:USERPROFILE ".codex\sessions"
         if (-not (Test-Path $root)) { return $null }
-        $file = Get-ChildItem $root -Recurse -Filter *.jsonl | Sort-Object LastWriteTime -Descending |
-            Where-Object { Select-String -Path $_.FullName -Pattern '"rate_limits"' -Quiet } | Select-Object -First 1 -ExpandProperty FullName
+        $files = Get-ChildItem $root -Recurse -Filter *.jsonl | Sort-Object LastWriteTime -Descending | Select-Object -First 10 -ExpandProperty FullName
     }
-    if (-not $file -or -not (Test-Path $file)) { return $null }
-    $line = Select-String -Path $file -Pattern '"rate_limits"' | Select-Object -Last 1
-    if (-not $line) { return $null }
-    $m = [regex]::Match($line.Line, '"primary":\{"used_percent":([\d.]+),"window_minutes":\d+,"resets_at":(\d+)\},"secondary":\{"used_percent":([\d.]+),"window_minutes":\d+,"resets_at":(\d+)')
-    if (-not $m.Success) { return $null }
+    $m = $null
+    foreach ($file in $files) {
+        if (-not (Test-Path $file)) { continue }
+        $lines = @(Select-String -Path $file -Pattern '"rate_limits"')
+        for ($i = $lines.Count - 1; $i -ge 0 -and -not $m; $i--) {
+            $hit = [regex]::Match($lines[$i].Line, $pattern)
+            if ($hit.Success) { $m = $hit }
+        }
+        if ($m) { break }
+    }
+    if (-not $m) { return $null }
     [pscustomobject]@{
         Primary       = [double]$m.Groups[1].Value
         PrimaryReset  = [DateTimeOffset]::FromUnixTimeSeconds([long]$m.Groups[2].Value).LocalDateTime
@@ -151,6 +159,7 @@ try {
         $state = Get-State
         if ($state -eq "全部完成") { Write-Log "進度表已標示全部完成，結束。"; exit 0 }
         if ($state -like "需要擁有者*") { Write-Log "停止：$state"; exit 2 }
+        if ($state -ne "進行中") { Write-Log "停止：進度檔沒有「整體狀態：進行中」的輪次（目前：$state），不執行 codex。"; exit 7 }
 
         $usage = if ($skipUsageCheck) { $null } else { Get-Usage }
         $skipUsageCheck = $false
@@ -174,7 +183,7 @@ try {
         $progressed = ($headAfter -ne $headBefore) -or ($progressAfter -ne $progressBefore)
         Write-Log "第 $run 次結束：結束代碼 $exitCode，HEAD $($headBefore.Substring(0,7)) → $($headAfter.Substring(0,7))"
 
-        if ((Get-State) -eq "全部完成") { continue }
+        if ((Get-State) -ne "進行中") { continue }   # 全部完成、需要擁有者或狀態列被改名：回到迴圈開頭依狀態結束
         # 只看 codex 異常結束時的最後幾行，避免檔名或測試輸出中的 429 等字樣被誤判為額度用盡
         $tail = ($output | Select-Object -Last 40) -join "`n"
         $hitLimit = ($exitCode -ne 0) -and ($tail -match $limitPattern)
@@ -183,7 +192,17 @@ try {
         if ($hitLimit) {
             $failures = 0
             if ($usage -and $usage.PrimaryReset -gt (Get-Date)) { $skipUsageCheck = Wait-Until $usage.PrimaryReset "額度用盡" }
-            else { $skipUsageCheck = Wait-Until (Get-Date).AddMinutes($FallbackWaitMinutes) "額度用盡（讀不到重置時間）" }
+            else {
+                # 讀不到用量檔時，改從錯誤訊息「try again at 3:07 AM」取得重置時刻
+                $retry = [regex]::Match($tail, 'try again at (\d{1,2}:\d{2}\s*[AP]M)')
+                $at = [datetime]::MinValue
+                if ($retry.Success -and [datetime]::TryParse($retry.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$at)) {
+                    $at = (Get-Date).Date.Add($at.TimeOfDay)
+                    if ($at -le (Get-Date)) { $at = $at.AddDays(1) }
+                    $skipUsageCheck = Wait-Until $at "額度用盡（依錯誤訊息的重置時間）"
+                }
+                else { $skipUsageCheck = Wait-Until (Get-Date).AddMinutes($FallbackWaitMinutes) "額度用盡（讀不到重置時間）" }
+            }
             continue
         }
 
