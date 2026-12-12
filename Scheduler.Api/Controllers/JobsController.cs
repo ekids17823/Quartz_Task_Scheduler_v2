@@ -113,6 +113,7 @@ public class JobsController : ControllerBase, IAsyncActionFilter
 
         var scheduler = await _schedulerFactory.GetScheduler();
         var result = new JobImportResult { DryRun = dryRun };
+        var planned = new HashSet<JobKey>();
 
         foreach (var job in package.Jobs)
         {
@@ -122,7 +123,7 @@ public class JobsController : ControllerBase, IAsyncActionFilter
                 if (job == null) throw new ArgumentException("排程資料不可空白。");
                 ValidateScheduleRequest(job);
                 var jobKey = new JobKey(job.JobName, job.JobGroup);
-                bool exists = await scheduler.CheckExists(jobKey);
+                bool exists = planned.Contains(jobKey) || await scheduler.CheckExists(jobKey);
 
                 if (exists)
                 {
@@ -154,6 +155,7 @@ public class JobsController : ControllerBase, IAsyncActionFilter
                 }
 
                 string action = exists ? "覆蓋" : "新增";
+                if (dryRun) planned.Add(jobKey);
                 if (!dryRun)
                 {
                     await SaveJobAsync(job, job.IsDisabled, createdAtOverride: job.CreatedAtUtc ?? DateTimeOffset.UtcNow);

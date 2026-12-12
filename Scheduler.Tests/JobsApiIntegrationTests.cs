@@ -28,6 +28,24 @@ public class JobsApiIntegrationTests
         _services = fixture.Services;
     }
 
+    [Theory]
+    [InlineData("overwrite", "覆蓋")]
+    [InlineData("skipExisting", "略過")]
+    [InlineData("createOnly", "驗證失敗")]
+    public async Task c2b_DuplicatePreview(string mode, string action)
+    {
+        var req = CreateIntervalRequest("dup_" + mode);
+        var item = new JobExportItem { JobGroup = "財務 & # +", JobName = req.JobName,
+            FileName = req.FileName, Triggers = req.Triggers, IsDisabled = true };
+        var package = new JobExportPackage { Jobs = [item, item] };
+        foreach (var dry in new[] { true, false })
+        {
+            using var response = await _client.PostAsJsonAsync($"/api/jobs/import?mode={mode}&dryRun={dry}", package);
+            var result = await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JobImportResult>();
+            Assert.Equal(new[] { "新增", action }, result!.Details.Select(d => d.Action));
+        }
+    }
+
     [Fact]
     public async Task HealthEndpoint_ReturnsImmediatelyWithoutQueryingSchedulerState()
     {
