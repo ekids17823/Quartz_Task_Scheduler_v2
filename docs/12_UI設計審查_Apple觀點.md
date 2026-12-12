@@ -292,7 +292,7 @@
 |N-2|完成|`851635b`|n2_Clock_HasSeparatedBlueBadgeAt16px、n2_Palette_ContrastsAgainstBothTaskbars|連續產生兩次雜湊一致，建置 0 警告 0 錯誤，圖示與 STA 視窗測試 133 項通過。|
 |N-3|完成|`86dbf17`|n3_Instance_PersistsAndAudits、n3_PutInstance_RejectsInvalidFields|建置 0 警告 0 錯誤，17 項通過。|
 |N-4|完成|`0b2ad64`|n4_Titles_KeepFirstPortAndTrimOnlyTooltip、n4_TrayIcon_UsesDpiAndAccent|建置 0 警告 0 錯誤，11 項通過。|
-|N-5|進行中||||
+|N-5|完成|`55c47a0`|n5_WindowIdentity_UpdatesMainAndChildOnSta|建置 0 警告 0 錯誤，含 U-2 共 3 項通過。|
 |N-6|未開始||||
 |N-7|未開始||||
 |N-8|未開始||||
