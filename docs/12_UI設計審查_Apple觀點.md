@@ -294,5 +294,5 @@
 |N-4|完成|`0b2ad64`|n4_Titles_KeepFirstPortAndTrimOnlyTooltip、n4_TrayIcon_UsesDpiAndAccent|建置 0 警告 0 錯誤，11 項通過。|
 |N-5|完成|`55c47a0`|n5_WindowIdentity_UpdatesMainAndChildOnSta|建置 0 警告 0 錯誤，含 U-2 共 3 項通過。|
 |N-6|完成|`5ab85ed`|n6_IdentityEditor_PreservesInputAndAppliesResponseOnSta|建置 0 警告 0 錯誤，9 項通過。同連線立即更新，其他介面每 15 秒重新取得。|
-|N-7|進行中||||
+|N-7|完成|`e8c078f`|n7_Arguments_RequireHttpUrl、n7_Connections_PersistReuseAndRouteChildrenOnSta、n7_OfflineCache_ReopensWithLastApiIdentityOnSta|建置 0 警告 0 錯誤，全套 373/373。兩次隔離實測均通過：複製 API 至兩個暫存目錄，15297 報表／綠、15298 彙整／橘。同一 WPF 程序兩個 STA 主視窗各用編輯視窗及命令新增、執行（事件 201）、停用，核對獨立資料庫、清單、標題、色點、TaskbarItemInfo.Overlay 顏色。未目視檢查 Windows 工作列。耐久測試 15296，50 排程每 10 秒執行，10 分鐘共 2,990 次事件 201（每筆 59～61 次），第 2～10 分鐘私有記憶體 62.4 → 82.8 MB（+20.4 MB），Handle 709、667、641、612、752，未持續上升，鎖定錯誤 0。測試 API 均已停止、暫存目錄已刪除。|
 |N-8|未開始||||
