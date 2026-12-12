@@ -2069,6 +2069,26 @@ public sealed class UiWindowConstructionTests
         }
     }
 
+    [Fact]
+    public async Task A2_BatchResultWindow_ShowsAllRowsOnSta()
+    {
+        await RunOnStaAsync(() =>
+        {
+            var rows = Enumerable.Range(1, 40).Select(i => $"Demo.Job{i}：成功").ToArray();
+            var win = new BatchResultWindow("批次執行結果", "成功 40 筆", rows);
+            try
+            {
+                var list = Assert.IsType<ListBox>(win.FindName("ResultList"));
+                Assert.Equal(rows, list.Items.Cast<string>());
+            }
+            finally
+            {
+                win.Close();
+            }
+            return Task.CompletedTask;
+        });
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))

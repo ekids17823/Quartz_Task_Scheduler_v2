@@ -1055,7 +1055,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         int Succeeded,
         int Skipped,
         int Failed,
-        IReadOnlyList<string> FailureDetails);
+        IReadOnlyList<string> Details);
 
     public async Task<BatchOperationResult> RunBatchAsync(
         IReadOnlyList<JobItemViewModel> targets,
@@ -1071,18 +1071,20 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         int succeeded = 0;
         int skipped = 0;
         int failed = 0;
-        var failures = new List<string>();
+        var details = new List<string>(targets.Count);
 
         try
         {
             for (int i = 0; i < targets.Count; i++)
             {
                 var item = targets[i];
+                var identity = $"{item.JobGroup}.{item.JobName}";
                 BatchProgressText = $"處理中 {i + 1}/{targets.Count}";
 
                 if (!isApplicable(item))
                 {
                     skipped++;
+                    details.Add($"{identity}：略過");
                     continue;
                 }
 
@@ -1090,11 +1092,12 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
                 {
                     await apiAction(item);
                     succeeded++;
+                    details.Add($"{identity}：成功");
                 }
                 catch (Exception ex)
                 {
                     failed++;
-                    failures.Add($"{item.JobGroup}.{item.JobName}：{ex.Message}");
+                    details.Add($"{identity}：失敗（{ex.Message}）");
                 }
             }
         }
@@ -1104,22 +1107,16 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             IsBatchRunning = false;
         }
 
-        return new BatchOperationResult(succeeded, skipped, failed, failures);
+        return new BatchOperationResult(succeeded, skipped, failed, details);
     }
 
     private static void ShowBatchResultDialog(string title, BatchOperationResult result)
     {
         var summary = $"成功 {result.Succeeded} 筆、略過 {result.Skipped} 筆、失敗 {result.Failed} 筆";
-        if (result.FailureDetails.Count > 0)
+        new BatchResultWindow(title, summary, result.Details)
         {
-            summary += $"{Environment.NewLine}{Environment.NewLine}失敗項目：{Environment.NewLine}{string.Join(Environment.NewLine, result.FailureDetails.Take(20))}";
-            if (result.FailureDetails.Count > 20)
-            {
-                summary += $"{Environment.NewLine}…另有 {result.FailureDetails.Count - 20} 筆";
-            }
-        }
-
-        System.Windows.MessageBox.Show(summary, title, System.Windows.MessageBoxButton.OK);
+            Owner = System.Windows.Application.Current?.MainWindow
+        }.ShowDialog();
     }
 
     [RelayCommand]

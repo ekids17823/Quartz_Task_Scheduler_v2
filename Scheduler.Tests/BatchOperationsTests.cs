@@ -72,8 +72,11 @@ public sealed class BatchOperationsTests
         Assert.Equal(2, result.Succeeded);
         Assert.Equal(1, result.Skipped);
         Assert.Equal(1, result.Failed);
-        Assert.Single(result.FailureDetails);
-        Assert.Contains("G1.FailJob", result.FailureDetails[0]);
+        Assert.Equal(4, result.Details.Count);
+        Assert.Equal("G1.DisabledOk：成功", result.Details[0]);
+        Assert.Equal("G1.AlreadyReady：略過", result.Details[1]);
+        Assert.StartsWith("G1.FailJob：失敗", result.Details[2]);
+        Assert.Equal("G1.DisabledOk2：成功", result.Details[3]);
         Assert.Equal(new[] { "處理中 1/4", "處理中 2/4", "處理中 3/4", "處理中 4/4" }, progressHistory);
         Assert.Equal(string.Empty, vm.BatchProgressText);
         Assert.False(vm.IsBatchRunning);
