@@ -923,38 +923,48 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         ShowBatchResultDialog("批次執行結果", result);
     }
 
-    [RelayCommand(CanExecute = nameof(CanUseActiveJob))]
+    [RelayCommand(CanExecute = nameof(CanEndJob))]
     private async Task EndJobAsync()
     {
+        if (!CanEndJob()) return;
         var targets = GetTargetJobs();
-        if (targets.Count == 0) return;
+        var running = targets.Where(j => j.State == "執行中").ToList();
+        var message = targets.Count == 1
+            ? $"您確定要強制結束正在執行的排程「{running[0].JobName}」嗎？這會傳送中斷訊號給程序。"
+            : $"確定要結束 {running.Count} 個排程嗎？{Environment.NewLine}" +
+              string.Join(Environment.NewLine, running.Select(j => $"• {j.JobGroup}.{j.JobName}"));
+        if (!ConfirmAction("確認結束", message)) return;
 
-        if (targets.Count == 1)
+        try
         {
-            var single = targets[0];
-            var r = System.Windows.MessageBox.Show($"您確定要強制結束正在執行的排程「{single.JobName}」嗎？這會傳送中斷訊號給程序。", _apiService.FormatWindowTitle("確認結束"), System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning);
-            if (r != System.Windows.MessageBoxResult.Yes) return;
-
-            try
+            // Only confirmed jobs still running in the fresh server snapshot may be interrupted.
+            var current = (await _apiService.GetAllJobsAsync()).Where(j => j.State == "執行中")
+                .Select(j => (j.JobGroup, j.JobName)).ToHashSet();
+            bool Eligible(JobItemViewModel job) => running.Contains(job) && job.State == "執行中"
+                && current.Contains((job.JobGroup, job.JobName));
+            if (targets.Count == 1)
             {
-                await _apiService.InterruptJobAsync(single.JobGroup, single.JobName);
-                await Task.Delay(1000);
+                var single = targets[0];
+                if (Eligible(single))
+                {
+                    await _apiService.InterruptJobAsync(single.JobGroup, single.JobName);
+                    await Task.Delay(1000);
+                }
                 await LoadJobsAsync();
+                return;
             }
-            catch (Exception ex)
-            {
-                System.Windows.MessageBox.Show($"結束失敗: {ex.Message}");
-            }
-            return;
-        }
 
-        var result = await RunBatchAsync(
-            targets,
-            j => j.IsActiveState,
-            j => _apiService.InterruptJobAsync(j.JobGroup, j.JobName));
-        await LoadJobsAsync();
-        ShowBatchResultDialog("批次結束結果", result);
+            var result = await RunBatchAsync(targets, Eligible, j => _apiService.InterruptJobAsync(j.JobGroup, j.JobName));
+            await LoadJobsAsync();
+            ShowBatchResultDialog("批次結束結果", result);
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show($"結束失敗: {ex.Message}");
+        }
     }
+
+    private bool CanEndJob() => !IsBatchRunning && GetTargetJobs().Any(j => j.State == "執行中");
 
     [RelayCommand(CanExecute = nameof(CanUseActiveJob))]
     private async Task DisableJobAsync()
@@ -1047,13 +1057,15 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         ShowBatchResultDialog("批次刪除結果", result);
     }
 
-    private bool ConfirmDelete(string message)
+    private bool ConfirmDelete(string message) => ConfirmAction("確認刪除", message);
+
+    private bool ConfirmAction(string title, string message)
     {
-        var dialog = new DeleteConfirmationWindow(_apiService.FormatWindowTitle("確認刪除"), message)
+        var dialog = new DeleteConfirmationWindow(_apiService.FormatWindowTitle(title), message)
         {
             Owner = _apiService.Owner
         };
-        _apiService.TrackWindow(dialog, "確認刪除");
+        _apiService.TrackWindow(dialog, title);
         return dialog.ShowDialog() == true;
     }
 

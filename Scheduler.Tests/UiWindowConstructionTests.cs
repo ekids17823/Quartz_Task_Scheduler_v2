@@ -20,6 +20,56 @@ namespace Scheduler.Tests;
 
 public sealed class UiWindowConstructionTests
 {
+    [Fact]
+    public Task r3_RunningOnly_OnSta() => RunOnStaAsync(async () =>
+    {
+        var jobs = new[]
+        {
+            new JobInfo { JobGroup = "G", JobName = "Ready", State = "就緒" },
+            new JobInfo { JobGroup = "G", JobName = "Disabled", State = "已停用" },
+            new JobInfo { JobGroup = "G", JobName = "Run", State = "執行中" },
+            new JobInfo { JobGroup = "G", JobName = "Done", State = "執行中" }
+        };
+        var writes = new List<string>();
+        using var api = new SchedulerApiService(new HttpClient(new PreviewHandler(req =>
+        {
+            if (req.Method != HttpMethod.Get) writes.Add(req.RequestUri!.AbsolutePath);
+            return Task.FromResult(new HttpResponseMessage
+            {
+                Content = req.RequestUri!.AbsolutePath.Contains("health") ? JsonContent.Create(new { }) : JsonContent.Create(jobs)
+            });
+        })) { BaseAddress = new Uri("http://localhost/") });
+        await using var vm = new MainViewModel(api);
+        vm.ApplyJobsSnapshot(jobs);
+        vm.SelectedJob = vm.Jobs.First(j => j.JobName == "Ready");
+        Assert.False(vm.EndJobCommand.CanExecute(null));
+        vm.SetSelectedJobs(vm.Jobs.Where(j => j.State != "執行中").ToArray());
+        Assert.False(vm.EndJobCommand.CanExecute(null));
+        vm.SetSelectedJobs(vm.Jobs.ToArray());
+        Assert.True(vm.EndJobCommand.CanExecute(null));
+        string? prompt = null;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
+        timer.Tick += (_, _) =>
+        {
+            foreach (var w in Application.Current.Windows.Cast<Window>().Where(w => w.IsVisible).ToArray())
+            {
+                if (w is DeleteConfirmationWindow confirm)
+                {
+                    prompt = ((TextBlock)confirm.FindName("Message")).Text;
+                    jobs[3].State = "就緒";
+                    confirm.DialogResult = true;
+                }
+                if (w is BatchResultWindow) w.Close();
+            }
+        };
+        timer.Start();
+        try { await vm.EndJobCommand.ExecuteAsync(null); }
+        finally { timer.Stop(); }
+        Assert.Contains("G.Run", prompt);
+        Assert.DoesNotContain("Ready", prompt);
+        Assert.Contains("Run", Assert.Single(writes));
+    });
+
     [Theory]
     [InlineData("0 0/15 * * * ?")]
     [InlineData("0 0 6,18 * * ?")]
