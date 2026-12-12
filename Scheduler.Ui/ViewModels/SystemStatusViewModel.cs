@@ -273,7 +273,7 @@ public partial class SystemStatusViewModel : ObservableObject
         try
         {
             await _apiService.BackupDatabaseAsync();
-            StatusMessage = "已排入立即備份，稍後請重新整理查看結果。";
+            StatusMessage = "已排入立即備份";
         }
         catch (Exception ex)
         {
