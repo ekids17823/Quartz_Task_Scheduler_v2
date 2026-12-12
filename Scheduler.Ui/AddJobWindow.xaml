@@ -88,30 +88,30 @@
                     <StackPanel>
                     <TextBlock x:Name="ActionTemplateLabel" Text="範本：" FontWeight="Bold"/>
                     <ComboBox AutomationProperties.LabeledBy="{Binding ElementName=ActionTemplateLabel}" x:Name="ActionTemplateComboBox" ItemsSource="{Binding ActionTemplateOptions}"
-                              SelectedItem="{Binding SelectedActionTemplate}" Width="240" HorizontalAlignment="Left" Margin="0,5,0,15"/>
+                              SelectedItem="{Binding SelectedActionTemplate}" Width="240" HorizontalAlignment="Left" Margin="0,4,0,16"/>
 
-                    <TextBlock x:Name="FileNameLabel" Text="執行檔路徑 (例如: cmd.exe 或 C:\script.bat)" FontWeight="Bold"/>
-                    <Grid Margin="0,5,0,15">
+                    <TextBlock x:Name="FileNameLabel" Text="執行檔"/>
+                    <Grid Margin="0,4,0,16">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBox x:Name="FileNameInput" AutomationProperties.LabeledBy="{Binding ElementName=FileNameLabel}" Grid.Column="0" Text="{Binding FileName, UpdateSourceTrigger=PropertyChanged}"/>
-                        <ui:Button x:Name="BrowseFileButton" AutomationProperties.Name="瀏覽執行檔" Grid.Column="1" Content="瀏覽…" Command="{Binding BrowseFileNameCommand}"
+                        <ui:TextBox x:Name="FileNameInput" PlaceholderText="cmd.exe 或 C:\script.bat" AutomationProperties.LabeledBy="{Binding ElementName=FileNameLabel}" Grid.Column="0" Text="{Binding FileName, UpdateSourceTrigger=PropertyChanged}"/>
+                        <ui:Button x:Name="BrowseFileButton" AutomationProperties.Name="瀏覽執行檔" Grid.Column="1" Width="80" Content="瀏覽…" Command="{Binding BrowseFileNameCommand}"
                                    Visibility="{Binding CanBrowseLocalFiles, Converter={StaticResource BoolToVis}}" Margin="8,0,0,0"/>
                     </Grid>
                     
-                    <TextBlock x:Name="ArgumentsLabel" Text="新增引數 (例如: /c echo Hello)" FontWeight="Bold"/>
-                    <TextBox x:Name="ArgumentsInput" AutomationProperties.LabeledBy="{Binding ElementName=ArgumentsLabel}" Text="{Binding Arguments, UpdateSourceTrigger=PropertyChanged}" Margin="0,5,0,15"/>
+                    <TextBlock x:Name="ArgumentsLabel" Text="引數"/>
+                    <ui:TextBox x:Name="ArgumentsInput" PlaceholderText="/c echo Hello" AutomationProperties.LabeledBy="{Binding ElementName=ArgumentsLabel}" Text="{Binding Arguments, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,16"/>
                     
-                    <TextBlock x:Name="WorkingDirectoryLabel" Text="開始於 (選填工作目錄)" FontWeight="Bold"/>
-                    <Grid Margin="0,5,0,15">
+                    <TextBlock x:Name="WorkingDirectoryLabel" Text="開始於（工作目錄）"/>
+                    <Grid Margin="0,4,0,16">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBox x:Name="WorkingDirectoryInput" AutomationProperties.LabeledBy="{Binding ElementName=WorkingDirectoryLabel}" Grid.Column="0" Text="{Binding WorkingDirectory, UpdateSourceTrigger=PropertyChanged}"/>
-                        <ui:Button x:Name="BrowseWorkingDirButton" AutomationProperties.Name="瀏覽工作目錄" Grid.Column="1" Content="瀏覽…" Command="{Binding BrowseWorkingDirectoryCommand}"
+                        <ui:TextBox x:Name="WorkingDirectoryInput" PlaceholderText="C:\Scripts" AutomationProperties.LabeledBy="{Binding ElementName=WorkingDirectoryLabel}" Grid.Column="0" Text="{Binding WorkingDirectory, UpdateSourceTrigger=PropertyChanged}"/>
+                        <ui:Button x:Name="BrowseWorkingDirButton" AutomationProperties.Name="瀏覽工作目錄" Grid.Column="1" Width="80" Content="瀏覽…" Command="{Binding BrowseWorkingDirectoryCommand}"
                                    Visibility="{Binding CanBrowseLocalFiles, Converter={StaticResource BoolToVis}}" Margin="8,0,0,0"/>
                     </Grid>
                     </StackPanel>

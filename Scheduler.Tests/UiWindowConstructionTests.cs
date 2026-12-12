@@ -3157,4 +3157,51 @@ public sealed class UiWindowConstructionTests
             }
         });
     }
+    [Theory]
+    [InlineData(1280, 672)]
+    [InlineData(2048, 1104)]
+    public async Task u12_ActionExamplesAndTemplateValues_OnSta(int width, int height)
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var directory = Directory.CreateTempSubdirectory();
+            var store = new UiSettingsStore(Path.Combine(directory.FullName, "ui-settings.json"));
+            var area = new Rect(0, 0, width, height);
+            var model = new AddJobViewModel(null, null, store);
+            var window = new AddJobWindow(model, store);
+            try
+            {
+                WindowPlacementHelper.ApplyWorkArea(window, new Rect(0, 0, 900, 780), area, area);
+                window.Show();
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                model.SelectedTabIndex = 2;
+                window.UpdateLayout();
+                var file = (Wpf.Ui.Controls.TextBox)window.FindName("FileNameInput");
+                var args = (Wpf.Ui.Controls.TextBox)window.FindName("ArgumentsInput");
+                var folder = (Wpf.Ui.Controls.TextBox)window.FindName("WorkingDirectoryInput");
+                Assert.Contains("cmd.exe", file.PlaceholderText);
+                Assert.Contains("/c echo Hello", args.PlaceholderText);
+                Assert.Equal(new[] { "執行檔", "引數", "開始於（工作目錄）" },
+                    new[] { file, args, folder }.Select(input => new TextBoxAutomationPeer(input).GetName()));
+                foreach (var key in new[] { "BrowseFileButton", "BrowseWorkingDirButton" })
+                {
+                    var browse = (Button)window.FindName(key);
+                    Assert.Equal(80, browse.ActualWidth);
+                    Assert.Equal(8, browse.Margin.Left);
+                }
+                var template = ActionTemplateBuilder.BuildForFile(ActionTemplateKind.Batch, @"C:\Scripts\sync.bat");
+                Assert.True(model.ApplyTemplateResult(template));
+                Assert.Equal(template.FileName, file.Text);
+                Assert.Equal(template.Arguments, args.Text);
+                Assert.Equal(template.WorkingDirectory, folder.Text);
+                folder.Clear();
+                Assert.Equal(string.Empty, model.WorkingDirectory);
+            }
+            finally
+            {
+                window.Close();
+                directory.Delete(true);
+            }
+        });
+    }
 }
