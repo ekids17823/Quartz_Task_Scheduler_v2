@@ -96,14 +96,8 @@
                       SelectedItem="{Binding SelectedLog, Mode=TwoWay}"
                       AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" CanUserResizeColumns="True"
                       RowHeight="28" GridLinesVisibility="Horizontal" HeadersVisibility="Column"
-                      BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" Background="White"
-                      ScrollViewer.ScrollChanged="ExecutionLogsGrid_ScrollChanged">
-                <DataGrid.CellStyle>
-                    <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
-                        <Setter Property="Background" Value="Transparent" />
-                        <Setter Property="BorderThickness" Value="0" />
-                    </Style>
-                </DataGrid.CellStyle>
+                      BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" Background="{DynamicResource PanelBrush}"
+                      ScrollViewer.ScrollChanged="ExecutionLogsGrid_ScrollChanged" CellStyle="{StaticResource ResultCellStyle}">
                 <DataGrid.Resources>
                     <Style x:Key="CellTextStyle" TargetType="TextBlock">
                         <Setter Property="VerticalAlignment" Value="Center"/>
@@ -120,7 +114,7 @@
                         <EventSetter Event="MouseDoubleClick" Handler="LogRow_MouseDoubleClick" />
                         <Style.Triggers>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter Property="Background" Value="#E3F2FD" />
+                                <Setter Property="Background" Value="{DynamicResource ResultSelectionBrush}" />
                             </Trigger>
                         </Style.Triggers>
                     </Style>
@@ -164,6 +158,9 @@
                                                         <Setter Property="Symbol" Value="ArrowForward24"/>
                                                         <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
                                                     </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"/>
+                                                    </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
                                         </ui:SymbolIcon.Style>
@@ -186,6 +183,9 @@
                                                     <DataTrigger Binding="{Binding ResultKind}" Value="{x:Static vm:LastResultKind.Skipped}">
                                                         <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
                                                     </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"/>
+                                                    </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
                                         </TextBlock.Style>
@@ -199,7 +199,7 @@
                 </DataGrid.Columns>
             </DataGrid>
 
-            <GridSplitter Grid.Row="2" Height="5" HorizontalAlignment="Stretch" Background="#E0E0E0" Margin="0,5"/>
+            <GridSplitter Grid.Row="2" Height="5" HorizontalAlignment="Stretch" Background="{DynamicResource DividerBrush}" Margin="0,5"/>
 
             <!-- 下方詳情與標準輸出/錯誤 -->
             <GroupBox Grid.Row="3" Header="{Binding SelectedItem.EventId, ElementName=ExecutionLogsGrid, StringFormat='事件 \{0\}，TaskScheduler', TargetNullValue='(未選取事件)'}">

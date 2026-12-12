@@ -3,7 +3,6 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Scheduler.Ui.Services;
 using Scheduler.Ui.ViewModels;
-using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
 
 namespace Scheduler.Ui;
@@ -20,7 +19,6 @@ public partial class ExecutionHistoryWindow : FluentWindow
     internal ExecutionHistoryWindow(ExecutionHistoryViewModel viewModel, UiSettingsStore? settingsStore)
     {
         _settingsStore = settingsStore ?? UiSettingsStore.Default;
-        ApplicationThemeManager.Apply(ApplicationTheme.Light);
         InitializeComponent();
         DataContext = viewModel;
         Title = viewModel.ApiService.FormatWindowTitle(Title);

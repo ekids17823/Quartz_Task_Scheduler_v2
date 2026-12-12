@@ -35,20 +35,14 @@
         
         <Grid Grid.Row="0" Margin="0,0,0,10">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="📁" VerticalAlignment="Center" Margin="0,0,5,0" Foreground="Gray"/>
+                <TextBlock Text="📁" VerticalAlignment="Center" Margin="0,0,5,0" Foreground="{DynamicResource SecondaryTextBrush}"/>
                 <TextBlock x:Name="LogCountText" VerticalAlignment="Center" FontSize="14"/>
             </StackPanel>
             <ui:Button Content="重新整理" Icon="{ui:SymbolIcon ArrowClockwise24}" ToolTip="重新整理 (F5)" Click="RefreshButton_Click" HorizontalAlignment="Right" Padding="10,4"/>
         </Grid>
         
         <DataGrid Grid.Row="1" x:Name="LogsGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" CanUserResizeColumns="True"
-                  RowHeight="26" GridLinesVisibility="Horizontal" HeadersVisibility="Column" BorderThickness="0" Background="Transparent">
-            <DataGrid.CellStyle>
-                <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
-                    <Setter Property="Background" Value="Transparent" />
-                    <Setter Property="BorderThickness" Value="0" />
-                </Style>
-            </DataGrid.CellStyle>
+                  RowHeight="26" GridLinesVisibility="Horizontal" HeadersVisibility="Column" BorderThickness="0" Background="{DynamicResource PanelBrush}" CellStyle="{StaticResource ResultCellStyle}">
             <DataGrid.Resources>
                 <Style x:Key="CellTextStyle" TargetType="TextBlock">
                     <Setter Property="VerticalAlignment" Value="Center"/>
@@ -63,7 +57,7 @@
                     <Setter Property="Background" Value="Transparent" />
                     <Style.Triggers>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter Property="Background" Value="#E3F2FD" />
+                            <Setter Property="Background" Value="{DynamicResource ResultSelectionBrush}" />
                         </Trigger>
                     </Style.Triggers>
                 </Style>
@@ -75,11 +69,11 @@
                 <DataGridTextColumn Header="說明" Binding="{Binding EventTitle}" Width="140" ElementStyle="{StaticResource CellTextStyle}"/>
                 <DataGridTextColumn Header="操作分類" Binding="{Binding Category}" Width="160" ElementStyle="{StaticResource CellTextStyle}"/>
                 <DataGridTextColumn Header="影響目標 (群組.名稱)" Binding="{Binding Target}" Width="280" ElementStyle="{StaticResource CellTextStyle}"/>
-                <DataGridTextColumn Header="操作人員" Binding="{Binding Original.AccountName}" Width="*" MinWidth="120" Foreground="Gray" ElementStyle="{StaticResource CellTextStyle}"/>
+                <DataGridTextColumn Header="操作人員" Binding="{Binding Original.AccountName}" Width="*" MinWidth="120" ElementStyle="{StaticResource CellTextStyle}"/>
             </DataGrid.Columns>
         </DataGrid>
 
-        <GridSplitter Grid.Row="2" Height="5" HorizontalAlignment="Stretch" Background="#E0E0E0" Margin="0,5"/>
+        <GridSplitter Grid.Row="2" Height="5" HorizontalAlignment="Stretch" Background="{DynamicResource DividerBrush}" Margin="0,5"/>
 
         <GroupBox Grid.Row="3" Header="{Binding SelectedItem.Original.EventId, ElementName=LogsGrid, StringFormat='事件 \{0\} 詳細資訊', TargetNullValue='(未選取事件)'}">
             <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="5">

@@ -24,7 +24,7 @@
             <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Margin="0,4,0,8"/>
             <StackPanel Visibility="{Binding ErrorMessageVisibility, FallbackValue=Collapsed}">
                 <TextBlock Text="[詳細系統日誌 / 原生錯誤內容]" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                <TextBlock Text="{Binding Original.ErrorMessage}" TextWrapping="Wrap" Margin="0,0,0,8" FontFamily="Consolas" Foreground="DarkRed"/>
+                <TextBlock Text="{Binding Original.ErrorMessage}" TextWrapping="Wrap" Margin="0,0,0,8" FontFamily="Consolas" Foreground="{DynamicResource ErrorTextBrush}"/>
             </StackPanel>
         </StackPanel>
         <StackPanel x:Name="StandardOutput" Grid.Row="1" Margin="0,4,0,8" Visibility="Collapsed">

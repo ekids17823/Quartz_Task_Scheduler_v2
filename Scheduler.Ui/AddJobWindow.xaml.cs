@@ -4,7 +4,6 @@ using Scheduler.Core.Models;
 using Scheduler.Ui.Services;
 using Scheduler.Ui.ViewModels;
 using Wpf.Ui.Controls;
-using Wpf.Ui.Appearance;
 
 namespace Scheduler.Ui;
 
@@ -26,7 +25,6 @@ public partial class AddJobWindow : FluentWindow
     {
         _settingsStore = settingsStore ?? UiSettingsStore.Default;
         InitializeComponent();
-        ApplicationThemeManager.Apply(ApplicationTheme.Light);
         DataContext = viewModel;
         viewModel.RequestScrollHistoryOutputToTop += OnRequestScrollHistoryOutputToTop;
         UiSettingsStore.ApplyWindowSize(this, _settingsStore, "AddJobWindow", HistoryLogsGrid);

@@ -5,7 +5,6 @@ using System.Windows;
 using Scheduler.Core.Models;
 using Scheduler.Ui.Services;
 using Scheduler.Ui.ViewModels;
-using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
 
 namespace Scheduler.Ui;
@@ -26,7 +25,6 @@ public partial class JsonImportWindow : FluentWindow
     {
         _viewModel = viewModel;
         _settingsStore = settingsStore ?? UiSettingsStore.Default;
-        ApplicationThemeManager.Apply(ApplicationTheme.Light);
         InitializeComponent();
         DataContext = _viewModel;
         Title = _viewModel.ApiService.FormatWindowTitle(Title);

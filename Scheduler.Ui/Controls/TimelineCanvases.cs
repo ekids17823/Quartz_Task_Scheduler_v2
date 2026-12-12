@@ -16,11 +16,6 @@ public sealed class TimelineRowCanvas : Canvas
 {
     internal const int TimeAxisDivisions = 6;
 
-    private static readonly Brush GridLineBrush = CreateFrozenBrush(Color.FromRgb(235, 238, 242));
-    private static readonly Brush PointBrush = CreateFrozenBrush(Color.FromRgb(25, 118, 210));
-    private static readonly Brush MergedBrush = CreateFrozenBrush(Color.FromRgb(13, 71, 161));
-    private static readonly Brush NowLineBrush = CreateFrozenBrush(Color.FromRgb(211, 47, 47));
-
     public static readonly DependencyProperty OccurrencesProperty = DependencyProperty.Register(
         nameof(Occurrences),
         typeof(IReadOnlyList<UpcomingOccurrenceDto>),
@@ -98,16 +93,17 @@ public sealed class TimelineRowCanvas : Canvas
         for (int i = 1; i < TimeAxisDivisions; i++)
         {
             double x = width * i / TimeAxisDivisions;
-            Children.Add(new Line
+            var line = new Line
             {
                 X1 = x,
                 Y1 = 0,
                 X2 = x,
                 Y2 = height,
-                Stroke = GridLineBrush,
                 StrokeThickness = 1,
                 IsHitTestVisible = false
-            });
+            };
+            line.SetResourceReference(Shape.StrokeProperty, "TimelineGridBrush");
+            Children.Add(line);
         }
 
         // 觸發點與合併色塊
@@ -128,9 +124,9 @@ public sealed class TimelineRowCanvas : Canvas
                     {
                         Width = 8,
                         Height = 8,
-                        Fill = PointBrush,
                         ToolTip = seg.ToolTipText
                     };
+                    dot.SetResourceReference(Shape.FillProperty, "TimelinePointBrush");
                     SetLeft(dot, Math.Clamp(seg.StartX - 4, 0, Math.Max(0, width - 8)));
                     SetTop(dot, centerY - 4);
                     Children.Add(dot);
@@ -144,9 +140,9 @@ public sealed class TimelineRowCanvas : Canvas
                         Height = 12,
                         RadiusX = 3,
                         RadiusY = 3,
-                        Fill = MergedBrush,
                         ToolTip = seg.ToolTipText
                     };
+                    bar.SetResourceReference(Shape.FillProperty, "TimelineMergedBrush");
                     SetLeft(bar, Math.Clamp(seg.StartX - 2, 0, Math.Max(0, width - bar.Width)));
                     SetTop(bar, centerY - 6);
                     Children.Add(bar);
@@ -167,23 +163,17 @@ public sealed class TimelineRowCanvas : Canvas
 
         double ratio = (nowUtc - startUtc).Ticks / (double)(endUtc - startUtc).Ticks;
         double x = Math.Clamp(ratio, 0, 1) * width;
-        canvas.Children.Add(new Line
+        var line = new Line
         {
             X1 = x,
             Y1 = 0,
             X2 = x,
             Y2 = height,
-            Stroke = NowLineBrush,
             StrokeThickness = 1.5,
             IsHitTestVisible = false
-        });
-    }
-
-    private static Brush CreateFrozenBrush(Color color)
-    {
-        var brush = new SolidColorBrush(color);
-        brush.Freeze();
-        return brush;
+        };
+        line.SetResourceReference(Shape.StrokeProperty, "TimelineNowBrush");
+        canvas.Children.Add(line);
     }
 }
 
@@ -192,8 +182,6 @@ public sealed class TimelineRowCanvas : Canvas
 /// </summary>
 public sealed class TimelineHistogramCanvas : Canvas
 {
-    private static readonly Brush BarBrush = CreateFrozenBrush(Color.FromRgb(66, 165, 245));
-    private static readonly Brush AxisBrush = CreateFrozenBrush(Color.FromRgb(210, 215, 222));
 
     public static readonly DependencyProperty BucketsProperty = DependencyProperty.Register(
         nameof(Buckets),
@@ -269,16 +257,17 @@ public sealed class TimelineHistogramCanvas : Canvas
         }
 
         double baselineY = Math.Max(4, height - 18);
-        Children.Add(new Line
+        var line = new Line
         {
             X1 = 0,
             Y1 = baselineY,
             X2 = width,
             Y2 = baselineY,
-            Stroke = AxisBrush,
             StrokeThickness = 1,
             IsHitTestVisible = false
-        });
+        };
+        line.SetResourceReference(Shape.StrokeProperty, "TimelineAxisBrush");
+        Children.Add(line);
 
         var list = Buckets;
         if (list != null && list.Count > 0)
@@ -300,9 +289,9 @@ public sealed class TimelineHistogramCanvas : Canvas
                 {
                     Width = barW,
                     Height = barH,
-                    Fill = BarBrush,
                     ToolTip = bucket.ToolTipText
                 };
+                rect.SetResourceReference(Shape.FillProperty, "TimelineBarBrush");
                 SetLeft(rect, x);
                 SetTop(rect, baselineY - barH);
                 Children.Add(rect);
@@ -320,10 +309,10 @@ public sealed class TimelineHistogramCanvas : Canvas
             var label = new TextBlock
             {
                 FontSize = 10,
-                Foreground = Brushes.DimGray,
                 IsHitTestVisible = false,
                 Text = time.ToLocalTime().ToString("MM/dd HH:mm")
             };
+            label.SetResourceReference(TextBlock.ForegroundProperty, "TimelineLabelBrush");
             label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             double labelWidth = label.DesiredSize.Width;
             if (width / divisions < labelWidth * 1.5)
@@ -336,12 +325,5 @@ public sealed class TimelineHistogramCanvas : Canvas
             SetTop(label, baselineY + 2);
             Children.Add(label);
         }
-    }
-
-    private static Brush CreateFrozenBrush(Color color)
-    {
-        var brush = new SolidColorBrush(color);
-        brush.Freeze();
-        return brush;
     }
 }

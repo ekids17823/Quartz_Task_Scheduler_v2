@@ -7,7 +7,6 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using Scheduler.Ui.Services;
 using Scheduler.Ui.ViewModels;
-using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
 
 namespace Scheduler.Ui
@@ -28,7 +27,6 @@ namespace Scheduler.Ui
         internal MainWindow(UiSettingsStore? settingsStore, SchedulerApiService? apiService = null)
         {
             _settingsStore = settingsStore ?? UiSettingsStore.Default;
-            ApplicationThemeManager.Apply(ApplicationTheme.Light);
             var model = new MainViewModel(apiService);
             DataContext = model;
             InitializeComponent();

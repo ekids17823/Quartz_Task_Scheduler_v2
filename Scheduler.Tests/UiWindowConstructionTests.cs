@@ -35,6 +35,7 @@ public sealed class UiWindowConstructionTests
                 {
                     var app = new App();
                     app.InitializeComponent();
+                    app.ApplyTheme(Wpf.Ui.Appearance.ApplicationTheme.Light);
                     app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
                 }
 
@@ -1139,7 +1140,92 @@ public sealed class UiWindowConstructionTests
             }
             finally
             {
-                Wpf.Ui.Appearance.ApplicationThemeManager.Apply(Wpf.Ui.Appearance.ApplicationTheme.Light);
+                ((App)Application.Current).ApplyTheme(Wpf.Ui.Appearance.ApplicationTheme.Light);
+                window.Close();
+                File.Delete(store.FilePath);
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData("main", "JobsDataGrid", 4)]
+    [InlineData("cross", "ExecutionLogsGrid", 4)]
+    [InlineData("single", "LogsGrid", 0)]
+    [InlineData("history", "HistoryLogsGrid", 0)]
+    public async Task u23_ResultContrastAcrossThemes_OnSta(string view, string gridName, int column)
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var app = (App)Application.Current;
+            var store = new UiSettingsStore(Path.Combine(Path.GetTempPath(), $"u23-{Guid.NewGuid():N}.json"));
+            using var api = new SchedulerApiService(new HttpClient(new PreviewHandler(_ =>
+                Task.FromResult(new HttpResponseMessage { Content = JsonContent.Create(Array.Empty<JobLogEntry>()) })))
+                { BaseAddress = new Uri("http://localhost/") });
+            Window window = view switch
+            {
+                "main" => new MainWindow(store, api),
+                "cross" => new ExecutionHistoryWindow(new ExecutionHistoryViewModel(api), store),
+                "history" => new AddJobWindow(new AddJobViewModel(null, api, store), store),
+                _ => new LogViewerWindow("group", "job", api, store)
+            };
+            try
+            {
+                var grid = (DataGrid)window.FindName(gridName);
+                var entries = new[] { new JobLogEntry { EventId = 201 }, new JobLogEntry { EventId = 203 } };
+                grid.ItemsSource = view switch
+                {
+                    "main" => new[] { new JobItemViewModel { JobName = "A", LastRunResult = "成功執行 (0)" },
+                                      new JobItemViewModel { JobName = "B", LastRunResult = "執行失敗 (2)" } },
+                    "cross" => entries.Select(e => new CrossJobLogEntryViewModel(e)).ToArray(),
+                    _ => entries.Select(e => new JobLogEntryViewModel(e)).ToArray()
+                };
+                grid.EnableColumnVirtualization = false;
+                foreach (var theme in new[] { Wpf.Ui.Appearance.ApplicationTheme.Light, Wpf.Ui.Appearance.ApplicationTheme.Dark })
+                {
+                    app.ApplyTheme(theme);
+                    await Dispatcher.Yield(DispatcherPriority.DataBind);
+                    grid.Measure(new Size(1600, 400));
+                    grid.Arrange(new Rect(0, 0, 1600, 400));
+                    grid.UpdateLayout();
+                    Assert.Equal(theme, Wpf.Ui.Appearance.ApplicationThemeManager.GetAppTheme());
+                    var panel = Assert.IsType<SolidColorBrush>(grid.Background).Color;
+                    Assert.Equal(theme == Wpf.Ui.Appearance.ApplicationTheme.Dark, Luminance(panel) < 0.2);
+                    for (int i = 0; i < entries.Length; i++)
+                    {
+                        var row = Assert.IsType<DataGridRow>(grid.ItemContainerGenerator.ContainerFromIndex(i));
+                        var cell = Assert.IsType<DataGridCell>(grid.Columns[column].GetCellContent(row).Parent);
+                        var icon = Assert.Single(FindDescendants<Wpf.Ui.Controls.SymbolIcon>(cell));
+                        var label = Assert.Single(FindDescendants<TextBlock>(cell), t => Grid.GetColumn(t) == 1);
+                        foreach (bool selected in new[] { false, true })
+                        {
+                            row.IsSelected = selected;
+                            await Dispatcher.Yield(DispatcherPriority.DataBind);
+                            Assert.Equal(selected, cell.IsSelected);
+                            Assert.False(string.IsNullOrEmpty(label.Text));
+                            Assert.Equal(i == 0 ? SymbolRegular.CheckmarkCircle24 : SymbolRegular.ErrorCircle24, icon.Symbol);
+                            var ink = Assert.IsType<SolidColorBrush>(label.Foreground).Color;
+                            Assert.Equal(ink, Assert.IsType<SolidColorBrush>(icon.Foreground).Color);
+                            var surface = cell.Background is SolidColorBrush { Color.A: > 0 } cb ? cb.Color
+                                : row.Background is SolidColorBrush { Color.A: > 0 } rb ? rb.Color : panel;
+                            Assert.Equal(selected, surface != panel);
+                            Assert.Equal(255, surface.A);
+                            Assert.Equal(255, ink.A);
+                            if (selected)
+                                Assert.Equal(Assert.IsType<SolidColorBrush>(cell.Foreground).Color, ink);
+                            else
+                                Assert.Equal(window.FindResource(i == 0
+                                    ? "SystemFillColorSuccessBrush" : "SystemFillColorCriticalBrush"), label.Foreground);
+                            double a = Luminance(ink), b = Luminance(surface);
+                            double ratio = (Math.Max(a, b) + .05) / (Math.Min(a, b) + .05);
+                            Assert.True(ratio >= 4.5, $"{view} {theme} row {i} selected={selected}: {ink}/{surface} = {ratio:F2}");
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                app.ApplyTheme(Wpf.Ui.Appearance.ApplicationTheme.Light);
+                if (window.DataContext is MainViewModel vm) await vm.DisposeAsync();
                 window.Close();
                 File.Delete(store.FilePath);
             }
@@ -1172,7 +1258,7 @@ public sealed class UiWindowConstructionTests
 
                 foreach (var theme in new[] { Wpf.Ui.Appearance.ApplicationTheme.Light, Wpf.Ui.Appearance.ApplicationTheme.Dark })
                 {
-                    Wpf.Ui.Appearance.ApplicationThemeManager.Apply(theme);
+                    ((App)Application.Current).ApplyTheme(theme);
                     row.IsSelected = false;
                     var critical = Assert.IsType<SolidColorBrush>(win.FindResource("SystemFillColorCriticalBrush")).Color;
                     Assert.Equal(critical, Assert.IsType<SolidColorBrush>(text.Foreground).Color);
@@ -1193,23 +1279,23 @@ public sealed class UiWindowConstructionTests
             }
             finally
             {
-                Wpf.Ui.Appearance.ApplicationThemeManager.Apply(Wpf.Ui.Appearance.ApplicationTheme.Light);
+                ((App)Application.Current).ApplyTheme(Wpf.Ui.Appearance.ApplicationTheme.Light);
                 await vm.DisposeAsync();
                 win.Close();
                 File.Delete(store.FilePath);
             }
         });
+    }
 
-        static double Luminance(Color color)
+    private static double Luminance(Color color)
+    {
+        static double Linearize(byte value)
         {
-            static double Linearize(byte value)
-            {
-                double channel = value / 255.0;
-                return channel <= 0.04045 ? channel / 12.92 : Math.Pow((channel + 0.055) / 1.055, 2.4);
-            }
-
-            return 0.2126 * Linearize(color.R) + 0.7152 * Linearize(color.G) + 0.0722 * Linearize(color.B);
+            double channel = value / 255.0;
+            return channel <= 0.04045 ? channel / 12.92 : Math.Pow((channel + 0.055) / 1.055, 2.4);
         }
+
+        return 0.2126 * Linearize(color.R) + 0.7152 * Linearize(color.G) + 0.0722 * Linearize(color.B);
     }
 
     [Fact]

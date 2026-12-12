@@ -1,7 +1,6 @@
 using System.Windows;
 using Scheduler.Ui.Services;
 using Scheduler.Ui.ViewModels;
-using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
 
 namespace Scheduler.Ui;
@@ -18,7 +17,6 @@ public partial class SystemStatusWindow : FluentWindow
     internal SystemStatusWindow(SystemStatusViewModel viewModel, UiSettingsStore? settingsStore)
     {
         _settingsStore = settingsStore ?? UiSettingsStore.Default;
-        ApplicationThemeManager.Apply(ApplicationTheme.Light);
         InitializeComponent();
         DataContext = viewModel;
         Title = viewModel.ApiService.FormatWindowTitle(Title);

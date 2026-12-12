@@ -2,7 +2,6 @@ using System.Windows;
 using System.Windows.Threading;
 using Scheduler.Ui.ViewModels;
 using Wpf.Ui.Controls;
-using Wpf.Ui.Appearance;
 
 namespace Scheduler.Ui;
 
@@ -12,7 +11,6 @@ public partial class EditTriggerWindow : FluentWindow
 
     public EditTriggerWindow(EditTriggerViewModel viewModel)
     {
-        ApplicationThemeManager.Apply(ApplicationTheme.Light);
         InitializeComponent();
         ViewModel = viewModel;
         DataContext = ViewModel;

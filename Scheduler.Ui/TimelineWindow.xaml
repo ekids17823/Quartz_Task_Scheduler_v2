@@ -53,7 +53,7 @@
             </Border>
 
             <!-- 每 15 分鐘執行數與時間刻度標頭 -->
-            <Border Grid.Row="1" Background="White" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1,1,1,0" CornerRadius="6,6,0,0" Padding="8,6">
+            <Border Grid.Row="1" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1,1,1,0" CornerRadius="6,6,0,0" Padding="8,6">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="260"/>
@@ -61,7 +61,7 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="4,0,8,0">
                         <TextBlock Text="每 15 分鐘執行數" FontWeight="SemiBold" FontSize="12"/>
-                        <TextBlock Text="紅線：現在時間" Foreground="#D32F2F" FontSize="11" Margin="0,2,0,0"/>
+                        <TextBlock Text="紅線：現在時間" Foreground="{DynamicResource TimelineNowBrush}" FontSize="11" Margin="0,2,0,0"/>
                     </StackPanel>
                     <controls:TimelineHistogramCanvas x:Name="HistogramCanvas" Grid.Column="1" Height="68"
                                                       Buckets="{Binding HistogramBuckets}"
@@ -72,7 +72,7 @@
             </Border>
 
             <!-- 虛擬化排程時間軸主體 -->
-            <Border Grid.Row="2" Background="White" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="0,0,6,6">
+            <Border Grid.Row="2" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="0,0,6,6">
                 <ListBox x:Name="TimelineListBox"
                          ItemsSource="{Binding Rows}"
                          SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
@@ -86,7 +86,7 @@
                             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                             <Setter Property="Padding" Value="8,0"/>
                             <Setter Property="Height" Value="30"/>
-                            <Setter Property="BorderBrush" Value="#F0F2F5"/>
+                            <Setter Property="BorderBrush" Value="{DynamicResource TimelineBorderBrush}"/>
                             <Setter Property="BorderThickness" Value="0,0,0,1"/>
                             <EventSetter Event="MouseDoubleClick" Handler="TimelineRow_MouseDoubleClick"/>
                         </Style>
@@ -107,9 +107,9 @@
                                                ToolTip="{Binding JobGroup}">
                                         <Run Text="{Binding JobName, Mode=OneWay}" FontWeight="SemiBold"/>
                                         <Run Text="  "/>
-                                        <Run Text="{Binding JobGroup, Mode=OneWay}" Foreground="Gray" FontSize="11"/>
+                                        <Run Text="{Binding JobGroup, Mode=OneWay}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11"/>
                                     </TextBlock>
-                                    <TextBlock Grid.Column="1" Text="{Binding CountDisplay}" Foreground="Gray" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding CountDisplay}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"/>
                                 </Grid>
 
                                 <controls:TimelineRowCanvas Grid.Column="1" Height="28"

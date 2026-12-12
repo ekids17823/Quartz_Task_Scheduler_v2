@@ -57,16 +57,16 @@
                     <Ellipse Width="10" Height="10" VerticalAlignment="Center" Margin="0,0,6,0">
                         <Ellipse.Style>
                             <Style TargetType="Ellipse">
-                                <Setter Property="Fill" Value="#9E9E9E"/>
+                                <Setter Property="Fill" Value="{DynamicResource DisconnectedBrush}"/>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding ConnectionVisualState}" Value="Connected">
-                                        <Setter Property="Fill" Value="#66BB6A"/>
+                                        <Setter Property="Fill" Value="{DynamicResource ConnectedBrush}"/>
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding ConnectionVisualState}" Value="Degraded">
-                                        <Setter Property="Fill" Value="#FFA726"/>
+                                        <Setter Property="Fill" Value="{DynamicResource ConnectingBrush}"/>
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding ConnectionVisualState}" Value="Disconnected">
-                                        <Setter Property="Fill" Value="#EF5350"/>
+                                        <Setter Property="Fill" Value="{DynamicResource ConnectionErrorBrush}"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -244,14 +244,7 @@
                           Sorting="JobsDataGrid_Sorting" PreviewKeyDown="JobsDataGrid_PreviewKeyDown"
                           SelectionChanged="JobsDataGrid_SelectionChanged"
                           RowHeight="35" FontSize="14" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True"
-                          HeadersVisibility="Column" GridLinesVisibility="Horizontal" BorderThickness="0" Background="Transparent">
-                    
-                    <DataGrid.CellStyle>
-                        <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
-                            <Setter Property="Background" Value="Transparent" />
-                            <Setter Property="BorderThickness" Value="0" />
-                        </Style>
-                    </DataGrid.CellStyle>
+                          HeadersVisibility="Column" GridLinesVisibility="Horizontal" BorderThickness="0" Background="{DynamicResource PanelBrush}" CellStyle="{StaticResource ResultCellStyle}">
 
                     <DataGrid.RowStyle>
                         <Style TargetType="DataGridRow">
@@ -276,7 +269,7 @@
                             <EventSetter Event="MouseDoubleClick" Handler="DataGridRow_MouseDoubleClick" />
                             <Style.Triggers>
                                 <Trigger Property="IsSelected" Value="True">
-                                    <Setter Property="Background" Value="#E3F2FD" />
+                                    <Setter Property="Background" Value="{DynamicResource ResultSelectionBrush}" />
                                 </Trigger>
                             </Style.Triggers>
                         </Style>
@@ -339,7 +332,7 @@
                                                             <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
                                                         </DataTrigger>
                                                         <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
-                                                            <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=DataGridCell}}"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
@@ -361,7 +354,7 @@
                                                             <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}"/>
                                                         </DataTrigger>
                                                         <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
-                                                            <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=DataGridCell}}"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>

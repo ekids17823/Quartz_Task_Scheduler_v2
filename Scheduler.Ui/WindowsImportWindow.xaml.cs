@@ -2,7 +2,6 @@ using System.Windows;
 using System.Windows.Input;
 using Scheduler.Ui.Services;
 using Scheduler.Ui.ViewModels;
-using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
 
 namespace Scheduler.Ui;
@@ -16,7 +15,6 @@ public partial class WindowsImportWindow : FluentWindow
 
     public WindowsImportWindow(WindowsImportViewModel viewModel)
     {
-        ApplicationThemeManager.Apply(ApplicationTheme.Light);
         InitializeComponent();
         DataContext = viewModel;
         Title = viewModel.ApiService.FormatWindowTitle(Title);

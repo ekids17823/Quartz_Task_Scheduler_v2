@@ -3,7 +3,6 @@ using System.Linq;
 using Scheduler.Ui.Services;
 using Scheduler.Ui.ViewModels;
 using Wpf.Ui.Controls;
-using Wpf.Ui.Appearance;
 
 namespace Scheduler.Ui;
 
@@ -20,7 +19,6 @@ public partial class SystemLogViewerWindow : FluentWindow
     internal SystemLogViewerWindow(SchedulerApiService? apiService, UiSettingsStore? settingsStore)
     {
         _settingsStore = settingsStore ?? UiSettingsStore.Default;
-        ApplicationThemeManager.Apply(ApplicationTheme.Light);
         InitializeComponent();
         _apiService = apiService ?? App.GetSharedApiService();
         Title = _apiService.FormatWindowTitle(Title);

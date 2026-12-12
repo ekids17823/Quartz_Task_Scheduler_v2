@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Threading;
 using Scheduler.Ui.Services;
+using Wpf.Ui.Appearance;
 
 namespace Scheduler.Ui;
 
@@ -17,6 +18,24 @@ public partial class App : Application
         return (Current as App)?.ApiService ?? new SchedulerApiService();
     }
 
+    private ResourceDictionary? _palette;
+
+    internal void ApplyTheme(ApplicationTheme theme)
+    {
+        ApplicationThemeManager.Apply(theme);
+        var name = theme == ApplicationTheme.Dark ? "Dark" : "Light";
+        var palette = new ResourceDictionary
+        {
+            Source = new Uri($"pack://application:,,,/Scheduler.Ui;component/Themes/{name}.xaml")
+        };
+        var dictionaries = Resources.MergedDictionaries;
+        if (_palette == null)
+            dictionaries.Add(palette);
+        else
+            dictionaries[dictionaries.IndexOf(_palette)] = palette;
+        _palette = palette;
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -25,6 +44,7 @@ public partial class App : Application
 
         try
         {
+            ApplyTheme(ApplicationTheme.Light);
             var mainWindow = new MainWindow();
             MainWindow = mainWindow;
             mainWindow.Show();

@@ -65,7 +65,7 @@
                 </StackPanel>
                 
                 <!-- 分隔線 -->
-                <Rectangle Grid.Column="1" Fill="#E0E0E0" Margin="0,10"/>
+                <Rectangle Grid.Column="1" Fill="{DynamicResource DividerBrush}" Margin="0,10"/>
                 
                 <!-- 右側：動態面板 -->
                 <StackPanel Grid.Column="2" Margin="15,10,10,10">
@@ -151,7 +151,7 @@
                                 <TextBlock Text="月份(H):" Grid.Row="0" Grid.Column="0" VerticalAlignment="Center"/>
                                 <ToggleButton x:Name="MonthsPopupToggle" Content="{Binding MonthsSummary}" Grid.Row="0" Grid.Column="1" Width="250" HorizontalAlignment="Left" HorizontalContentAlignment="Left" />
                                 <Popup IsOpen="{Binding IsChecked, ElementName=MonthsPopupToggle}" StaysOpen="False" PlacementTarget="{Binding ElementName=MonthsPopupToggle}">
-                                    <Border Background="White" BorderBrush="#E0E0E0" BorderThickness="1" CornerRadius="4" Padding="10">
+                                    <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10">
                                         <StackPanel Width="230">
                                             <CheckBox Content="&lt;選取每個月&gt;" IsChecked="{Binding IsAllMonthsSelected}" Command="{Binding ToggleAllMonthsCommand}" Margin="5,0,0,10" FontWeight="SemiBold" />
                                             <ItemsControl ItemsSource="{Binding MonthsList}">
@@ -173,7 +173,7 @@
                                 <RadioButton Content="天(A):" IsChecked="{Binding IsMonthlyModeDays}" GroupName="MonthlyMode" Grid.Row="1" Grid.Column="0" VerticalAlignment="Center"/>
                                 <ToggleButton x:Name="DaysPopupToggle" Content="{Binding MonthDaysSummary}" Grid.Row="1" Grid.Column="1" Width="250" HorizontalAlignment="Left" HorizontalContentAlignment="Left" IsEnabled="{Binding IsMonthlyModeDays}" />
                                 <Popup IsOpen="{Binding IsChecked, ElementName=DaysPopupToggle}" StaysOpen="False" PlacementTarget="{Binding ElementName=DaysPopupToggle}">
-                                    <Border Background="White" BorderBrush="#E0E0E0" BorderThickness="1" CornerRadius="4" Padding="10">
+                                    <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10">
                                         <ItemsControl ItemsSource="{Binding MonthDaysList}">
                                             <ItemsControl.ItemsPanel>
                                                 <ItemsPanelTemplate>

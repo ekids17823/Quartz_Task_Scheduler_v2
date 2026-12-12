@@ -62,7 +62,7 @@
                     
                     <DataGrid Grid.Row="1" ItemsSource="{Binding Triggers}" SelectedItem="{Binding SelectedTrigger}" ScrollViewer.VerticalScrollBarVisibility="Auto"
                               AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" Margin="0,0,0,10"
-                              BorderBrush="#CCCCCC" BorderThickness="1" Background="White">
+                              BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Background="{DynamicResource PanelBrush}">
                         <DataGrid.InputBindings>
                             <MouseBinding Gesture="LeftDoubleClick" Command="{Binding EditTriggerCommand}"/>
                         </DataGrid.InputBindings>
@@ -189,7 +189,7 @@
                     
                     <Grid Margin="0,0,0,5">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="📁" VerticalAlignment="Center" Margin="0,0,5,0" Foreground="Gray"/>
+                            <TextBlock Text="📁" VerticalAlignment="Center" Margin="0,0,5,0" Foreground="{DynamicResource SecondaryTextBrush}"/>
                             <TextBlock Text="{Binding Logs.Count, StringFormat=事件數目: \{0\}}" VerticalAlignment="Center" FontSize="14"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -202,13 +202,7 @@
                     </Grid>
                     
                     <DataGrid Grid.Row="1" x:Name="HistoryLogsGrid" ItemsSource="{Binding Logs}" SelectedItem="{Binding SelectedLog, Mode=TwoWay}" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" CanUserResizeColumns="True"
-                              BorderBrush="#CCCCCC" BorderThickness="1" Background="White" RowHeight="26" GridLinesVisibility="Horizontal" HeadersVisibility="Column">
-                        <DataGrid.CellStyle>
-                            <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
-                                <Setter Property="Background" Value="Transparent" />
-                                <Setter Property="BorderThickness" Value="0" />
-                            </Style>
-                        </DataGrid.CellStyle>
+                              BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Background="{DynamicResource PanelBrush}" RowHeight="26" GridLinesVisibility="Horizontal" HeadersVisibility="Column" CellStyle="{StaticResource ResultCellStyle}">
                         <DataGrid.Resources>
                             <Style x:Key="CellTextStyle" TargetType="TextBlock">
                                 <Setter Property="VerticalAlignment" Value="Center"/>
@@ -223,7 +217,7 @@
                                 <Setter Property="Background" Value="Transparent" />
                                 <Style.Triggers>
                                     <Trigger Property="IsSelected" Value="True">
-                                        <Setter Property="Background" Value="#E3F2FD" />
+                                        <Setter Property="Background" Value="{DynamicResource ResultSelectionBrush}" />
                                     </Trigger>
                                 </Style.Triggers>
                             </Style>
@@ -235,11 +229,11 @@
                             <DataGridTextColumn Header="說明" Binding="{Binding EventTitle}" Width="140" ElementStyle="{StaticResource CellTextStyle}"/>
                             <DataGridTextColumn Header="工作類別" Binding="{Binding Category}" Width="320" ElementStyle="{StaticResource CellTextStyle}"/>
                             <DataGridTextColumn Header="操作代碼" Binding="{Binding OpCode}" Width="80" ElementStyle="{StaticResource CellTextStyle}"/>
-                            <DataGridTextColumn Header="相互關聯識別碼" Binding="{Binding CorrelationId}" Width="*" Foreground="Gray" ElementStyle="{StaticResource CellTextStyle}"/>
+                            <DataGridTextColumn Header="相互關聯識別碼" Binding="{Binding CorrelationId}" Width="*" ElementStyle="{StaticResource CellTextStyle}"/>
                         </DataGrid.Columns>
                     </DataGrid>
 
-                    <GridSplitter Grid.Row="2" Height="5" HorizontalAlignment="Stretch" Background="#E0E0E0" Margin="0,5"/>
+                    <GridSplitter Grid.Row="2" Height="5" HorizontalAlignment="Stretch" Background="{DynamicResource DividerBrush}" Margin="0,5"/>
 
                     <GroupBox Grid.Row="3" Header="{Binding SelectedItem.EventId, ElementName=HistoryLogsGrid, StringFormat='事件 \{0\}，TaskScheduler', TargetNullValue='(未選取事件)'}">
                         <ScrollViewer x:Name="HistoryOutputScrollViewer" VerticalScrollBarVisibility="Auto" Margin="5">

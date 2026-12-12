@@ -55,17 +55,17 @@
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="API 版本：" Foreground="Gray" Margin="0,4"/>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="API 版本：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4"/>
                             <TextBlock x:Name="ApiVersionText" Grid.Row="0" Grid.Column="1" Text="{Binding ApiVersion}" FontWeight="SemiBold" Margin="0,4"/>
-                            <TextBlock Grid.Row="0" Grid.Column="2" Text="UI 版本：" Foreground="Gray" Margin="0,4"/>
+                            <TextBlock Grid.Row="0" Grid.Column="2" Text="UI 版本：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4"/>
                             <TextBlock x:Name="UiVersionText" Grid.Row="0" Grid.Column="3" Text="{Binding UiVersion}" FontWeight="SemiBold" Margin="0,4"/>
 
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="啟動時間：" Foreground="Gray" Margin="0,4"/>
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="啟動時間：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4"/>
                             <TextBlock x:Name="StartedAtText" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding StartedAtDisplay}" Margin="0,4"/>
 
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="處理程序 PID：" Foreground="Gray" Margin="0,4"/>
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="處理程序 PID：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4"/>
                             <TextBlock x:Name="ProcessIdText" Grid.Row="2" Grid.Column="1" Text="{Binding ProcessIdDisplay}" Margin="0,4"/>
-                            <TextBlock Grid.Row="2" Grid.Column="2" Text="記憶體用量：" Foreground="Gray" Margin="0,4"/>
+                            <TextBlock Grid.Row="2" Grid.Column="2" Text="記憶體用量：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4"/>
                             <TextBlock x:Name="WorkingSetText" Grid.Row="2" Grid.Column="3" Text="{Binding WorkingSetDisplay}" Margin="0,4"/>
                         </Grid>
                     </GroupBox>
@@ -97,29 +97,29 @@
                                     <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
 
-                                <TextBlock Grid.Row="0" Grid.Column="0" Text="資料庫路徑：" Foreground="Gray" Margin="0,4"/>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="資料庫路徑：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4"/>
                                 <TextBlock x:Name="DbPathText" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding DatabasePath}" TextTrimming="CharacterEllipsis"
                                            controls:TruncatedTextToolTipBehavior.AutoToolTipWhenTruncated="True" Margin="0,4"/>
 
-                                <TextBlock Grid.Row="1" Grid.Column="0" Text="資料庫大小：" Foreground="Gray" Margin="0,4"/>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="資料庫大小：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4"/>
                                 <TextBlock x:Name="DbSizeText" Grid.Row="1" Grid.Column="1" Text="{Binding DatabaseSizeDisplay}" Margin="0,4"/>
-                                <TextBlock Grid.Row="1" Grid.Column="2" Text="WAL 大小：" Foreground="Gray" Margin="0,4"/>
+                                <TextBlock Grid.Row="1" Grid.Column="2" Text="WAL 大小：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4"/>
                                 <TextBlock x:Name="WalSizeText" Grid.Row="1" Grid.Column="3" Text="{Binding WalSizeDisplay}" Margin="0,4"/>
 
-                                <TextBlock Grid.Row="2" Grid.Column="0" Text="磁碟剩餘空間：" Foreground="Gray" Margin="0,4"/>
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="磁碟剩餘空間：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4"/>
                                 <TextBlock x:Name="FreeDiskText" Grid.Row="2" Grid.Column="1" Text="{Binding FreeDiskDisplay}" Margin="0,4"/>
-                                <TextBlock Grid.Row="2" Grid.Column="2" Text="排程統計：" Foreground="Gray" Margin="0,4"/>
+                                <TextBlock Grid.Row="2" Grid.Column="2" Text="排程統計：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4"/>
                                 <TextBlock x:Name="JobsSummaryText" Grid.Row="2" Grid.Column="3" Text="{Binding JobsSummaryDisplay}" Margin="0,4"/>
 
-                                <TextBlock Grid.Row="3" Grid.Column="0" Text="備份資料夾：" Foreground="Gray" Margin="0,4"/>
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="備份資料夾：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4"/>
                                 <TextBlock x:Name="BackupDirText" Grid.Row="3" Grid.Column="1" Text="{Binding BackupDirectory}" TextTrimming="CharacterEllipsis"
                                            controls:TruncatedTextToolTipBehavior.AutoToolTipWhenTruncated="True" Margin="0,4"/>
-                                <TextBlock Grid.Row="3" Grid.Column="2" Text="備份檔數量：" Foreground="Gray" Margin="0,4"/>
+                                <TextBlock Grid.Row="3" Grid.Column="2" Text="備份檔數量：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4"/>
                                 <TextBlock x:Name="BackupCountText" Grid.Row="3" Grid.Column="3" Text="{Binding BackupCountDisplay}" Margin="0,4"/>
                             </Grid>
 
                             <DataGrid x:Name="SystemJobsGrid" ItemsSource="{Binding SystemJobs}" AutoGenerateColumns="False" IsReadOnly="True"
-                                      HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="26" Margin="0,4,0,10" Background="White">
+                                      HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="26" Margin="0,4,0,10" Background="{DynamicResource PanelBrush}">
                                 <DataGrid.Resources>
                                     <Style x:Key="SystemJobTextStyle" TargetType="TextBlock" BasedOn="{x:Static DataGridTextColumn.DefaultElementStyle}">
                                         <Setter Property="Margin" Value="0"/>
@@ -167,18 +167,18 @@
                                     <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
 
-                                <TextBlock Grid.Row="0" Grid.Column="0" Text="註冊狀態：" Foreground="Gray" Margin="0,4"/>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="註冊狀態：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4"/>
                                 <TextBlock x:Name="StartupStatusTextBlock" Grid.Row="0" Grid.Column="1" Text="{Binding StartupStatusText}" FontWeight="SemiBold" Margin="0,4"/>
 
-                                <TextBlock Grid.Row="1" Grid.Column="0" Text="已註冊路徑：" Foreground="Gray" Margin="0,4"/>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="已註冊路徑：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4"/>
                                 <TextBlock x:Name="StartupRegisteredPathTextBlock" Grid.Row="1" Grid.Column="1" Text="{Binding StartupRegisteredPathText}"
                                            TextTrimming="CharacterEllipsis" controls:TruncatedTextToolTipBehavior.AutoToolTipWhenTruncated="True" Margin="0,4"/>
 
-                                <TextBlock Grid.Row="2" Grid.Column="0" Text="本機 API 路徑：" Foreground="Gray" Margin="0,4"/>
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="本機 API 路徑：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4"/>
                                 <TextBlock x:Name="DetectedApiPathTextBlock" Grid.Row="2" Grid.Column="1" Text="{Binding DetectedApiExePathDisplay}"
                                            TextTrimming="CharacterEllipsis" controls:TruncatedTextToolTipBehavior.AutoToolTipWhenTruncated="True" Margin="0,4"/>
 
-                                <TextBlock Grid.Row="3" Grid.Column="0" Text="工作名稱：" Foreground="Gray" Margin="0,4"/>
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="工作名稱：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4"/>
                                 <TextBlock x:Name="StartupTaskNameTextBlock" Grid.Row="3" Grid.Column="1" Text="{Binding StartupTaskName}"
                                            controls:TruncatedTextToolTipBehavior.AutoToolTipWhenTruncated="True" Margin="0,4"/>
                             </Grid>
