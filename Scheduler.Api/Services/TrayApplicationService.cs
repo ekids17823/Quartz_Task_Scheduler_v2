@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 using Quartz;
 
 namespace Scheduler.Api.Services;
@@ -13,8 +15,12 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
     private const int StdInputHandle = -10;
     private const uint EnableQuickEditMode = 0x0040;
     private const uint EnableExtendedFlags = 0x0080;
+    private const string DefaultInstanceTitle = "Quartz Task Scheduler API";
+    private const int NotifyIconTextLimit = 127;
 
     private readonly IHostApplicationLifetime _applicationLifetime;
+    private readonly IServer _server;
+    private readonly IHostEnvironment _environment;
     private readonly ISchedulerFactory _schedulerFactory;
     private readonly ILogger<TrayApplicationService> _logger;
     private readonly ShutdownReasonTracker? _shutdownReasonTracker;
@@ -25,6 +31,7 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
     private NotifyIcon? _notifyIcon;
     private System.Drawing.Icon? _ownedTrayIcon;
     private ApplicationContext? _applicationContext;
+    private string _instanceTitle = DefaultInstanceTitle;
     private bool _isExitRequested;
     private volatile bool _isTrayShutdownRequested;
     private CancellationTokenRegistration _applicationStartedRegistration;
@@ -32,11 +39,15 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
 
     public TrayApplicationService(
         IHostApplicationLifetime applicationLifetime,
+        IServer server,
+        IHostEnvironment environment,
         ISchedulerFactory schedulerFactory,
         ILogger<TrayApplicationService> logger,
         ShutdownReasonTracker? shutdownReasonTracker = null)
     {
         _applicationLifetime = applicationLifetime;
+        _server = server;
+        _environment = environment;
         _schedulerFactory = schedulerFactory;
         _logger = logger;
         _shutdownReasonTracker = shutdownReasonTracker;
@@ -91,7 +102,7 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
             var notifyIcon = new NotifyIcon
             {
                 Icon = trayIcon,
-                Text = "Quartz Task Scheduler API",
+                Text = DefaultInstanceTitle,
                 Visible = true,
                 ContextMenuStrip = CreateContextMenu()
             };
@@ -107,11 +118,7 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
             HideConsoleWindow();
 
             _applicationStartedRegistration = _applicationLifetime.ApplicationStarted.Register(
-                () => RunOnTrayThread(() => _notifyIcon?.ShowBalloonTip(
-                    3000,
-                    "Quartz Task Scheduler API",
-                    "API 已在背景執行。可從通知區域顯示、隱藏主控台或結束服務。",
-                    ToolTipIcon.Info)));
+                () => RunOnTrayThread(UpdateStartedDisplay));
 
             if (_isTrayShutdownRequested)
             {
@@ -138,6 +145,45 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
 
             _trayStopped.TrySetResult();
         }
+    }
+
+    private void UpdateStartedDisplay()
+    {
+        if (_notifyIcon is not { } icon)
+        {
+            return;
+        }
+
+        var addresses = _server.Features.Get<IServerAddressesFeature>()?.Addresses;
+        _instanceTitle = BuildInstanceTitle(addresses ?? Array.Empty<string>(), _environment.ContentRootPath);
+        icon.Text = _instanceTitle;
+        if (GetConsoleWindow() != IntPtr.Zero)
+        {
+            SetConsoleTitle(_instanceTitle);
+        }
+
+        icon.BalloonTipTitle = _instanceTitle;
+        icon.BalloonTipText = "API 已在背景執行。可從通知區域顯示、隱藏主控台或結束服務。";
+        icon.BalloonTipIcon = ToolTipIcon.Info;
+        icon.ShowBalloonTip(3000);
+    }
+
+    public static string BuildInstanceTitle(IEnumerable<string> addresses, string contentRootPath)
+    {
+        if (!Uri.TryCreate(addresses.FirstOrDefault(), UriKind.Absolute, out var address) || address.Port <= 0)
+        {
+            return DefaultInstanceTitle;
+        }
+
+        string prefix = $"{DefaultInstanceTitle} :{address.Port}（";
+        string folder = Path.GetFileName(Path.TrimEndingDirectorySeparator(contentRootPath));
+        int length = Math.Min(folder.Length, NotifyIconTextLimit - prefix.Length - 1);
+        if (length > 0 && char.IsHighSurrogate(folder[length - 1]))
+        {
+            length--;
+        }
+
+        return $"{prefix}{folder[..length]}）";
     }
 
     private ContextMenuStrip CreateContextMenu()
@@ -319,13 +365,13 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
             DisableConsoleQuickEditStatic(_logger);
             TrayConsoleOutput.Initialize();
             handle = GetConsoleWindow();
-            Console.Title = "Quartz Task Scheduler API";
             Console.WriteLine($"[{DateTime.Now:yyyy/MM/dd HH:mm:ss}] Quartz Task Scheduler API is running.");
             Console.WriteLine("請使用通知區域選單隱藏主控台（縮小到通知區域）或結束 API。主控台右上角關閉鈕已停用，避免誤關服務。");
         }
 
         if (handle != IntPtr.Zero)
         {
+            SetConsoleTitle(_instanceTitle);
             DisableConsoleCloseButton(handle);
             ShowWindow(handle, SwShow);
             SetForegroundWindow(handle);
@@ -415,6 +461,9 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
 
     [DllImport("kernel32.dll")]
     private static extern IntPtr GetConsoleWindow();
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool SetConsoleTitle(string title);
 
     [DllImport("user32.dll")]
     private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
