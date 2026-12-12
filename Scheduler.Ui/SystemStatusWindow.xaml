@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         xmlns:controls="clr-namespace:Scheduler.Ui.Controls"
-        Title="系統狀態" Height="700" Width="880"
+        Title="系統狀態" Height="700" Width="1000"
         Icon="pack://application:,,,/Scheduler.Ui;component/Assets/scheduler-ui.ico"
         WindowStartupLocation="CenterOwner" Loaded="Window_Loaded"
         ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica" WindowCornerPreference="Round">
@@ -110,14 +110,19 @@
 
                             <DataGrid x:Name="SystemJobsGrid" ItemsSource="{Binding SystemJobs}" AutoGenerateColumns="False" IsReadOnly="True"
                                       HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="26" Margin="0,4,0,10" Background="White">
+                                <DataGrid.Resources>
+                                    <Style x:Key="SystemJobTextStyle" TargetType="TextBlock" BasedOn="{x:Static DataGridTextColumn.DefaultElementStyle}">
+                                        <Setter Property="controls:TruncatedTextToolTipBehavior.AutoToolTipWhenTruncated" Value="True"/>
+                                    </Style>
+                                </DataGrid.Resources>
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="系統排程" Binding="{Binding Name}" Width="160"/>
-                                    <DataGridTextColumn Header="狀態" Binding="{Binding EnabledDisplay}" Width="65"/>
-                                    <DataGridTextColumn Header="排程" Binding="{Binding Schedule}" Width="100"/>
-                                    <DataGridTextColumn Header="下次執行" Binding="{Binding NextFireTimeDisplay}" Width="155"/>
-                                    <DataGridTextColumn Header="最後執行" Binding="{Binding LastRunTimeDisplay}" Width="155"/>
-                                    <DataGridTextColumn Header="結果" Binding="{Binding LastResult}" Width="140"/>
-                                    <DataGridTextColumn Header="訊息" Binding="{Binding LastMessage}" Width="*"/>
+                                    <DataGridTextColumn Header="系統排程" Binding="{Binding Name}" Width="190" MinWidth="190" ElementStyle="{StaticResource SystemJobTextStyle}"/>
+                                    <DataGridTextColumn Header="狀態" Binding="{Binding EnabledDisplay}" Width="60" ElementStyle="{StaticResource SystemJobTextStyle}"/>
+                                    <DataGridTextColumn Header="排程" Binding="{Binding Schedule}" Width="90" ElementStyle="{StaticResource SystemJobTextStyle}"/>
+                                    <DataGridTextColumn Header="下次執行" Binding="{Binding NextFireTimeDisplay}" Width="130" ElementStyle="{StaticResource SystemJobTextStyle}"/>
+                                    <DataGridTextColumn Header="最後執行" Binding="{Binding LastRunTimeDisplay}" Width="130" ElementStyle="{StaticResource SystemJobTextStyle}"/>
+                                    <DataGridTextColumn Header="結果" Binding="{Binding LastResult}" Width="150" ElementStyle="{StaticResource SystemJobTextStyle}"/>
+                                    <DataGridTextColumn Header="訊息" Binding="{Binding LastMessage}" Width="*" MinWidth="100" ElementStyle="{StaticResource SystemJobTextStyle}"/>
                                 </DataGrid.Columns>
                             </DataGrid>
 

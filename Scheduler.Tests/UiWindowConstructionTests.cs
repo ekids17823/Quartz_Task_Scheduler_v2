@@ -1766,6 +1766,68 @@ public sealed class UiWindowConstructionTests
     }
 
     [Fact]
+    public async Task m1_SystemJobsGrid_FitsBackupNameAndShowsFullTruncatedText_OnSta()
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var store = new UiSettingsStore(Path.Combine(Path.GetTempPath(), $"m1-{Guid.NewGuid():N}.json"));
+            var job = new SystemJobStatusItemDto
+            {
+                Name = "System_DatabaseBackup",
+                LastResult = "(本次啟動後尚未執行)",
+                LastMessage = new string('測', 100)
+            };
+            var vm = new SystemStatusViewModel();
+            vm.ApplyStatus(new SystemStatusDto { SystemJobs = { job } });
+            var win = new SystemStatusWindow(vm, store) { DataContext = null };
+            try
+            {
+                var grid = (DataGrid)win.FindName("SystemJobsGrid");
+                win.Show();
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                win.DataContext = vm;
+                win.UpdateLayout();
+
+                var name = Assert.Single(FindVisualChildren<TextBlock>(grid), t => t.Text == job.Name);
+                Assert.True(name.ActualWidth > 0);
+                Assert.False(Scheduler.Ui.Controls.TruncatedTextToolTipBehavior.IsTextTruncated(name));
+
+                foreach (var text in new[] { job.LastResult, job.LastMessage })
+                {
+                    var cell = Assert.Single(FindVisualChildren<TextBlock>(grid), t => t.Text == text);
+                    Assert.True(cell.ActualWidth > 0);
+                    var opening = (ToolTipEventArgs)Activator.CreateInstance(typeof(ToolTipEventArgs),
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic,
+                        binder: null, args: new object[] { true }, culture: null)!;
+                    cell.RaiseEvent(opening);
+                    if (Scheduler.Ui.Controls.TruncatedTextToolTipBehavior.IsTextTruncated(cell))
+                    {
+                        Assert.False(opening.Handled);
+                        Assert.Equal(text, cell.ToolTip);
+                    }
+                    else
+                    {
+                        Assert.True(opening.Handled);
+                    }
+                }
+
+                double messageWidth = grid.Columns[^1].ActualWidth;
+                Assert.True(messageWidth >= 100);
+                win.Width += 200;
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                win.UpdateLayout();
+                Assert.True(grid.Columns[^1].ActualWidth > messageWidth,
+                    $"Grid width {grid.ActualWidth}, message width {messageWidth} → {grid.Columns[^1].ActualWidth}");
+            }
+            finally
+            {
+                win.Close();
+                File.Delete(store.FilePath);
+            }
+        });
+    }
+
+    [Fact]
     public async Task A13_SystemStatusWindow_ConstructsAllThreeSectionsAndVersionParallel_OnSta()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"A13_Win_{Guid.NewGuid():N}");
