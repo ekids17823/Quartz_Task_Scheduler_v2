@@ -13,6 +13,7 @@ using Scheduler.Ui;
 using Scheduler.Ui.Services;
 using Scheduler.Ui.ViewModels;
 using Xunit;
+using SymbolRegular = Wpf.Ui.Controls.SymbolRegular;
 
 namespace Scheduler.Tests;
 
@@ -1069,6 +1070,80 @@ public sealed class UiWindowConstructionTests
         {
             try { Directory.Delete(tempDir, true); } catch { }
         }
+    }
+
+    [Theory]
+    [InlineData("single")]
+    [InlineData("history")]
+    [InlineData("audit")]
+    public async Task u23_LogLevelSymbolsAndLabelsSurviveSelection_OnSta(string view)
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var store = new UiSettingsStore(Path.Combine(Path.GetTempPath(), $"u23-{Guid.NewGuid():N}.json"));
+            using var api = new SchedulerApiService(new HttpClient(new PreviewHandler(_ =>
+                Task.FromResult(new HttpResponseMessage { Content = JsonContent.Create(Array.Empty<JobLogEntry>()) })))
+                { BaseAddress = new Uri("http://localhost/") });
+            Window window = view switch
+            {
+                "audit" => new SystemLogViewerWindow(api, store),
+                "history" => new AddJobWindow(new AddJobViewModel(null, api, store), store),
+                _ => new LogViewerWindow("group", "job", api, store)
+            };
+            try
+            {
+                var grid = (DataGrid)window.FindName(view == "history" ? "HistoryLogsGrid" : "LogsGrid");
+                var cases = view == "audit"
+                    ? new[] { (106, SymbolRegular.CheckmarkCircle24, "啟用/建立"), (140, SymbolRegular.Edit24, "更新"),
+                              (142, SymbolRegular.Pause24, "刪除/停用"), (0, SymbolRegular.Info24, "資訊") }
+                    : new[] { (201, SymbolRegular.CheckmarkCircle24, "資訊"), (203, SymbolRegular.ErrorCircle24, "錯誤"),
+                              (322, SymbolRegular.Warning24, "警告"), (200, SymbolRegular.Info24, "資訊") };
+                grid.ItemsSource = cases.Select(c => view == "audit"
+                    ? (object)new SystemLogEntryViewModel(new AuditLogEntry { EventId = c.Item1 })
+                    : new JobLogEntryViewModel(new JobLogEntry { EventId = c.Item1 })).ToArray();
+                grid.Measure(new Size(1100, 350));
+                grid.Arrange(new Rect(0, 0, 1100, 350));
+                grid.UpdateLayout();
+                for (int i = 0; i < cases.Length; i++)
+                {
+                    var row = Assert.IsType<DataGridRow>(grid.ItemContainerGenerator.ContainerFromIndex(i));
+                    var cell = Assert.IsType<DataGridCell>(grid.Columns[0].GetCellContent(row).Parent);
+                    var icon = Assert.Single(FindDescendants<Wpf.Ui.Controls.SymbolIcon>(cell));
+                    var label = Assert.Single(FindDescendants<TextBlock>(cell), t => t.Text == cases[i].Item3);
+                    Assert.Equal(16, icon.ActualWidth);
+                    Assert.Equal(16, icon.ActualHeight);
+                    Assert.Equal(16, icon.FontSize);
+                    Assert.Equal(6, icon.Margin.Right);
+                    // WPF rounds layout to device pixels at fractional DPI scales.
+                    var gap = label.TranslatePoint(new Point(), icon).X - icon.ActualWidth;
+                    Assert.True(Math.Abs(gap - 6) * VisualTreeHelper.GetDpi(icon).DpiScaleX <= 1);
+                    Assert.False(icon.Focusable);
+                    Assert.False(KeyboardNavigation.GetIsTabStop(icon));
+                    foreach (bool selected in new[] { false, true })
+                    {
+                        row.IsSelected = selected;
+                        await Dispatcher.Yield(DispatcherPriority.DataBind);
+                        Assert.Equal(cases[i].Item2, icon.Symbol);
+                        Assert.Equal(cases[i].Item3, label.Text);
+                        Assert.Equal(Visibility.Visible, icon.Visibility);
+                        Assert.Equal(Visibility.Visible, label.Visibility);
+                        var foreground = Assert.IsType<SolidColorBrush>(label.Foreground).Color;
+                        Assert.Equal(foreground, Assert.IsType<SolidColorBrush>(icon.Foreground).Color);
+                        if (selected)
+                            Assert.Equal(Assert.IsType<SolidColorBrush>(cell.Foreground).Color, foreground);
+                        else if (cases[i].Item1 is 201 or 203)
+                            Assert.Equal(window.FindResource(cases[i].Item1 == 201
+                                ? "SystemFillColorSuccessBrush" : "SystemFillColorCriticalBrush"), label.Foreground);
+                    }
+                }
+            }
+            finally
+            {
+                Wpf.Ui.Appearance.ApplicationThemeManager.Apply(Wpf.Ui.Appearance.ApplicationTheme.Light);
+                window.Close();
+                File.Delete(store.FilePath);
+            }
+        });
     }
 
     [Fact]

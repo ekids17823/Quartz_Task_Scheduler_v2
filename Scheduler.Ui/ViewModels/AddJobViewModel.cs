@@ -15,6 +15,8 @@ using System.Windows;
 
 namespace Scheduler.Ui.ViewModels;
 
+using SymbolRegular = Wpf.Ui.Controls.SymbolRegular;
+
 public class JobLogEntryViewModel
 {
     public JobLogEntry Original { get; }
@@ -22,16 +24,16 @@ public class JobLogEntryViewModel
 
     public string CorrelationId => Original.CorrelationId;
 
-    public string LevelIcon 
+    public string LevelText => JobLogDisplayMapper.ToLevelText(Original.EventId);
+
+    public SymbolRegular LevelSymbol => Original.EventId switch
     {
-        get => JobLogDisplayMapper.ToLevelText(Original.EventId) switch
-        {
-            "警告" => "⚠️ 警告",
-            "錯誤" => "❌ 錯誤",
-            _ => "ℹ️ 資訊"
-        };
-    }
-    
+        SchedulerEventIds.ActionCompleted => SymbolRegular.CheckmarkCircle24,
+        SchedulerEventIds.ActionFailed => SymbolRegular.ErrorCircle24,
+        _ when LevelText == "警告" => SymbolRegular.Warning24,
+        _ => SymbolRegular.Info24
+    };
+
     public string EventTime => Original.FireTimeUtc.ToLocalTime().ToString("yyyy/M/d tt hh:mm:ss");
     public string Duration => Original.RunTimeMs >= 1000 ? $"{Original.RunTimeMs / 1000.0:0.##} 秒" : $"{Original.RunTimeMs} 毫秒";
     public string EventId => Original.EventId.ToString();

@@ -1,9 +1,9 @@
 using Scheduler.Core.Constants;
 using Scheduler.Core.Models;
-using System.Windows;
-using System;
 
 namespace Scheduler.Ui.ViewModels;
+
+using SymbolRegular = Wpf.Ui.Controls.SymbolRegular;
 
 public class SystemLogEntryViewModel
 {
@@ -15,16 +15,16 @@ public class SystemLogEntryViewModel
     public string Target => $"{Original.JobGroup}.{Original.JobName}";
     public string EventTitle => SchedulerEventDescriptions.GetTitle(Original.EventId);
 
-    public string LevelIcon 
+    private (SymbolRegular Symbol, string Text) Level => Original.EventId switch
     {
-        get => Original.EventId switch
-        {
-            106 or 143 => "✅ 啟用/建立",
-            140 or 144 or 145 => "✏️ 更新",
-            141 or 142 => "⏸️ 刪除/停用",
-            _ => "ℹ️ 資訊"
-        };
-    }
+        SchedulerEventIds.JobCreated or SchedulerEventIds.JobResumed => (SymbolRegular.CheckmarkCircle24, "啟用/建立"),
+        SchedulerEventIds.JobUpdated or SchedulerEventIds.JobTriggersRebuilt or SchedulerEventIds.JobRenamed => (SymbolRegular.Edit24, "更新"),
+        SchedulerEventIds.JobDeleted or SchedulerEventIds.JobPaused => (SymbolRegular.Pause24, "刪除/停用"),
+        _ => (SymbolRegular.Info24, "資訊")
+    };
+
+    public SymbolRegular LevelSymbol => Level.Symbol;
+    public string LevelText => Level.Text;
 
     public string Category
     {
