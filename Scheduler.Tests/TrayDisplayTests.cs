@@ -6,29 +6,30 @@ namespace Scheduler.Tests;
 public sealed class TrayDisplayTests
 {
     [Fact]
-    public void m5_InstanceTitleUsesBoundPortAndFolder()
+    public void n4_Titles_KeepFirstPortAndTrimOnlyTooltip()
     {
-        Assert.Equal("Quartz Task Scheduler API :5197（備份API）", TrayApplicationService.BuildInstanceTitle(
-            new[] { "http://127.0.0.1:5197" }, @"D:\Scheduler\備份API\"));
+        string name = new string('資', 117) + "😀" + new string('料', 44);
+        var titles = TrayApplicationService.Titles(["http://[::]:65535", "http://localhost:5297"], name);
+        Assert.Equal(new string('資', 117) + " · :65535", titles.Tooltip);
+        Assert.Equal($"{name} — Quartz Task Scheduler API :65535", titles.ConsoleTitle);
+        Assert.Equal("報表 · :5296", TrayApplicationService.Titles(["http://localhost:5296"], "報表").Tooltip);
     }
 
-    [Fact]
-    public void m5_InstanceTitleUsesFirstBoundAddress()
+    [Theory]
+    [InlineData(96, 16)]
+    [InlineData(120, 20)]
+    [InlineData(144, 24)]
+    [InlineData(192, 32)]
+    public void n4_TrayIcon_UsesDpiAndAccent(int dpi, int size)
     {
-        Assert.Equal("Quartz Task Scheduler API :5296（報表API）", TrayApplicationService.BuildInstanceTitle(
-            new[] { "http://[::]:5296", "https://localhost:5297" }, @"D:\Scheduler\報表API"));
-    }
-
-    [Fact]
-    public void m5_InstanceTitleOnlyTrimsFolderToNotifyIconLimit()
-    {
-        const string prefix = "Quartz Task Scheduler API :65535（";
-        string folder = new('資', 200);
-        string title = TrayApplicationService.BuildInstanceTitle(
-            new[] { "http://127.0.0.1:65535" }, Path.Combine(@"D:\Scheduler", folder));
-        Assert.Equal(prefix + new string('資', 127 - prefix.Length - 1) + "）", title);
-
-        using var icon = new System.Windows.Forms.NotifyIcon { Text = title };
-        Assert.Equal(title, icon.Text);
+        Assert.Equal(size, TrayApplicationService.TraySize((uint)dpi));
+        foreach (var pair in Scheduler.Core.Constants.InstanceColors.Palette)
+        {
+            using var icon = TrayApplicationService.CreateIcon(size, pair.Key);
+            using var bitmap = icon.ToBitmap();
+            Assert.Equal(size, bitmap.Width);
+            Assert.Equal(System.Drawing.ColorTranslator.FromHtml(pair.Value).ToArgb(),
+                bitmap.GetPixel(size * 3 / 4, size * 3 / 4).ToArgb());
+        }
     }
 }

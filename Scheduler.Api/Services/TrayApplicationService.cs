@@ -20,7 +20,11 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
 
     private readonly IHostApplicationLifetime _applicationLifetime;
     private readonly IServer _server;
-    private readonly IHostEnvironment _environment;
+    private readonly InstanceStore _instances;
+    private System.Windows.Forms.Timer? _refresh;
+    private Core.Models.InstanceInfo? _shown;
+    private int _shownSize;
+    private string _consoleTitle = DefaultInstanceTitle;
     private readonly ISchedulerFactory _schedulerFactory;
     private readonly ILogger<TrayApplicationService> _logger;
     private readonly ShutdownReasonTracker? _shutdownReasonTracker;
@@ -40,14 +44,14 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
     public TrayApplicationService(
         IHostApplicationLifetime applicationLifetime,
         IServer server,
-        IHostEnvironment environment,
+        InstanceStore instances,
         ISchedulerFactory schedulerFactory,
         ILogger<TrayApplicationService> logger,
         ShutdownReasonTracker? shutdownReasonTracker = null)
     {
         _applicationLifetime = applicationLifetime;
         _server = server;
-        _environment = environment;
+        _instances = instances;
         _schedulerFactory = schedulerFactory;
         _logger = logger;
         _shutdownReasonTracker = shutdownReasonTracker;
@@ -154,13 +158,10 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
             return;
         }
 
-        var addresses = _server.Features.Get<IServerAddressesFeature>()?.Addresses;
-        _instanceTitle = BuildInstanceTitle(addresses ?? Array.Empty<string>(), _environment.ContentRootPath);
-        icon.Text = _instanceTitle;
-        if (GetConsoleWindow() != IntPtr.Zero)
-        {
-            SetConsoleTitle(_instanceTitle);
-        }
+        RefreshInstance();
+        _refresh = new System.Windows.Forms.Timer { Interval = 750 };
+        _refresh.Tick += (_, _) => RefreshInstance();
+        _refresh.Start();
 
         icon.BalloonTipTitle = _instanceTitle;
         icon.BalloonTipText = "API 已在背景執行。可從通知區域顯示、隱藏主控台或結束服務。";
@@ -168,27 +169,67 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
         icon.ShowBalloonTip(3000);
     }
 
-    public static string BuildInstanceTitle(IEnumerable<string> addresses, string contentRootPath)
+    private void RefreshInstance()
     {
-        if (!Uri.TryCreate(addresses.FirstOrDefault(), UriKind.Absolute, out var address) || address.Port <= 0)
+        if (_notifyIcon is not { } icon) return;
+        var current = _instances.Current;
+        int size = TraySize(GetDpiForSystem());
+        if (_shown == current && _shownSize == size) return;
+        var addresses = _server.Features.Get<IServerAddressesFeature>()?.Addresses;
+        var name = current.EffectiveDisplayName;
+        (_instanceTitle, _consoleTitle) = Titles(addresses ?? Array.Empty<string>(), name);
+        icon.Text = _instanceTitle;
+        icon.ContextMenuStrip!.Items[0].Text = name;
+        if (GetConsoleWindow() != IntPtr.Zero) SetConsoleTitle(_consoleTitle);
+        if (_shown?.AccentColor != current.AccentColor || size != _shownSize)
         {
-            return DefaultInstanceTitle;
+            var replacement = CreateIcon(size, current.AccentColor);
+            icon.Icon = replacement;
+            _ownedTrayIcon?.Dispose();
+            _ownedTrayIcon = replacement;
         }
+        _shown = current;
+        _shownSize = size;
+    }
 
-        string prefix = $"{DefaultInstanceTitle} :{address.Port}（";
-        string folder = Path.GetFileName(Path.TrimEndingDirectorySeparator(contentRootPath));
-        int length = Math.Min(folder.Length, NotifyIconTextLimit - prefix.Length - 1);
-        if (length > 0 && char.IsHighSurrogate(folder[length - 1]))
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForSystem();
+
+    public static int TraySize(uint dpi) => dpi switch
+    {
+        < 108 => 16, < 132 => 20, < 168 => 24, _ => 32
+    };
+
+    [DllImport("user32.dll")]
+    private static extern bool DestroyIcon(IntPtr icon);
+
+    public static System.Drawing.Icon CreateIcon(int size, string color)
+    {
+        using var bitmap = ClockIcon.Draw(size, color);
+        var handle = bitmap.GetHicon();
+        try
         {
-            length--;
+            using var borrowed = System.Drawing.Icon.FromHandle(handle);
+            return (System.Drawing.Icon)borrowed.Clone();
         }
+        finally { DestroyIcon(handle); }
+    }
 
-        return $"{prefix}{folder[..length]}）";
+    public static (string Tooltip, string ConsoleTitle) Titles(IEnumerable<string> addresses, string name)
+    {
+        var port = Uri.TryCreate(addresses.FirstOrDefault(), UriKind.Absolute, out var address) && address.Port > 0
+            ? $" :{address.Port}" : "";
+        var suffix = port.Length > 0 ? " ·" + port : "";
+        int length = Math.Min(name.Length, NotifyIconTextLimit - suffix.Length);
+        if (length > 0 && char.IsHighSurrogate(name[length - 1])) length--;
+        return (name[..length] + suffix, $"{name} — {DefaultInstanceTitle}{port}");
     }
 
     private ContextMenuStrip CreateContextMenu()
     {
         var menu = new ContextMenuStrip();
+        menu.Items.Add(new ToolStripMenuItem(_instances.Current.EffectiveDisplayName) { Enabled = false, AutoToolTip = false });
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("顯示主控台", null, (_, _) => ShowConsoleWindow());
         menu.Items.Add("隱藏主控台（縮小到通知區域）", null, (_, _) => HideConsoleWindow(showTip: true));
         menu.Items.Add(new ToolStripSeparator());
@@ -305,6 +346,8 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
         {
             var notifyIcon = _notifyIcon;
             _notifyIcon = null;
+            _refresh?.Dispose();
+            _refresh = null;
 
             if (notifyIcon is not null)
             {
@@ -371,7 +414,7 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
 
         if (handle != IntPtr.Zero)
         {
-            SetConsoleTitle(_instanceTitle);
+            SetConsoleTitle(_consoleTitle);
             DisableConsoleCloseButton(handle);
             ShowWindow(handle, SwShow);
             SetForegroundWindow(handle);

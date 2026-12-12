@@ -291,7 +291,7 @@
 |N-1|完成|`a25ccea`|`n1_SvgPair_HasOneReplaceableApiBadge`、`n1_Preview_HasFiveSizesForEachPair`、`n1_Preview_ShowsSixAccentsOnBothBackgrounds`|對照圖見 N-1 commit（A 時鐘、B 日曆、C 堆疊）。建置 0 警告、0 錯誤，圖示測試 8 項通過。隔離耐久測試達標（埠 15296，50 個排程各每 10 秒執行一次，共 10 分鐘）。第 2～10 分鐘私有記憶體 79.5 → 83.1 MB（+3.6 MB），Handle 628、645、653、657、629，未持續成長。事件 201 每排程 59～60 筆，共 2,991 筆，資料庫鎖定錯誤 0 次。已停止測試 API 並清除暫存資料夾。|
 |N-2|完成|`851635b`|n2_Clock_HasSeparatedBlueBadgeAt16px、n2_Palette_ContrastsAgainstBothTaskbars|連續產生兩次雜湊一致，建置 0 警告 0 錯誤，圖示與 STA 視窗測試 133 項通過。|
 |N-3|完成|`86dbf17`|n3_Instance_PersistsAndAudits、n3_PutInstance_RejectsInvalidFields|建置 0 警告 0 錯誤，17 項通過。|
-|N-4|未開始||||
+|N-4|進行中||||
 |N-5|未開始||||
 |N-6|未開始||||
 |N-7|未開始||||
