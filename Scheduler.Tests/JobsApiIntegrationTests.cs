@@ -1267,14 +1267,7 @@ public sealed class JobsApiIntegrationFixture : IDisposable
         _factory.Dispose();
         Quartz.Logging.LogContext.SetCurrentLogProvider(Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
         Directory.SetCurrentDirectory(_originalCurrentDirectory);
-        try
-        {
-            Directory.Delete(_tempDir, recursive: true);
-        }
-        catch
-        {
-            // Best effort cleanup; SQLite can briefly retain handles after host disposal.
-        }
+        FixtureCleanup.DeleteDatabaseDirectory(_tempDir);
     }
 
     private static string FindRepoRoot([CallerFilePath] string? sourceFilePath = null)

@@ -164,14 +164,7 @@ public class LegacyTriggerMigrationTests
         finally
         {
             Quartz.Logging.LogContext.SetCurrentLogProvider(_fixture.Services.GetRequiredService<ILoggerFactory>());
-            SqliteConnection.ClearAllPools();
-            try
-            {
-                Directory.Delete(tempDir, recursive: true);
-            }
-            catch
-            {
-            }
+            FixtureCleanup.DeleteDatabaseDirectory(tempDir);
         }
     }
 

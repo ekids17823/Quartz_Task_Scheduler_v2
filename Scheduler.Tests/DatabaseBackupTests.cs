@@ -145,8 +145,7 @@ public sealed class DatabaseBackupTests
         finally
         {
             Quartz.Logging.LogContext.SetCurrentLogProvider(NullLoggerFactory.Instance);
-            SqliteConnection.ClearAllPools();
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            FixtureCleanup.DeleteDatabaseDirectory(tempDir);
         }
     }
 
@@ -194,8 +193,7 @@ public sealed class DatabaseBackupTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            FixtureCleanup.DeleteDatabaseDirectory(tempDir);
         }
     }
 
@@ -229,8 +227,7 @@ public sealed class DatabaseBackupTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            FixtureCleanup.DeleteDatabaseDirectory(tempDir);
         }
     }
 
@@ -270,8 +267,7 @@ public sealed class DatabaseBackupTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            FixtureCleanup.DeleteDatabaseDirectory(tempDir);
         }
     }
 
@@ -305,8 +301,7 @@ public sealed class DatabaseBackupTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            FixtureCleanup.DeleteDatabaseDirectory(tempDir);
         }
     }
 
@@ -370,7 +365,7 @@ public sealed class DatabaseBackupTests
         }
         finally
         {
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            FixtureCleanup.DeleteDatabaseDirectory(tempDir);
         }
     }
 
@@ -412,8 +407,7 @@ public sealed class DatabaseBackupTests
         {
             await ShutdownFactoryAsync(factory);
             Quartz.Logging.LogContext.SetCurrentLogProvider(NullLoggerFactory.Instance);
-            SqliteConnection.ClearAllPools();
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            FixtureCleanup.DeleteDatabaseDirectory(tempDir);
         }
     }
 
@@ -482,8 +476,7 @@ public sealed class DatabaseBackupTests
         {
             await ShutdownFactoryAsync(factory);
             Quartz.Logging.LogContext.SetCurrentLogProvider(NullLoggerFactory.Instance);
-            SqliteConnection.ClearAllPools();
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            FixtureCleanup.DeleteDatabaseDirectory(tempDir);
         }
     }
 

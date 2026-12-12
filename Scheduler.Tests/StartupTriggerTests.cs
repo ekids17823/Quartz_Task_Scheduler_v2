@@ -149,8 +149,7 @@ public sealed class StartupTriggerTests
         finally
         {
             Quartz.Logging.LogContext.SetCurrentLogProvider(NullLoggerFactory.Instance);
-            SqliteConnection.ClearAllPools();
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            FixtureCleanup.DeleteDatabaseDirectory(tempDir);
         }
     }
 
@@ -197,8 +196,7 @@ public sealed class StartupTriggerTests
         finally
         {
             Quartz.Logging.LogContext.SetCurrentLogProvider(NullLoggerFactory.Instance);
-            SqliteConnection.ClearAllPools();
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            FixtureCleanup.DeleteDatabaseDirectory(tempDir);
         }
     }
 
@@ -267,8 +265,7 @@ public sealed class StartupTriggerTests
         finally
         {
             Quartz.Logging.LogContext.SetCurrentLogProvider(NullLoggerFactory.Instance);
-            SqliteConnection.ClearAllPools();
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            FixtureCleanup.DeleteDatabaseDirectory(tempDir);
         }
     }
 
@@ -313,8 +310,7 @@ public sealed class StartupTriggerTests
         finally
         {
             Quartz.Logging.LogContext.SetCurrentLogProvider(NullLoggerFactory.Instance);
-            SqliteConnection.ClearAllPools();
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            FixtureCleanup.DeleteDatabaseDirectory(tempDir);
         }
     }
 

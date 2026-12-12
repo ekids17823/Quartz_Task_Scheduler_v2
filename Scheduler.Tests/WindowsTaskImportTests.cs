@@ -499,8 +499,7 @@ public sealed class WindowsTaskImportTests
 
             await factory.DisposeAsync();
             Quartz.Logging.LogContext.SetCurrentLogProvider(NullLoggerFactory.Instance);
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            FixtureCleanup.DeleteDatabaseDirectory(tempDir);
         }
     }
 

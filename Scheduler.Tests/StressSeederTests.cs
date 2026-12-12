@@ -84,15 +84,7 @@ public class StressSeederTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
-            try
-            {
-                Directory.Delete(tempDir, recursive: true);
-            }
-            catch
-            {
-                // Best effort cleanup for SQLite temp files.
-            }
+            FixtureCleanup.DeleteDatabaseDirectory(tempDir);
         }
     }
 
@@ -182,14 +174,7 @@ public class StressSeederTests
         finally
         {
             Quartz.Logging.LogContext.SetCurrentLogProvider(_fixture.Services.GetRequiredService<ILoggerFactory>());
-            SqliteConnection.ClearAllPools();
-            try
-            {
-                Directory.Delete(tempDir, recursive: true);
-            }
-            catch
-            {
-            }
+            FixtureCleanup.DeleteDatabaseDirectory(tempDir);
         }
     }
 
