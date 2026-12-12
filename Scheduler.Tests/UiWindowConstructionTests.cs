@@ -20,6 +20,36 @@ namespace Scheduler.Tests;
 
 public sealed partial class UiWindowConstructionTests
 {
+    [Theory]
+    [InlineData(240)]
+    [InlineData(430)]
+    [InlineData(900)]
+    public void s5_MeasuredTicks_OnSta(int width) => RunOnSta(() =>
+    {
+        var start = DateTime.UtcNow;
+        var chart = new Scheduler.Ui.Controls.TimelineHistogramCanvas
+        {
+            WindowStartUtc = start, WindowEndUtc = start.AddDays(7)
+        };
+        chart.Measure(new Size(width, 60));
+        chart.Arrange(new Rect(0, 0, width, 60));
+        chart.Redraw();
+        var ticks = chart.Children.OfType<TextBlock>().ToArray();
+        Assert.True(ticks.Length >= 2);
+        Assert.Equal(start.ToLocalTime().ToString("MM/dd HH:mm"), ticks.First().Text);
+        Assert.Equal(start.AddDays(7).ToLocalTime().ToString("MM/dd HH:mm"), ticks.Last().Text);
+        double end = 0;
+        foreach (var tick in ticks)
+        {
+            Assert.Equal(12, tick.FontSize);
+            Assert.True(Canvas.GetLeft(tick) >= end);
+            end = Canvas.GetLeft(tick) + tick.DesiredSize.Width;
+            Assert.True(end <= width + 0.01);
+        }
+        var theme = new ResourceDictionary { Source = new Uri("/Scheduler.Ui;component/Themes/Light.xaml", UriKind.Relative) };
+        Assert.Equal("#FF1976D2", theme["TimelineBarBrush"].ToString());
+    });
+
     [Fact]
     public Task s4_LatestPeriod_OnSta() => RunOnStaAsync(async () =>
     {

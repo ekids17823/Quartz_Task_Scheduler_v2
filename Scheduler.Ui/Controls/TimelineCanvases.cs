@@ -416,7 +416,7 @@ public sealed class TimelineHistogramCanvas : Canvas
             return;
         }
 
-        double baselineY = Math.Max(4, height - 18);
+        double baselineY = Math.Max(4, height - 20);
         var line = new Line
         {
             X1 = 0,
@@ -463,27 +463,38 @@ public sealed class TimelineHistogramCanvas : Canvas
         // Align local date/time labels with the same grid as the job rows.
         const int divisions = TimelineRowCanvas.TimeAxisDivisions;
         TimeSpan duration = WindowEndUtc - WindowStartUtc;
+        var labels = new TextBlock[divisions + 1];
         for (int tick = 0; tick <= divisions; tick++)
         {
             var time = WindowStartUtc.AddTicks(duration.Ticks * tick / divisions);
             var label = new TextBlock
             {
-                FontSize = 10,
+                FontSize = 12,
                 IsHitTestVisible = false,
                 Text = time.ToLocalTime().ToString("MM/dd HH:mm")
             };
             label.SetResourceReference(TextBlock.ForegroundProperty, "TimelineLabelBrush");
             label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            double labelWidth = label.DesiredSize.Width;
-            if (width / divisions < labelWidth * 1.5)
-            {
-                break;
-            }
+            labels[tick] = label;
+        }
 
-            double x = width * tick / divisions;
-            SetLeft(label, Math.Clamp(x - labelWidth / 2, 0, width - labelWidth));
-            SetTop(label, baselineY + 2);
-            Children.Add(label);
+        foreach (int step in new[] { 1, 2, 3, divisions })
+        {
+            double right = -4;
+            int tick = 0;
+            for (; tick <= divisions; tick += step)
+            {
+                var label = labels[tick];
+                double w = label.DesiredSize.Width;
+                double left = Math.Max(0, Math.Min(width * tick / divisions - w / 2, width - w));
+                if (left < right + 4) break;
+                SetLeft(label, left);
+                SetTop(label, baselineY + 2);
+                right = left + w;
+            }
+            if (tick <= divisions) continue;
+            for (int i = 0; i <= divisions; i += step) Children.Add(labels[i]);
+            break;
         }
     }
 }

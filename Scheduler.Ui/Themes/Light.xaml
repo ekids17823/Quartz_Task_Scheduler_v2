@@ -17,7 +17,7 @@
     <SolidColorBrush x:Key="TimelineGridBrush" Color="#EBEEF2"/>
     <SolidColorBrush x:Key="TimelinePointBrush" Color="#1976D2"/>
     <SolidColorBrush x:Key="TimelineMergedBrush" Color="#0D47A1"/>
-    <SolidColorBrush x:Key="TimelineBarBrush" Color="#42A5F5"/>
+    <SolidColorBrush x:Key="TimelineBarBrush" Color="#1976D2"/>
     <SolidColorBrush x:Key="TimelineAxisBrush" Color="#D2D7DE"/>
     <SolidColorBrush x:Key="TimelineLabelBrush" Color="DimGray"/>
     <SolidColorBrush x:Key="ResultSelectionBrush" Color="#005FB8"/>
