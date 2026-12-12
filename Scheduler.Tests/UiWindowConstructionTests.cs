@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -3011,6 +3012,51 @@ public sealed class UiWindowConstructionTests
             }
             finally
             {
+                window.Close();
+                directory.Delete(true);
+            }
+        });
+    }
+    [Theory]
+    [InlineData(1280, 672)]
+    [InlineData(2048, 1104)]
+    public async Task u9_AutomationNamesSurviveInput_OnSta(int width, int height)
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var directory = Directory.CreateTempSubdirectory();
+            var store = new UiSettingsStore(Path.Combine(directory.FullName, "ui-settings.json"));
+            var area = new Rect(0, 0, width, height);
+            var main = new MainWindow(store);
+            var model = new AddJobViewModel(null, null, store);
+            var window = new AddJobWindow(model, store);
+            try
+            {
+                WindowPlacementHelper.ApplyWorkArea(window, new Rect(0, 0, 900, 780), area, area);
+                window.Show();
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                var search = (TextBox)main.FindName("SearchTextBox");
+                var peer = new TextBoxAutomationPeer(search);
+                Assert.Equal("搜尋排程", peer.GetName());
+                search.Text = "訂單";
+                Assert.Equal("搜尋排程", peer.GetName());
+                foreach (var field in new[] { "JobName", "JobGroup", "Description", "FileName", "Arguments", "WorkingDirectory" })
+                {
+                    if (field == "FileName") model.SelectedTabIndex = 2;
+                    window.UpdateLayout();
+                    var input = (TextBox)window.FindName(field + "Input");
+                    var inputPeer = new TextBoxAutomationPeer(input);
+                    var name = inputPeer.GetName();
+                    Assert.False(string.IsNullOrWhiteSpace(name));
+                    input.SetCurrentValue(TextBox.TextProperty, "test");
+                    Assert.Equal(name, inputPeer.GetName());
+                }
+                Assert.Equal("瀏覽執行檔", new ButtonAutomationPeer((Button)window.FindName("BrowseFileButton")).GetName());
+                Assert.Equal("瀏覽工作目錄", new ButtonAutomationPeer((Button)window.FindName("BrowseWorkingDirButton")).GetName());
+            }
+            finally
+            {
+                main.Close();
                 window.Close();
                 directory.Delete(true);
             }

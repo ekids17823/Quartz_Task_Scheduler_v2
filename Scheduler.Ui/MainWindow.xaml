@@ -227,7 +227,7 @@
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="搜尋：" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <ui:TextBox x:Name="SearchTextBox" Grid.Column="1" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="搜尋名稱、群組、描述、執行檔或引數" Margin="0,0,16,0">
+                        <ui:TextBox x:Name="SearchTextBox" AutomationProperties.Name="搜尋排程" Grid.Column="1" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="搜尋名稱、群組、描述、執行檔或引數" Margin="0,0,16,0">
                             <ui:TextBox.InputBindings>
                                 <KeyBinding Key="Escape" Command="{Binding ClearSearchCommand}"/>
                             </ui:TextBox.InputBindings>
