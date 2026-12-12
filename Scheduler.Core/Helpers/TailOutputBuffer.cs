@@ -41,8 +41,8 @@ public sealed class TailOutputBuffer
             {
                 Array.Copy(lineBytes, lineBytes.Length - _maxBytes, _ring, 0, _maxBytes);
                 _start = 0;
+                _truncated = _count != 0 || lineBytes.Length > _maxBytes;
                 _count = _maxBytes;
-                _truncated = true;
                 return;
             }
 

@@ -10,6 +10,15 @@ namespace Scheduler.Tests;
 public sealed class OutputAndFileLoggerTests
 {
     [Fact]
+    public void b1d_ExactCapacityDoesNotReportTruncation()
+    {
+        var buffer = new TailOutputBuffer(1);
+        var line = new string('x', 1024 - Environment.NewLine.Length);
+        buffer.AppendLine(line);
+        Assert.Equal(line + Environment.NewLine, buffer.BuildString());
+    }
+
+    [Fact]
     public void R07_TailOutputBuffer_TruncatesLargeOutputToLimitWithHeader()
     {
         var buffer = new TailOutputBuffer(16);
