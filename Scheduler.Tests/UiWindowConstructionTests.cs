@@ -21,6 +21,33 @@ namespace Scheduler.Tests;
 public sealed partial class UiWindowConstructionTests
 {
     [Fact]
+    public void s7_EventTitle_OnSta() => RunOnSta(() =>
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        var store = new UiSettingsStore(Path.Combine(dir.FullName, "prefs.json"));
+        using var api = new SchedulerApiService("http://127.0.0.1:1/");
+        Window[] windows = [new AddJobWindow(new AddJobViewModel(null, api, store), store),
+            new LogViewerWindow("G", "N", api, store),
+            new ExecutionHistoryWindow(new ExecutionHistoryViewModel(api), store)];
+        try
+        {
+            foreach (var window in windows)
+            {
+                var detail = (Scheduler.Ui.Controls.LogDetail)window.FindName("DetailsView");
+                foreach (var (id, title) in new[] { (203, "執行失敗"), (328, "已終止") })
+                {
+                    var log = new JobLogEntry { EventId = id, ExitCode = 7, RunTimeMs = 42, ErrorMessage = "raw" };
+                    detail.DataContext = window is ExecutionHistoryWindow
+                        ? new CrossJobLogEntryViewModel(log) : new JobLogEntryViewModel(log);
+                    Assert.Equal($"{title} · 結束碼 7 · 42 毫秒", detail.Summary.Text);
+                    Assert.Equal("raw", log.ErrorMessage);
+                }
+            }
+        }
+        finally { foreach (var window in windows) window.Close(); dir.Delete(true); }
+    });
+
+    [Fact]
     public void s6_FixedDetail_OnSta() => RunOnSta(() =>
     {
         var detail = new Scheduler.Ui.Controls.LogDetail();

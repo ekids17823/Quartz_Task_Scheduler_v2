@@ -53,7 +53,7 @@ public partial class LogDetail : UserControl
         {
             var code = entry.ExitCode is int exit ? $" · 結束碼 {exit}" : "";
             var duration = entry.RunTimeMs >= 1000 ? $"{entry.RunTimeMs / 1000.0:0.##} 秒" : $"{entry.RunTimeMs} 毫秒";
-            Summary.Text = $"執行失敗{code} · {duration}";
+            Summary.Text = $"{SchedulerEventDescriptions.GetTitle(entry.EventId)}{code} · {duration}";
         }
         // Rebinding the grid can briefly clear selection before the same ID returns.
         if (entry == null)
