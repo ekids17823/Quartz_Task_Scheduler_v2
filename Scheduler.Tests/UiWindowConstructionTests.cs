@@ -1524,6 +1524,31 @@ public sealed class UiWindowConstructionTests
         }
     });
 
+    [Fact]
+    public Task t3_SpinnerArrowContrast_OnSta() => RunOnStaAsync(async () =>
+    {
+        var picker = new Scheduler.Ui.Controls.TimePickerControl
+        {
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top
+        };
+        await CheckThemesAsync(picker, theme =>
+        {
+            foreach (string name in new[] { "UpButton", "DownButton" })
+            {
+                var button = (System.Windows.Controls.Primitives.RepeatButton)picker.FindName(name);
+                var arrow = Assert.IsType<System.Windows.Shapes.Path>(button.Content);
+                Assert.True(arrow.ActualWidth > 0 && arrow.ActualHeight > 0);
+                // The glyph covers much of this tiny button. Sample the gradient beneath it.
+                arrow.Opacity = 0;
+                var surface = Surface(picker, arrow);
+                arrow.Opacity = 1;
+                var ink = CheckContrast(arrow.Fill, surface, 3);
+                if (theme == ApplicationTheme.Light) Assert.Equal(Colors.Black, ink);
+            }
+        });
+    });
+
     private static double Luminance(Color color)
     {
         static double Linearize(byte value)

@@ -11,6 +11,7 @@
     <SolidColorBrush x:Key="TimelineNowBrush" Color="#FF8888"/>
     <SolidColorBrush x:Key="TimelineBorderBrush" Color="#454545"/>
     <SolidColorBrush x:Key="InputBorderBrush" Color="#868686"/>
+    <SolidColorBrush x:Key="SpinnerArrowBrush" Color="#D0D0D0"/>
     <SolidColorBrush x:Key="SpinnerBrush" Color="#383838"/>
     <SolidColorBrush x:Key="ErrorTextBrush" Color="#FF9999"/>
     <SolidColorBrush x:Key="TimelineGridBrush" Color="#484848"/>
