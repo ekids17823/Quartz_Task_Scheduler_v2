@@ -2109,6 +2109,27 @@ public sealed class UiWindowConstructionTests
         });
     }
 
+    [Fact]
+    public void A1_GroupRenamePrompt_ConstructsWithCurrentGroupOnSta()
+    {
+        RunOnSta(() =>
+        {
+            var window = MainViewModel.CreateGroupRenamePrompt(@"營運\報表", _ => { });
+            try
+            {
+                var grid = Assert.IsType<Grid>(window.Content);
+                Assert.Equal(@"營運\報表", Assert.Single(grid.Children.OfType<TextBox>()).Text);
+                var panel = Assert.Single(grid.Children.OfType<StackPanel>());
+                Assert.Equal(new[] { "確定", "取消" },
+                    panel.Children.OfType<Wpf.Ui.Controls.Button>().Select(button => button.Content?.ToString()));
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     private static T? FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root))

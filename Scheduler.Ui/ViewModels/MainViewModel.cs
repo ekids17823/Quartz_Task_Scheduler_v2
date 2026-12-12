@@ -1649,9 +1649,16 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     private static string? PromptNewGroupName(string currentGroup)
     {
         string? result = null;
+        var prompt = CreateGroupRenamePrompt(currentGroup, value => result = value);
+        prompt.Owner = System.Windows.Application.Current?.MainWindow;
+        prompt.ShowDialog();
+        return result;
+    }
+
+    internal static System.Windows.Window CreateGroupRenamePrompt(string currentGroup, Action<string?> complete)
+    {
         var prompt = new System.Windows.Window
         {
-            Owner = System.Windows.Application.Current?.MainWindow,
             Title = "重新命名群組",
             Width = 420,
             Height = 175,
@@ -1681,9 +1688,9 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         System.Windows.Controls.Grid.SetRow(buttons, 2);
 
         var okBtn = new Wpf.Ui.Controls.Button { Content = "確定", Appearance = Wpf.Ui.Controls.ControlAppearance.Primary, Width = 80, IsDefault = true, Margin = new System.Windows.Thickness(0, 0, 8, 0) };
-        okBtn.Click += (_, _) => { result = input.Text; prompt.Close(); };
+        okBtn.Click += (_, _) => { complete(input.Text); prompt.Close(); };
         var cancelBtn = new Wpf.Ui.Controls.Button { Content = "取消", Width = 80, IsCancel = true };
-        cancelBtn.Click += (_, _) => { result = null; prompt.Close(); };
+        cancelBtn.Click += (_, _) => { complete(null); prompt.Close(); };
 
         buttons.Children.Add(okBtn);
         buttons.Children.Add(cancelBtn);
@@ -1693,8 +1700,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         grid.Children.Add(buttons);
         prompt.Content = grid;
         prompt.Loaded += (_, _) => input.Focus();
-        prompt.ShowDialog();
-        return result;
+        return prompt;
     }
 
     private static string SanitizeFileName(string value)
