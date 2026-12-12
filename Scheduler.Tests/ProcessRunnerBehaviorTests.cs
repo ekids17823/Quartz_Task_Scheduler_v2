@@ -167,6 +167,16 @@ public sealed class ProcessRunnerBehaviorTests
         Assert.Single(logs.Logs, l => l.EventId is 201 or 203 or 328);
     }
 
+    [Fact]
+    public async Task b1c_MissingWorkingDirectoryIsFailureRegardlessOfPathText()
+    {
+        var missing = Path.Combine(Path.GetTempPath(), $"強制中斷_{Guid.NewGuid():N}");
+        var result = await RunJobOnceViaQuartzAsync(new CapturingLogService(), "BadDir",
+            "cmd.exe", "/d /c exit 0", workingDirectory: missing);
+        Assert.Equal(SchedulerEventIds.ActionFailed, result.EventId);
+        Assert.Null(result.ExitCode);
+    }
+
     private static string FindRepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

@@ -372,7 +372,7 @@ public class ProcessRunnerJob : IJob
                         : $"{timeoutNote}；{errorMessage}";
                 }
 
-                int finalEventId = finalEventIdOverride ?? (isSuccess ? SchedulerEventIds.ActionCompleted : (errorMessage != null && errorMessage.Contains("強制中斷") ? SchedulerEventIds.ActionStopped : SchedulerEventIds.ActionFailed));
+                int finalEventId = finalEventIdOverride ?? (isSuccess ? SchedulerEventIds.ActionCompleted : SchedulerEventIds.ActionFailed);
                 if (isRetry && string.IsNullOrWhiteSpace(errorMessage) && isSuccess)
                 {
                     errorMessage = $"第 {retryAttempt}/{retryCount} 次重試完成，原 CorrelationId={correlationId}";
