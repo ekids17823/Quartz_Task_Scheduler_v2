@@ -18,7 +18,7 @@ using SymbolRegular = Wpf.Ui.Controls.SymbolRegular;
 
 namespace Scheduler.Tests;
 
-public sealed class UiWindowConstructionTests
+public sealed partial class UiWindowConstructionTests
 {
     [Theory]
     [InlineData("http://127.0.0.1:2/", " · :1", " · :2")]
