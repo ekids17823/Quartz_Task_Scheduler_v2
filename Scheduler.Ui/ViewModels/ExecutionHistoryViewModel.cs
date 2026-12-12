@@ -207,6 +207,21 @@ public partial class ExecutionHistoryViewModel : ObservableObject
         return (true, customFromUtc, customToUtc, null);
     }
 
+    private bool _invalidRange;
+    partial void OnSelectedTimeRangeChanged(string value) => RevalidateRange();
+    partial void OnCustomFromDateChanged(DateTime? value) => RevalidateRange();
+    partial void OnCustomToDateChanged(DateTime? value) => RevalidateRange();
+
+    private void RevalidateRange()
+    {
+        if (!_invalidRange) return;
+        var range = ResolveQueryTimeWindow();
+        _invalidRange = !range.Valid;
+        if (_invalidRange) StatusText = range.Error ?? "查詢期間無效。";
+        else if (_hasExecutedSearch) UpdateCountStatus();
+        else StatusText = string.Empty;
+    }
+
     private bool CanSearch() => !IsLoading && !IsLoadingMore;
 
     [RelayCommand(CanExecute = nameof(CanSearch))]
@@ -218,7 +233,8 @@ public partial class ExecutionHistoryViewModel : ObservableObject
         }
 
         var window = ResolveQueryTimeWindow();
-        if (!window.Valid)
+        _invalidRange = !window.Valid;
+        if (_invalidRange)
         {
             StatusText = window.Error ?? "查詢期間無效。";
             return;

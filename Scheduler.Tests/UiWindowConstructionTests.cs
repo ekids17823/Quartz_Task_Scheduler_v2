@@ -21,6 +21,61 @@ namespace Scheduler.Tests;
 public sealed class UiWindowConstructionTests
 {
     [Theory]
+    [InlineData("identity")]
+    [InlineData("address")]
+    [InlineData("dates")]
+    public Task r6_CorrectField_OnSta(string field) => RunOnStaAsync(async () =>
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        var store = new UiSettingsStore(Path.Combine(dir.FullName, "prefs.json"));
+        int calls = 0;
+        using var api = new SchedulerApiService(new HttpClient(new PreviewHandler(_ =>
+        {
+            calls++;
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable));
+        })) { BaseAddress = new Uri("http://localhost/") });
+        api.SetInstance(new InstanceInfo(Guid.NewGuid(), "A", "藍", "A"));
+        var main = new MainWindow(store, api);
+        var dialog = new ConnectionDialog(main, new ConnectionWindows(store), false);
+        var status = new SystemStatusWindow(new SystemStatusViewModel(api, new FakeStaStartupService()), store);
+        var history = new ExecutionHistoryViewModel(api) { SelectedTimeRange = LogTimeRangeHelper.CustomRange };
+        var cross = new ExecutionHistoryWindow(history, store);
+        try
+        {
+            int before = calls;
+            if (field == "identity")
+            {
+                status.IdentityName.Text = new string('a', 41);
+                await status.ApplyIdentityAsync();
+                status.IdentityName.Text += "b";
+                Assert.Contains("40", status.IdentityError.Text);
+                status.IdentityName.Text = "北區報表";
+                Assert.Empty(status.IdentityError.Text);
+            }
+            else if (field == "address")
+            {
+                dialog.Address.Text = "bad";
+                dialog.Connect.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                dialog.Address.Text = "bad2";
+                Assert.NotEmpty(dialog.ErrorText.Text);
+                dialog.Address.Text = "http://localhost:5296/";
+                Assert.Empty(dialog.ErrorText.Text);
+            }
+            else
+            {
+                history.CustomFromDate = DateTime.Today.AddDays(2);
+                await history.SearchAsync();
+                history.CustomFromDate = DateTime.Today.AddDays(1);
+                Assert.Contains("晚於", history.StatusText);
+                history.CustomFromDate = DateTime.Today;
+                Assert.DoesNotContain("晚於", history.StatusText);
+            }
+            Assert.Equal(before, calls);
+        }
+        finally { cross.Close(); status.Close(); dialog.Close(); main.Close(); dir.Delete(true); }
+    });
+
+    [Theory]
     [InlineData("single")]
     [InlineData("audit")]
     [InlineData("cross")]

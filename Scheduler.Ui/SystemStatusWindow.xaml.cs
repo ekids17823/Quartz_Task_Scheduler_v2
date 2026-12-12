@@ -24,6 +24,8 @@ public partial class SystemStatusWindow : FluentWindow
         _api = viewModel.ApiService;
         IdentityColor.ItemsSource = InstanceColors.Palette.Keys
             .Select(name => new { Name = name, Brush = InstanceVisuals.BrushFor(name) }).ToArray();
+        IdentityName.TextChanged += (_, _) => RevalidateIdentity();
+        IdentityColor.SelectionChanged += (_, _) => RevalidateIdentity();
         _api.InstanceChanged += PopulateIdentity;
         Closed += (_, _) => _api.InstanceChanged -= PopulateIdentity;
         PopulateIdentity();
@@ -52,11 +54,25 @@ public partial class SystemStatusWindow : FluentWindow
 
     private async void ApplyIdentity_Click(object sender, RoutedEventArgs e) => await ApplyIdentityAsync();
 
+    private bool _invalidIdentity;
+    private InstanceUpdate CurrentIdentity() => new(IdentityName.Text, IdentityColor.SelectedValue as string ?? "");
+
+    private void RevalidateIdentity()
+    {
+        if (_invalidIdentity) ValidateIdentity(CurrentIdentity());
+    }
+
+    private bool ValidateIdentity(InstanceUpdate update)
+    {
+        IdentityError.Text = string.Join(" ", update.Validate().Values.SelectMany(x => x));
+        _invalidIdentity = IdentityError.Text.Length != 0;
+        return !_invalidIdentity;
+    }
+
     internal async Task ApplyIdentityAsync()
     {
-        var update = new InstanceUpdate(IdentityName.Text, IdentityColor.SelectedValue as string ?? "");
-        IdentityError.Text = string.Join(" ", update.Validate().Values.SelectMany(x => x));
-        if (IdentityError.Text.Length != 0) return;
+        var update = CurrentIdentity();
+        if (!ValidateIdentity(update)) return;
         IdentitySection.IsEnabled = false;
         try
         {

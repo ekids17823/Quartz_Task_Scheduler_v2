@@ -25,6 +25,14 @@ public partial class ConnectionDialog : Window
         {
             Saved.Visibility = Remove.Visibility = Visibility.Collapsed;
             Loaded += (_, _) => Address.Focus();
+            Address.TextChanged += (_, _) =>
+            {
+                if (_invalidAddress && ConnectionWindows.Normalize(Address.Text) != null)
+                {
+                    _invalidAddress = false;
+                    ErrorText.Text = string.Empty;
+                }
+            };
         }
     }
 
@@ -35,14 +43,18 @@ public partial class ConnectionDialog : Window
         Saved.ItemsSource = _connections.List();
     }
 
+    private bool _invalidAddress;
+
     private async void Connect_Click(object sender, RoutedEventArgs e)
     {
         Url = ConnectionWindows.Normalize(Address.Text);
+        _invalidAddress = Url == null;
         if (Url == null)
         {
             ErrorText.Text = "請輸入 HTTP 或 HTTPS 網址。";
             return;
         }
+        ErrorText.Text = string.Empty;
         Address.IsEnabled = Connect.IsEnabled = false;
         try
         {
