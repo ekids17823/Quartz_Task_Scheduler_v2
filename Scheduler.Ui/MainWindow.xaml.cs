@@ -30,6 +30,7 @@ namespace Scheduler.Ui
             var model = new MainViewModel(apiService);
             model.ApiService.Owner = this;
             DataContext = model;
+            Services.WindowPlacementHelper.ReleaseThemeOnClose(this);
             InitializeComponent();
             model.ApiService.TrackWindow(this, Title);
             var identityTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };

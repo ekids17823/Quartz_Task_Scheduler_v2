@@ -13,6 +13,19 @@ public static class WindowPlacementHelper
         DependencyProperty.RegisterAttached("Placed", typeof(bool), typeof(WindowPlacementHelper));
     private static bool _registered;
 
+    // WPF-UI 4.2 subscribes each FluentWindow to this static event in its constructor.
+    // The handler is private. Remove only that window's delegate via the public event.
+    private static readonly System.Reflection.MethodInfo? ThemeHandler =
+        typeof(Wpf.Ui.Controls.FluentWindow).GetMethod("<.ctor>b__15_0",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+    internal static void ReleaseThemeOnClose(Wpf.Ui.Controls.FluentWindow window)
+    {
+        if (ThemeHandler == null) return;
+        var handler = ThemeHandler.CreateDelegate<Wpf.Ui.Appearance.ThemeChangedEvent>(window);
+        window.Closed += (_, _) => Wpf.Ui.Appearance.ApplicationThemeManager.Changed -= handler;
+    }
+
     internal static void Register()
     {
         if (_registered)

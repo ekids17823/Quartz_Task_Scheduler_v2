@@ -23,6 +23,7 @@ public partial class LogViewerWindow : FluentWindow
     internal LogViewerWindow(string group, string name, SchedulerApiService? apiService, UiSettingsStore? settingsStore)
     {
         _settingsStore = settingsStore ?? UiSettingsStore.Default;
+        Services.WindowPlacementHelper.ReleaseThemeOnClose(this);
         InitializeComponent();
         _jobGroup = group;
         _jobName = name;

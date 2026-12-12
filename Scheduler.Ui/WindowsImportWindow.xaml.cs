@@ -15,6 +15,7 @@ public partial class WindowsImportWindow : FluentWindow
 
     public WindowsImportWindow(WindowsImportViewModel viewModel)
     {
+        Services.WindowPlacementHelper.ReleaseThemeOnClose(this);
         InitializeComponent();
         DataContext = viewModel;
         viewModel.ApiService.TrackWindow(this, Title);

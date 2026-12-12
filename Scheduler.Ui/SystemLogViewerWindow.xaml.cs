@@ -19,6 +19,7 @@ public partial class SystemLogViewerWindow : FluentWindow
     internal SystemLogViewerWindow(SchedulerApiService? apiService, UiSettingsStore? settingsStore)
     {
         _settingsStore = settingsStore ?? UiSettingsStore.Default;
+        Services.WindowPlacementHelper.ReleaseThemeOnClose(this);
         InitializeComponent();
         _apiService = apiService ?? new SchedulerApiService();
         _apiService.TrackWindow(this, Title);

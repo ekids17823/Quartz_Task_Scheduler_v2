@@ -19,6 +19,7 @@ public partial class SystemStatusWindow : FluentWindow
     internal SystemStatusWindow(SystemStatusViewModel viewModel, UiSettingsStore? settingsStore)
     {
         _settingsStore = settingsStore ?? UiSettingsStore.Default;
+        Services.WindowPlacementHelper.ReleaseThemeOnClose(this);
         InitializeComponent();
         DataContext = viewModel;
         Closed += (_, _) => viewModel.IsClosed = true;

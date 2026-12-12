@@ -32,6 +32,7 @@ public partial class BatchResultWindow : FluentWindow
 
     public BatchResultWindow(string title, string summary, IReadOnlyList<string> details, SchedulerApiService? apiService = null)
     {
+        Services.WindowPlacementHelper.ReleaseThemeOnClose(this);
         InitializeComponent();
         (apiService ?? new SchedulerApiService()).TrackWindow(this, title);
         SummaryText.Text = summary;

@@ -25,6 +25,7 @@ public partial class JsonImportWindow : FluentWindow
     {
         _viewModel = viewModel;
         _settingsStore = settingsStore ?? UiSettingsStore.Default;
+        Services.WindowPlacementHelper.ReleaseThemeOnClose(this);
         InitializeComponent();
         DataContext = _viewModel;
         _viewModel.ApiService.TrackWindow(this, Title);

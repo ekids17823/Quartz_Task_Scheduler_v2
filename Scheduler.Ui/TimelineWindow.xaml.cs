@@ -23,6 +23,7 @@ public partial class TimelineWindow : FluentWindow
     internal TimelineWindow(TimelineViewModel viewModel, UiSettingsStore? settingsStore)
     {
         _settingsStore = settingsStore ?? UiSettingsStore.Default;
+        Services.WindowPlacementHelper.ReleaseThemeOnClose(this);
         InitializeComponent();
         DataContext = viewModel;
         Closed += (_, _) => viewModel.IsClosed = true;

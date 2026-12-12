@@ -11,6 +11,7 @@ public partial class EditTriggerWindow : FluentWindow
 
     public EditTriggerWindow(EditTriggerViewModel viewModel)
     {
+        Services.WindowPlacementHelper.ReleaseThemeOnClose(this);
         InitializeComponent();
         ViewModel = viewModel;
         DataContext = ViewModel;

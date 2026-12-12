@@ -514,6 +514,63 @@ public sealed partial class UiWindowConstructionTests
     });
 
     [Fact]
+    public Task b5a_WindowLifetime_OnSta() => RunOnStaAsync(async () =>
+    {
+        var folder = Directory.CreateTempSubdirectory("Quartz-B5-");
+        var store = new UiSettingsStore(Path.Combine(folder.FullName, "settings.json"));
+        var report = Path.Combine(AppContext.BaseDirectory, "b5-results.txt");
+        var refs = new List<WeakReference>();
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        async Task Cycle()
+        {
+            var api = new SchedulerApiService(new HttpClient(new PreviewHandler(req =>
+                Task.FromResult(new HttpResponseMessage
+                {
+                    Content = req.RequestUri!.AbsolutePath.EndsWith("/jobs")
+                        ? JsonContent.Create(Array.Empty<JobInfo>()) : JsonContent.Create(new { ProcessId = 1 })
+                }))) { BaseAddress = new Uri("http://localhost:15296/") });
+            var main = new MainWindow(store, api) { ShowActivated = false, ShowInTaskbar = false, Opacity = 0 };
+            var timeline = new TimelineWindow(new TimelineViewModel(api), store)
+                { ShowActivated = false, ShowInTaskbar = false, Opacity = 0 };
+            refs.Add(new WeakReference(main));
+            refs.Add(new WeakReference(timeline));
+            try
+            {
+                main.Show();
+                timeline.Show();
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            }
+            finally { timeline.Close(); main.Close(); }
+        }
+
+        async Task<int> Measure(int count)
+        {
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            File.AppendAllText(report, $"{count}: {Sample(process)} alive={refs.Count(r => r.IsAlive)}{Environment.NewLine}");
+            return process.HandleCount;
+        }
+
+        try
+        {
+            File.WriteAllText(report, "");
+            for (int i = 0; i < 5; i++) await Cycle();
+            int baseline = await Measure(0);
+            for (int i = 1; i <= 200; i++)
+            {
+                await Cycle();
+                if (i % 50 == 0) await Measure(i);
+            }
+            Assert.True(await Measure(200) < baseline + 80, File.ReadAllText(report));
+            Assert.True(refs.Count(r => r.IsAlive) <= 4, File.ReadAllText(report));
+        }
+        finally { folder.Delete(true); }
+    });
+
+    [Fact]
     public Task r9_EndpointRecovery_OnSta() => RunOnStaAsync(async () =>
     {
         bool stopped = false, listFailed = false;

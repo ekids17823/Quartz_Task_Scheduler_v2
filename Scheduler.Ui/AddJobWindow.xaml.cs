@@ -24,6 +24,7 @@ public partial class AddJobWindow : FluentWindow
     internal AddJobWindow(AddJobViewModel viewModel, UiSettingsStore? settingsStore)
     {
         _settingsStore = settingsStore ?? UiSettingsStore.Default;
+        Services.WindowPlacementHelper.ReleaseThemeOnClose(this);
         InitializeComponent();
         DataContext = viewModel;
         viewModel.ApiService.TrackWindow(this, "", viewModel.RefreshTitle);
