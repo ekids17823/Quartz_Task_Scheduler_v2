@@ -586,6 +586,24 @@ public sealed partial class UiWindowConstructionTests
     }
 
     [Fact]
+    public void b7_SettingsIsolated_OnSta()
+    {
+        var real = UiSettingsStore.GetDefaultFilePath();
+        string? Hash() => File.Exists(real)
+            ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(real))) : null;
+        var before = Hash();
+        RunOnSta(() =>
+        {
+            Assert.NotEqual(real, UiSettingsStore.Default.FilePath, StringComparer.OrdinalIgnoreCase);
+            var window = new BatchResultWindow("B7", "B7", Array.Empty<string>());
+            window.Close();
+            UiSettingsStore.Default.Update(data => data.ShowAdvancedSettings = false);
+            Assert.True(File.Exists(UiSettingsStore.Default.FilePath));
+        });
+        Assert.Equal(before, Hash());
+    }
+
+    [Fact]
     public Task r9_EndpointRecovery_OnSta() => RunOnStaAsync(async () =>
     {
         bool stopped = false, listFailed = false;

@@ -61,7 +61,7 @@ public sealed class UiSettingsStore
 
     private readonly object _sync = new();
 
-    public static UiSettingsStore Default { get; } = new(GetDefaultFilePath());
+    public static UiSettingsStore Default { get; internal set; } = new(GetDefaultFilePath());
 
     public string FilePath { get; }
 
