@@ -82,7 +82,7 @@ public sealed class StartupTriggerTests
     [Fact]
     public async Task F5_OnStartupTrigger_FiresOnceAfterApiStart_WithEvent107Message()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), "F5StartupFireTests", Guid.NewGuid().ToString("N"));
+        string tempDir = Path.Combine(Path.GetTempPath(), $"F5StartupFireTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         File.Copy(ResolveTablesSqlitePath(), Path.Combine(tempDir, "tables_sqlite.sql"));
 
@@ -156,7 +156,7 @@ public sealed class StartupTriggerTests
     [Fact]
     public async Task F5_OnStartupTrigger_SaveDoesNotFire_AndDisabledJobDoesNotFireOnRestart()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), "F5DisabledTests", Guid.NewGuid().ToString("N"));
+        string tempDir = Path.Combine(Path.GetTempPath(), $"F5DisabledTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         File.Copy(ResolveTablesSqlitePath(), Path.Combine(tempDir, "tables_sqlite.sql"));
 
@@ -203,7 +203,7 @@ public sealed class StartupTriggerTests
     [Fact]
     public async Task F5_ResidualSystemStartupTrigger_ClearedBeforeStart_NoDuplicateExecution()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), "F5ResidualTests", Guid.NewGuid().ToString("N"));
+        string tempDir = Path.Combine(Path.GetTempPath(), $"F5ResidualTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         File.Copy(ResolveTablesSqlitePath(), Path.Combine(tempDir, "tables_sqlite.sql"));
 
@@ -272,7 +272,7 @@ public sealed class StartupTriggerTests
     [Fact]
     public async Task F5_PauseJob_RemovesPendingSystemStartupTrigger()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), "F5PauseTests", Guid.NewGuid().ToString("N"));
+        string tempDir = Path.Combine(Path.GetTempPath(), $"F5PauseTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         File.Copy(ResolveTablesSqlitePath(), Path.Combine(tempDir, "tables_sqlite.sql"));
 

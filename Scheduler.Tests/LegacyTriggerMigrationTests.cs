@@ -42,7 +42,7 @@ public class LegacyTriggerMigrationTests
     [Fact]
     public async Task B4_LegacyIgnoreMisfiresTrigger_Missed50Intervals_MigratedBeforeStartAndNoStorm()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), "LegacyMigrationTests", Guid.NewGuid().ToString("N"));
+        string tempDir = Path.Combine(Path.GetTempPath(), $"LegacyMigrationTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         string tableSqlPath = ResolveTablesSqlitePath();
         string schedName = $"B4Sched_{Guid.NewGuid():N}";

@@ -91,7 +91,7 @@ public sealed class SummaryAndOutputsTests
     [Fact]
     public void N13_SummaryTable_BackfillMatchesLegacyQuery()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(Path.GetTempPath(), $"QuartzTaskSchedulerTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
         try
         {
@@ -206,7 +206,7 @@ public sealed class SummaryAndOutputsTests
     [Fact]
     public async Task N13_LogCleanupJob_DeletesExpiredOutputsAndKeepsSummary()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(Path.GetTempPath(), $"QuartzTaskSchedulerTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
         try
         {
@@ -266,7 +266,7 @@ public sealed class SummaryAndOutputsTests
     [Fact]
     public async Task N13_DatabaseWriteFailure_LogsOriginalEventToFileLogger()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(Path.GetTempPath(), $"QuartzTaskSchedulerTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
         try
         {

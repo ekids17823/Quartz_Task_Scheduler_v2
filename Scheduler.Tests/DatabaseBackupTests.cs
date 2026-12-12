@@ -55,7 +55,7 @@ public sealed class DatabaseBackupTests
     [Fact]
     public async Task F1_BackupJob_CreatesValidSqliteSnapshotWithSameJobCount()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), "F1BackupTests", Guid.NewGuid().ToString("N"));
+        string tempDir = Path.Combine(Path.GetTempPath(), $"F1BackupTests-{Guid.NewGuid():N}");
         string backupDir = Path.Combine(tempDir, "backups");
         Directory.CreateDirectory(tempDir);
 
@@ -152,7 +152,7 @@ public sealed class DatabaseBackupTests
     [Fact]
     public async Task F1_BackupKeepCount3_Run5Times_KeepsOnlyLatest3AndIgnoresUnrelatedFiles()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), "F1KeepCountTests", Guid.NewGuid().ToString("N"));
+        string tempDir = Path.Combine(Path.GetTempPath(), $"F1KeepCountTests-{Guid.NewGuid():N}");
         string backupDir = Path.Combine(tempDir, "backups");
         Directory.CreateDirectory(tempDir);
         Directory.CreateDirectory(backupDir);
@@ -200,7 +200,7 @@ public sealed class DatabaseBackupTests
     [Fact]
     public async Task F1_BackupInsufficientDiskSpace_CreatesNoFileAndLogsReason()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), "F1LowDiskTests", Guid.NewGuid().ToString("N"));
+        string tempDir = Path.Combine(Path.GetTempPath(), $"F1LowDiskTests-{Guid.NewGuid():N}");
         string backupDir = Path.Combine(tempDir, "backups");
         Directory.CreateDirectory(tempDir);
 
@@ -234,7 +234,7 @@ public sealed class DatabaseBackupTests
     [Fact]
     public async Task F1_BackupCleansStaleTmpOlderThanOneDay_AndPreservesRecentTmp()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), "F1StaleTmpTests", Guid.NewGuid().ToString("N"));
+        string tempDir = Path.Combine(Path.GetTempPath(), $"F1StaleTmpTests-{Guid.NewGuid():N}");
         string backupDir = Path.Combine(tempDir, "backups");
         Directory.CreateDirectory(tempDir);
         Directory.CreateDirectory(backupDir);
@@ -274,7 +274,7 @@ public sealed class DatabaseBackupTests
     [Fact]
     public async Task F1_BackupReadOnlyOrInvalidDirectory_DoesNotThrow()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), "F1ErrorPathTests", Guid.NewGuid().ToString("N"));
+        string tempDir = Path.Combine(Path.GetTempPath(), $"F1ErrorPathTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
 
         try
@@ -308,7 +308,7 @@ public sealed class DatabaseBackupTests
     [Fact]
     public async Task M6_BackupDisabledAfterBeingEnabled_RemovesPersistedBackupJob()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), "M6BackupTests", Guid.NewGuid().ToString("N"));
+        string tempDir = Path.Combine(Path.GetTempPath(), $"M6BackupTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         File.Copy(ResolveTablesSqlitePath(), Path.Combine(tempDir, "tables_sqlite.sql"));
 
@@ -372,7 +372,7 @@ public sealed class DatabaseBackupTests
     [Fact]
     public async Task F1_BackupDisabledInConfig_DoesNotRegisterSystemBackupTrigger()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), "F1DisabledTests", Guid.NewGuid().ToString("N"));
+        string tempDir = Path.Combine(Path.GetTempPath(), $"F1DisabledTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         File.Copy(ResolveTablesSqlitePath(), Path.Combine(tempDir, "tables_sqlite.sql"));
 
@@ -414,7 +414,7 @@ public sealed class DatabaseBackupTests
     [Fact]
     public async Task F1_AdminBackupEndpoint_Returns202AndCreatesBackup_NotShownInJobsList()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), "F1EndpointTests", Guid.NewGuid().ToString("N"));
+        string tempDir = Path.Combine(Path.GetTempPath(), $"F1EndpointTests-{Guid.NewGuid():N}");
         string backupDir = Path.Combine(tempDir, "backups");
         Directory.CreateDirectory(tempDir);
         File.Copy(ResolveTablesSqlitePath(), Path.Combine(tempDir, "tables_sqlite.sql"));

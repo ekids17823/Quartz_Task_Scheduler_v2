@@ -15,7 +15,7 @@ public sealed class LogCleanupJobTests
     [Fact]
     public async Task Execute_DeletesOnlyExpiredExecutionAndAuditRows()
     {
-        var contentRoot = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
+        var contentRoot = Path.Combine(Path.GetTempPath(), $"QuartzTaskSchedulerTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(contentRoot);
 
         try
@@ -52,7 +52,7 @@ public sealed class LogCleanupJobTests
     [Fact]
     public async Task N14_LogCleanupJob_LogsDatabaseStatsOnCompletion()
     {
-        var contentRoot = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
+        var contentRoot = Path.Combine(Path.GetTempPath(), $"QuartzTaskSchedulerTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(contentRoot);
 
         try

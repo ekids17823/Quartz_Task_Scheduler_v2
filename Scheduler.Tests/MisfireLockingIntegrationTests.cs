@@ -51,7 +51,7 @@ public class MisfireLockingIntegrationTests
     [Fact]
     public async Task B1_RealSqliteScheduler_ThreeSimultaneousMisfires_WritesAll330WithoutLocking()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), "MisfireLockingTests", Guid.NewGuid().ToString("N"));
+        string tempDir = Path.Combine(Path.GetTempPath(), $"MisfireLockingTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         string tableSqlPath = ResolveTablesSqlitePath();
 

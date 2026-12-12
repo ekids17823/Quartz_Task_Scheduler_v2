@@ -40,7 +40,7 @@ public sealed class SingleInstanceGuardTests
     [Fact]
     public void N01_SingleInstanceMutex_SecondAcquireFailsAndWritesLog()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(Path.GetTempPath(), $"QuartzTaskSchedulerTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
         var dbPath = Path.Combine(dir, "quartz.db");
         var logDir = Path.Combine(dir, "logs", "schedules");
@@ -99,7 +99,7 @@ public sealed class SingleInstanceGuardTests
     [Fact]
     public void B5_SecondInstance_WritesRejectionLogWhilePrimaryLoggerHoldsFileOpen()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(Path.GetTempPath(), $"QuartzTaskSchedulerTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
         var dbPath = Path.Combine(dir, "quartz.db");
         var logDir = Path.Combine(dir, "logs", "schedules");

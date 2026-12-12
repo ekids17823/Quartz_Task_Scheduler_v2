@@ -94,7 +94,7 @@ public sealed class SystemJobsTests
     [Fact]
     public async Task F0_SystemGroupJob_ExcludedFromQueryRebuildMigrationAndMisfireListener()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), "F0SystemJobsTests", Guid.NewGuid().ToString("N"));
+        string tempDir = Path.Combine(Path.GetTempPath(), $"F0SystemJobsTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         string tableSqlPath = ResolveTablesSqlitePath();
         File.Copy(tableSqlPath, Path.Combine(tempDir, "tables_sqlite.sql"));

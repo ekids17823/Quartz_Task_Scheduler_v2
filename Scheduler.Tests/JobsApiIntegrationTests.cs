@@ -1216,7 +1216,7 @@ public sealed class JobsApiIntegrationFixture : IDisposable
     public JobsApiIntegrationFixture()
     {
         _originalCurrentDirectory = Directory.GetCurrentDirectory();
-        _tempDir = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
+        _tempDir = Path.Combine(Path.GetTempPath(), $"QuartzTaskSchedulerTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(_tempDir);
         var repoRoot = FindRepoRoot();
         File.Copy(Path.Combine(repoRoot, "Scheduler.Api", "tables_sqlite.sql"), Path.Combine(_tempDir, "tables_sqlite.sql"));

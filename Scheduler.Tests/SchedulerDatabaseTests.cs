@@ -27,7 +27,7 @@ public sealed class SchedulerDatabaseTests
     [Fact]
     public void CreateMaintenanceConnection_IsPrivateNonPooledAndUsesShortBusyTimeout()
     {
-        var contentRoot = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
+        var contentRoot = Path.Combine(Path.GetTempPath(), $"QuartzTaskSchedulerTests-{Guid.NewGuid():N}");
         var database = new SchedulerDatabase(contentRoot);
 
         using var connection = database.CreateMaintenanceConnection(5);
@@ -42,7 +42,7 @@ public sealed class SchedulerDatabaseTests
     [Fact]
     public void CreateMaintenanceConnection_ClampsInvalidBusyTimeout()
     {
-        var contentRoot = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
+        var contentRoot = Path.Combine(Path.GetTempPath(), $"QuartzTaskSchedulerTests-{Guid.NewGuid():N}");
         var database = new SchedulerDatabase(contentRoot);
 
         using var connection = database.CreateMaintenanceConnection(0);
@@ -54,7 +54,7 @@ public sealed class SchedulerDatabaseTests
     [Fact]
     public void R05_DefaultConnection_UsesPrivateCacheNotShared()
     {
-        var contentRoot = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
+        var contentRoot = Path.Combine(Path.GetTempPath(), $"QuartzTaskSchedulerTests-{Guid.NewGuid():N}");
         var database = new SchedulerDatabase(contentRoot);
 
         using var connection = database.CreateConnection();

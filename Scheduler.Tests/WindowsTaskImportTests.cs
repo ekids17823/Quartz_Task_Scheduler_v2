@@ -424,7 +424,7 @@ public sealed class WindowsTaskImportTests
     public async Task F6_LocalTasksApi_WithFakeSource_ListsAndConvertsWithoutWriting()
     {
         var sampleXml = await File.ReadAllTextAsync(Path.Combine(ResolveSampleDir(), "02_daily.xml"));
-        string tempDir = Path.Combine(Path.GetTempPath(), "F6LocalApiTests", Guid.NewGuid().ToString("N"));
+        string tempDir = Path.Combine(Path.GetTempPath(), $"F6LocalApiTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         File.Copy(ResolveTablesSqlitePath(), Path.Combine(tempDir, "tables_sqlite.sql"));
 

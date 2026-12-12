@@ -44,20 +44,23 @@ public sealed partial class UiWindowConstructionTests
         finally { root.Delete(true); }
     }
 
+    [EnduranceFact("QUARTZ_C5")]
+    public Task c5_IsolatedEndurance_OnSta() => RunEndurance(false, shortRun: true);
+
     [EnduranceFact]
     public Task r8_IsolatedEndurance_OnSta() => RunEndurance(false);
 
     [EnduranceFact("QUARTZ_B6")]
     public Task b6_IsolatedEndurance_OnSta() => RunEndurance(true);
 
-    private static Task RunEndurance(bool extended) => RunOnStaAsync(async () =>
+    private static Task RunEndurance(bool extended, bool shortRun = false) => RunOnStaAsync(async () =>
     {
         var root = Directory.CreateTempSubdirectory("Quartz-R8-");
         var store = new UiSettingsStore(Path.Combine(root.FullName, "ui-settings.json"));
         var registry = new ConnectionWindows(store);
         var windows = new List<Window>();
         var servers = new List<EnduranceServer>();
-        var report = Path.Combine(AppContext.BaseDirectory, extended ? "b6-results.txt" : "r8-results.txt");
+        var report = Path.Combine(AppContext.BaseDirectory, shortRun ? "c5-results.txt" : extended ? "b6-results.txt" : "r8-results.txt");
         File.WriteAllText(report, $"Private MiB / handles / threads, count 201. Temp={root.FullName}\n");
         void Record(string line) => File.AppendAllText(report, $"{DateTimeOffset.Now:O} {line}\n");
         using var ui = Process.GetCurrentProcess();
@@ -88,7 +91,7 @@ public sealed partial class UiWindowConstructionTests
                 Assert.NotEmpty(((TimelineViewModel)w.DataContext).Rows));
 
             var clock = Stopwatch.StartNew();
-            for (int minutes = 0; minutes <= (extended ? 60 : 30); minutes += extended ? 1 : 5)
+            for (int minutes = 0; minutes <= (shortRun ? 10 : extended ? 60 : 30); minutes += extended ? 1 : 5)
             {
                 var wait = TimeSpan.FromMinutes(minutes) - clock.Elapsed;
                 if (wait > TimeSpan.Zero) await Task.Delay(wait);
@@ -109,7 +112,7 @@ public sealed partial class UiWindowConstructionTests
                     Record($"manual stops={servers[1].ManualStops}");
                 }
 
-                if (minutes == 15)
+                if (minutes == (shortRun ? 5 : 15))
                 {
                     var first = servers[0];
                     first.Stop();

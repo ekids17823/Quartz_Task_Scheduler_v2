@@ -39,7 +39,7 @@ public class StressSeederTests
     [Fact]
     public async Task P0_StressSeeder_SeedsTempCopyWithQuartzJobsLogsOutputsAndSummary()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), "StressSeederTests", Guid.NewGuid().ToString("N"));
+        string tempDir = Path.Combine(Path.GetTempPath(), $"StressSeederTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         string dbPath = Path.Combine(tempDir, "quartz.db");
 
@@ -91,7 +91,7 @@ public class StressSeederTests
     [Fact]
     public async Task B6_StressSeeder_SeededJobsAreVisibleViaApiAndPausedByDefault()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), "StressSeederApiTests", Guid.NewGuid().ToString("N"));
+        string tempDir = Path.Combine(Path.GetTempPath(), $"StressSeederApiTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         string dbPath = Path.Combine(tempDir, "quartz.db");
         string repoRoot = FindRepoRoot();

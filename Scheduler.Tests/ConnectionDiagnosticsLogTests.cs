@@ -8,7 +8,7 @@ public sealed class ConnectionDiagnosticsLogTests
     [Fact]
     public async Task N16_DiagnosticsLog_SkipsNormalSuccessAndWritesHourlySummaryAndStateChange()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(Path.GetTempPath(), $"QuartzTaskSchedulerTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
         try
         {
@@ -41,7 +41,7 @@ public sealed class ConnectionDiagnosticsLogTests
     [Fact]
     public async Task N16_DiagnosticsLog_EnforcesMaxTotalSizeLimit()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(Path.GetTempPath(), $"QuartzTaskSchedulerTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
         try
         {
@@ -67,7 +67,7 @@ public sealed class ConnectionDiagnosticsLogTests
     [Fact]
     public void R15_RecordUnhandledException_WritesDiagnosticsWithoutThrowing()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(Path.GetTempPath(), $"QuartzTaskSchedulerTests-{Guid.NewGuid():N}");
         try
         {
             Scheduler.Ui.App.RecordUnhandledException("DispatcherUnhandledException", new InvalidOperationException("UI Test Error"), dir);

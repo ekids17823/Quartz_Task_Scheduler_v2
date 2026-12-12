@@ -39,7 +39,7 @@ public sealed class OutputAndFileLoggerTests
     [Fact]
     public void R07_FileLogger_SwallowsIOExceptionAndDoesNotThrowToCaller()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(Path.GetTempPath(), $"QuartzTaskSchedulerTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
         try
         {
@@ -69,7 +69,7 @@ public sealed class OutputAndFileLoggerTests
     [Fact]
     public void R07_FileLogger_BackgroundChannelFlushesOnDispose()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(Path.GetTempPath(), $"QuartzTaskSchedulerTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
         try
         {
@@ -93,7 +93,7 @@ public sealed class OutputAndFileLoggerTests
     [Fact]
     public void N15_FileLogger_RollsOverWhenExceedingMaxFileSize()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(Path.GetTempPath(), $"QuartzTaskSchedulerTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
         try
         {
@@ -122,7 +122,7 @@ public sealed class OutputAndFileLoggerTests
     [Fact]
     public void N15_FileLogger_DeletesOldestWhenExceedingMaxTotalSize_AndPreservesActiveFile()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(Path.GetTempPath(), $"QuartzTaskSchedulerTests-{Guid.NewGuid():N}");
         var logDir = Path.Combine(dir, "logs", "schedules");
         Directory.CreateDirectory(logDir);
         try
@@ -154,7 +154,7 @@ public sealed class OutputAndFileLoggerTests
     [Fact]
     public void N15_FileLogger_RetentionCleanupCoversRolledFiles()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "QuartzTaskSchedulerTests", Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(Path.GetTempPath(), $"QuartzTaskSchedulerTests-{Guid.NewGuid():N}");
         var logDir = Path.Combine(dir, "logs", "schedules");
         Directory.CreateDirectory(logDir);
         try
