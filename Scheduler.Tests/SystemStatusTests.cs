@@ -30,6 +30,47 @@ public sealed class SystemStatusTests
     }
 
     [Fact]
+    public async Task n3_Instance_PersistsAndAudits()
+    {
+        const string path = "/api/admin/instance";
+        var db = _services.GetRequiredService<ISchedulerDatabase>();
+        var initial = (await _client.GetFromJsonAsync<InstanceInfo>(path))!;
+        Assert.NotEqual(Guid.Empty, initial.InstanceId);
+        Assert.Equal("", initial.DisplayName);
+        Assert.Equal("藍", initial.AccentColor);
+        Assert.Equal(new DirectoryInfo(Path.GetDirectoryName(db.DbPath)!).Name, initial.EffectiveDisplayName);
+        try
+        {
+            var response = await _client.PutAsJsonAsync(path, new InstanceUpdate("  日報  ", "紫"));
+            response.EnsureSuccessStatusCode();
+            var expected = new InstanceInfo(initial.InstanceId, "日報", "紫", "日報");
+            Assert.Equal(expected, new Scheduler.Api.Services.InstanceStore(db, new AuditLogService(db)).Current);
+            var status = await _client.GetFromJsonAsync<SystemStatusDto>("/api/admin/status");
+            Assert.Equal(expected.EffectiveDisplayName, status!.EffectiveDisplayName);
+            using var conn = db.CreateConnection();
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT Description FROM AuditLogs WHERE EventId=410";
+            using var rows = cmd.ExecuteReader();
+            Assert.True(rows.Read());
+            Assert.Equal("名稱「」→「日報」，識別色「藍」→「紫」", rows.GetString(0));
+            Assert.False(rows.Read());
+        }
+        finally { (await _client.PutAsJsonAsync(path, new InstanceUpdate("  ", "藍"))).EnsureSuccessStatusCode(); }
+    }
+
+    [Theory]
+    [InlineData("a\n", "藍", "DisplayName")]
+    [InlineData("12345678901234567890123456789012345678901", "藍", "DisplayName")]
+    [InlineData("", "黃", "AccentColor")]
+    public async Task n3_PutInstance_RejectsInvalidFields(string name, string color, string field)
+    {
+        var response = await _client.PutAsJsonAsync("/api/admin/instance", new InstanceUpdate(name, color));
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains(field, await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task A13_GetAdminStatus_ReturnsVersionDbSizesJobsAndUpdatesSystemJobStatus()
     {
         var status = await _client.GetFromJsonAsync<SystemStatusDto>("/api/admin/status");

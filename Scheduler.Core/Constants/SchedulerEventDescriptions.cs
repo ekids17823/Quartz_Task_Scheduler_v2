@@ -7,6 +7,7 @@ public static class SchedulerEventDescriptions
 {
     public static string GetTitle(int eventId) => eventId switch
     {
+        SchedulerEventIds.InstanceUpdated => "已更新 API 識別",
         SchedulerEventIds.WorkStarted => "工作已開始",
         SchedulerEventIds.SchedulerTriggered => "排程觸發",
         SchedulerEventIds.UserTriggered => "手動觸發",

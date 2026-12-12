@@ -13,6 +13,7 @@ public sealed class EventDescriptionsTests
     {
         var expected = new Dictionary<int, string>
         {
+            [410] = "已更新 API 識別",
             [100] = "工作已開始",
             [107] = "排程觸發",
             [110] = "手動觸發",

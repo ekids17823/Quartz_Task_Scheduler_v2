@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Quartz;
 using Quartz.Impl.Matchers;
 using Scheduler.Core.Constants;
+using Scheduler.Api.Services;
 using Scheduler.Core.Helpers;
 using Scheduler.Core.Jobs;
 using Scheduler.Core.Models;
@@ -37,7 +38,8 @@ public sealed class AdminController : ControllerBase
         IHostEnvironment hostEnvironment,
         SystemJobStatusStore systemJobStatusStore,
         ApiRuntimeInfo apiRuntimeInfo,
-        ILogger<AdminController> logger)
+        ILogger<AdminController> logger,
+        InstanceStore? instanceStore = null)
     {
         _schedulerFactory = schedulerFactory;
         _triggerFactory = triggerFactory;
@@ -49,6 +51,20 @@ public sealed class AdminController : ControllerBase
         _systemJobStatusStore = systemJobStatusStore;
         _apiRuntimeInfo = apiRuntimeInfo;
         _logger = logger;
+        _instanceStore = instanceStore;
+    }
+
+    private readonly InstanceStore? _instanceStore;
+
+    [HttpGet("instance")]
+    public ActionResult<InstanceInfo> GetInstance() => Ok(_instanceStore!.Current);
+
+    [HttpPut("instance")]
+    public async Task<ActionResult<InstanceInfo>> PutInstance(InstanceUpdate update)
+    {
+        var errors = update.Validate();
+        if (errors.Count > 0) return BadRequest(new ValidationProblemDetails(errors));
+        return Ok(await _instanceStore!.UpdateAsync(update));
     }
 
     [HttpGet("status")]
@@ -112,8 +128,13 @@ public sealed class AdminController : ControllerBase
             ?? typeof(AdminController).Assembly.GetName().Version?.ToString()
             ?? string.Empty;
 
+        var instance = _instanceStore?.Current;
         var dto = new SystemStatusDto
         {
+            InstanceId = instance?.InstanceId ?? Guid.Empty,
+            DisplayName = instance?.DisplayName ?? "",
+            EffectiveDisplayName = instance?.EffectiveDisplayName ?? "",
+            AccentColor = instance?.AccentColor ?? "",
             ApiVersion = apiVersion,
             StartedAtUtc = _apiRuntimeInfo.StartedAtUtc,
             ProcessId = Environment.ProcessId,

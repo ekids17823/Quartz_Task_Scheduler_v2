@@ -2,6 +2,7 @@ namespace Scheduler.Core.Constants;
 
 public static class SchedulerEventIds
 {
+    public const int InstanceUpdated = 410;
     public const int WorkStarted = 100;
     public const int SchedulerTriggered = 107;
     public const int UserTriggered = 110;

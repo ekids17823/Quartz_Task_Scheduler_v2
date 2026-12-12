@@ -28,22 +28,29 @@ public class AuditLogService : IAuditLogService
         {
             await using var conn = _database.CreateConnection();
             await conn.OpenAsync();
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = @"
-                INSERT INTO AuditLogs (EventId, EventTimeUtc, JobName, JobGroup, Description, AccountName)
-                VALUES (@EventId, @EventTimeUtc, @JobName, @JobGroup, @Description, @AccountName)";
-            cmd.Parameters.AddWithValue("@EventId", eventId);
-            cmd.Parameters.AddWithValue("@EventTimeUtc", DateTime.UtcNow);
-            cmd.Parameters.AddWithValue("@JobName", jobName);
-            cmd.Parameters.AddWithValue("@JobGroup", jobGroup);
-            cmd.Parameters.AddWithValue("@Description", description);
-            cmd.Parameters.AddWithValue("@AccountName", BuildAccountName());
-            await cmd.ExecuteNonQueryAsync();
+            await InsertAsync(conn, null, eventId, jobName, jobGroup, description);
         }
         catch
         {
             // Audit logging must not block scheduler operations.
         }
+    }
+
+    public async Task InsertAsync(Microsoft.Data.Sqlite.SqliteConnection conn,
+        Microsoft.Data.Sqlite.SqliteTransaction? transaction, int eventId, string jobName, string jobGroup, string description)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = transaction;
+        cmd.CommandText = @"
+            INSERT INTO AuditLogs (EventId, EventTimeUtc, JobName, JobGroup, Description, AccountName)
+            VALUES (@EventId, @EventTimeUtc, @JobName, @JobGroup, @Description, @AccountName)";
+        cmd.Parameters.AddWithValue("@EventId", eventId);
+        cmd.Parameters.AddWithValue("@EventTimeUtc", DateTime.UtcNow);
+        cmd.Parameters.AddWithValue("@JobName", jobName);
+        cmd.Parameters.AddWithValue("@JobGroup", jobGroup);
+        cmd.Parameters.AddWithValue("@Description", description);
+        cmd.Parameters.AddWithValue("@AccountName", BuildAccountName());
+        await cmd.ExecuteNonQueryAsync();
     }
 
     private string BuildAccountName()

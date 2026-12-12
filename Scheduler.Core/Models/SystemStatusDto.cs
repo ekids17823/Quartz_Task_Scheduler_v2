@@ -8,6 +8,10 @@ namespace Scheduler.Core.Models;
 /// </summary>
 public sealed class SystemStatusDto
 {
+    public Guid InstanceId { get; set; }
+    public string DisplayName { get; set; } = "";
+    public string EffectiveDisplayName { get; set; } = "";
+    public string AccentColor { get; set; } = "";
     public string ApiVersion { get; set; } = string.Empty;
     public DateTime StartedAtUtc { get; set; }
     public int ProcessId { get; set; }

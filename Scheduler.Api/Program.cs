@@ -65,7 +65,9 @@ builder.Services.AddSingleton<DatabaseBackupService>(sp => new DatabaseBackupSer
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<IAuditContextAccessor, HttpContextAuditContextAccessor>();
 builder.Services.AddSingleton<IJobExecutionLogService, JobExecutionLogService>();
-builder.Services.AddSingleton<IAuditLogService, AuditLogService>();
+builder.Services.AddSingleton<AuditLogService>();
+builder.Services.AddSingleton<IAuditLogService>(sp => sp.GetRequiredService<AuditLogService>());
+builder.Services.AddSingleton<InstanceStore>();
 builder.Services.AddSingleton<IWindowsTaskSource, ComWindowsTaskSource>();
 builder.Services.AddSingleton<IWindowsTaskDisabler, ComWindowsTaskDisabler>();
 builder.Services.AddScoped<IJobQueryService, JobQueryService>();
@@ -252,6 +254,7 @@ builder.Services.AddQuartzHostedService(opt =>
 });
 
 var app = builder.Build();
+_ = app.Services.GetRequiredService<InstanceStore>();
 
 var lifecycleLogger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Scheduler.Api.Lifecycle");
 using (var backfillConn = schedulerDatabase.CreateConnection())
