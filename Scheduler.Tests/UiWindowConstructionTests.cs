@@ -21,6 +21,53 @@ namespace Scheduler.Tests;
 public sealed class UiWindowConstructionTests
 {
     [Theory]
+    [InlineData("new")]
+    [InlineData("duplicate")]
+    [InlineData("import")]
+    [InlineData("edit")]
+    public Task r11_SavedHistory_OnSta(string mode) => RunOnStaAsync(async () =>
+    {
+        var paths = new List<string>();
+        using var api = new SchedulerApiService(new HttpClient(new PreviewHandler(req =>
+        {
+            var path = Uri.UnescapeDataString(req.RequestUri!.AbsolutePath);
+            paths.Add(path);
+            return Task.FromResult(new HttpResponseMessage
+            {
+                Content = path.EndsWith("output") ? JsonContent.Create(new { StdOut = "ok" }) :
+                    JsonContent.Create(new[] { new JobLogEntry { Id = 5, HasOutput = true } })
+            });
+        })) { BaseAddress = new Uri("http://localhost/") });
+        var dir = Directory.CreateTempSubdirectory();
+        var store = new UiSettingsStore(Path.Combine(dir.FullName, "prefs.json"));
+        var job = new JobItemViewModel();
+        job.UpdateFromInfo(new JobInfo { JobGroup = "財務", JobName = "訂單" });
+        var vm = mode switch
+        {
+            "edit" => new AddJobViewModel(job, api, store),
+            "duplicate" => AddJobViewModel.CreateForDuplicate(job, "副本", api),
+            "import" => AddJobViewModel.CreateForImportPreview(new ScheduleRequest(), api, store),
+            _ => new AddJobViewModel(null, api, store)
+        };
+        var window = new AddJobWindow(vm, store);
+        try
+        {
+            vm.JobGroup = "交換";
+            vm.JobName = "草稿";
+            await vm.LoadLogsAsync();
+            Assert.Equal(mode == "edit", vm.ShowHistoryTab);
+            if (mode != "edit") Assert.Empty(paths);
+            else
+            {
+                vm.SelectedLog = Assert.Single(vm.Logs);
+                Assert.Contains(paths, path => path.EndsWith("/output"));
+                Assert.All(paths, path => Assert.Contains("財務/訂單", path));
+            }
+        }
+        finally { window.Close(); dir.Delete(true); }
+    });
+
+    [Theory]
     [InlineData(true, "財務")]
     [InlineData(false, "交換")]
     public Task r10_ConfirmTarget_OnSta(bool delete, string group) => RunOnStaAsync(async () =>
@@ -4663,7 +4710,8 @@ public sealed class UiWindowConstructionTests
             var directory = Directory.CreateTempSubdirectory();
             var store = new UiSettingsStore(Path.Combine(directory.FullName, "ui-settings.json"));
             var area = new Rect(0, 0, width, height);
-            var model = new AddJobViewModel(null, null, store);
+            using var api = new SchedulerApiService("http://127.0.0.1:1/");
+            var model = new AddJobViewModel(new JobItemViewModel { JobGroup = "G", JobName = "N" }, api, store);
             var window = new AddJobWindow(model, store);
             try
             {

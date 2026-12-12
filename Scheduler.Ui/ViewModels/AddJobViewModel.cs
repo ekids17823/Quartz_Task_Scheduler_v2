@@ -183,7 +183,10 @@ public partial class AddJobViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsCreationMode), nameof(PrimaryActionText))]
     [NotifyPropertyChangedFor(nameof(CanEditIdentity))]
     [NotifyPropertyChangedFor(nameof(WindowTitle), nameof(EndpointWindowTitle))]
+    [NotifyPropertyChangedFor(nameof(ShowHistoryTab), nameof(IsHistoryTabSelected), nameof(ShowSaveCancelButtons))]
     private bool _isEditMode;
+    private string _historyGroup = string.Empty;
+    private string _historyName = string.Empty;
     public bool IsCreationMode => !IsEditMode;
 
     [ObservableProperty]
@@ -194,7 +197,7 @@ public partial class AddJobViewModel : ObservableObject
     private bool _isImportPreviewMode;
 
     public bool CanEditIdentity => true;
-    public bool ShowHistoryTab => !IsImportPreviewMode;
+    public bool ShowHistoryTab => IsEditMode && !IsImportPreviewMode;
     public string PrimaryActionText => IsImportPreviewMode ? "確定" : IsEditMode ? "儲存變更" : "建立排程";
     public ScheduleRequest? ResultRequest { get; private set; }
 
@@ -317,8 +320,8 @@ public partial class AddJobViewModel : ObservableObject
         if (existingJob != null)
         {
             IsEditMode = true;
-            _originalJobGroup = existingJob.JobGroup;
-            _originalJobName = existingJob.JobName;
+            _historyGroup = _originalJobGroup = existingJob.JobGroup;
+            _historyName = _originalJobName = existingJob.JobName;
             CopyFromJobItem(existingJob, generateNewTriggerNames: false);
             if (HasNonDefaultAdvancedSettings())
             {
@@ -557,12 +560,12 @@ public partial class AddJobViewModel : ObservableObject
         SelectedStdErr = string.Empty;
         HasSelectedOutput = false;
 
-        if (entry == null || !entry.Original.HasOutput || string.IsNullOrWhiteSpace(JobGroup) || string.IsNullOrWhiteSpace(JobName))
+        if (!ShowHistoryTab || entry == null || !entry.Original.HasOutput)
         {
             return;
         }
 
-        var output = await _apiService.GetJobLogOutputAsync(JobGroup, JobName, entry.Original.Id);
+        var output = await _apiService.GetJobLogOutputAsync(_historyGroup, _historyName, entry.Original.Id);
         if (!ReferenceEquals(SelectedLog, entry) || output == null)
         {
             return;
@@ -584,16 +587,13 @@ public partial class AddJobViewModel : ObservableObject
 
     private async Task LoadLogsCoreAsync()
     {
-        if (string.IsNullOrWhiteSpace(JobGroup) || string.IsNullOrWhiteSpace(JobName))
-        {
-            return;
-        }
+        if (!ShowHistoryTab) return;
 
         int requestVersion = ++_loadLogsVersion;
         try
         {
             var (fromUtc, toUtc) = LogTimeRangeHelper.ResolvePresetRange(SelectedLogTimeRange);
-            var rawLogs = await _apiService.GetJobLogsAsync(JobGroup, JobName, fromUtc, toUtc);
+            var rawLogs = await _apiService.GetJobLogsAsync(_historyGroup, _historyName, fromUtc, toUtc);
             if (requestVersion != _loadLogsVersion)
             {
                 return;
@@ -997,6 +997,11 @@ public partial class AddJobViewModel : ObservableObject
             request.JobName = request.JobName.Trim();
             request.JobGroup = request.JobGroup.Trim();
             await _apiService.CreateJobAsync(request, IsCreationMode);
+            if (IsEditMode)
+            {
+                _historyGroup = request.JobGroup;
+                _historyName = request.JobName;
+            }
             ResultRequest = request;
             MarkCleanSnapshot();
             if (window != null)
