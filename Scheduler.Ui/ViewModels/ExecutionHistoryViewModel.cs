@@ -359,7 +359,7 @@ public partial class ExecutionHistoryViewModel : ObservableObject
     private void UpdateCountStatus()
     {
         StatusText = HasMorePages
-            ? $"已載入 {Logs.Count} 筆（捲動至底部載入更多）"
+            ? $"已載入 {Logs.Count} 筆（尚有下一頁）"
             : $"已載入 {Logs.Count} 筆";
     }
 }

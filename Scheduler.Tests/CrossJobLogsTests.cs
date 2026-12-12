@@ -171,6 +171,7 @@ public sealed class CrossJobLogsTests
         await vm.SearchAsync();
         Assert.Equal(ExecutionHistoryViewModel.PageSize, vm.Logs.Count);
         Assert.True(vm.HasMorePages);
+        Assert.Equal($"已載入 {ExecutionHistoryViewModel.PageSize} 筆（尚有下一頁）", vm.StatusText);
 
         // 確認未點選前未發出 output 請求
         Assert.DoesNotContain(requests, r => r.Contains("/output"));
@@ -190,6 +191,7 @@ public sealed class CrossJobLogsTests
         await vm.LoadMoreAsync();
         Assert.Equal(ExecutionHistoryViewModel.PageSize + 1, vm.Logs.Count);
         Assert.False(vm.HasMorePages);
+        Assert.Equal($"已載入 {ExecutionHistoryViewModel.PageSize + 1} 筆", vm.StatusText);
         Assert.Contains(requests, r => r.Contains($"offset={ExecutionHistoryViewModel.PageSize}"));
 
         // 自訂期間超過 31 天不可發送查詢
