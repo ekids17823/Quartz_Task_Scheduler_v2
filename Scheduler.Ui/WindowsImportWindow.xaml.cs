@@ -20,6 +20,27 @@ public partial class WindowsImportWindow : FluentWindow
         InitializeComponent();
         DataContext = viewModel;
         Title = viewModel.ApiService.FormatWindowTitle(Title);
+        viewModel.PropertyChanged += PreviewStateChanged;
+        Closed += (_, _) => viewModel.PropertyChanged -= PreviewStateChanged;
+    }
+
+    private void PreviewStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(WindowsImportViewModel.HasValidPreview)
+            || DataContext is not WindowsImportViewModel vm) return;
+
+        ConvertButton.Appearance = vm.HasValidPreview ? ControlAppearance.Secondary : ControlAppearance.Primary;
+        ImportButton.Appearance = vm.HasValidPreview ? ControlAppearance.Primary : ControlAppearance.Secondary;
+        PreviewRow.Height = new GridLength(1, GridUnitType.Star);
+        SourceRow.Height = new GridLength(1, GridUnitType.Star);
+        if (!vm.HasValidPreview) return;
+
+        // Keep the tab strip and toolbar, then fit the header and up to three source rows.
+        SourceTabs.UpdateLayout();
+        var grid = vm.IsLocalSourceTabSelected ? LocalTasksGrid : XmlFilesGrid;
+        var chrome = SourceTabs.ActualHeight - grid.ActualHeight;
+        SourceRow.Height = new GridLength(chrome + grid.ColumnHeaderHeight
+            + Math.Min(3, grid.Items.Count) * grid.RowHeight + grid.BorderThickness.Top + grid.BorderThickness.Bottom);
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)

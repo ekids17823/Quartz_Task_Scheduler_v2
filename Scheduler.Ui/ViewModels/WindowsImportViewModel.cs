@@ -224,6 +224,44 @@ public partial class WindowsImportViewModel : ObservableObject
     public WindowsImportViewModel(SchedulerApiService? apiService = null)
     {
         _apiService = apiService ?? App.GetSharedApiService();
+        XmlFiles.CollectionChanged += (_, _) =>
+        {
+            if (!IsLocalSourceTabSelected) InvalidatePreview();
+        };
+        LocalTasks.CollectionChanged += (_, args) =>
+        {
+            if (args.NewItems != null)
+                foreach (LocalWindowsTaskItemViewModel item in args.NewItems)
+                    item.PropertyChanged += LocalSelectionChanged;
+            if (IsLocalSourceTabSelected) InvalidatePreview();
+        };
+    }
+
+    private int _sourceVersion;
+
+    private void LocalSelectionChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (IsLocalSourceTabSelected && e.PropertyName == nameof(LocalWindowsTaskItemViewModel.IsSelected))
+            InvalidatePreview();
+    }
+
+    partial void OnSelectedSourceTabIndexChanged(int value) => InvalidatePreview();
+
+    private void InvalidatePreview()
+    {
+        _sourceVersion++;
+        if (PreviewItems.Count == 0) return;
+        PreviewItems.Clear();
+        UpdatePreviewState();
+    }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ExecuteImportCommand))]
+    private bool _hasValidPreview;
+
+    private void UpdatePreviewState()
+    {
+        HasValidPreview = PreviewItems.Any(i => i.IsSelected && i.CanSelect && i.ValidationErrors.Count == 0);
     }
 
     [RelayCommand]
@@ -291,6 +329,8 @@ public partial class WindowsImportViewModel : ObservableObject
     [RelayCommand]
     private async Task ConvertPreviewAsync()
     {
+        InvalidatePreview();
+        var version = _sourceVersion;
         try
         {
             List<WindowsTaskConversion> converted;
@@ -327,11 +367,14 @@ public partial class WindowsImportViewModel : ObservableObject
                 converted = await _apiService.ConvertWindowsTasksAsync(items);
             }
 
-            PreviewItems.Clear();
+            if (version != _sourceVersion) return;
             foreach (var conv in converted)
             {
-                PreviewItems.Add(new WindowsImportPreviewItemViewModel(conv));
+                var item = new WindowsImportPreviewItemViewModel(conv);
+                item.PropertyChanged += (_, _) => UpdatePreviewState();
+                PreviewItems.Add(item);
             }
+            UpdatePreviewState();
         }
         catch (Exception ex)
         {
@@ -378,9 +421,10 @@ public partial class WindowsImportViewModel : ObservableObject
 
     public JobExportItem? SingleImportedJob { get; private set; }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasValidPreview))]
     private async Task ExecuteImportAsync(Window? window)
     {
+        var version = _sourceVersion;
         var selectedItems = PreviewItems
             .Where(i => i.IsSelected && i.CanSelect && i.Request != null)
             .ToList();
@@ -399,6 +443,7 @@ public partial class WindowsImportViewModel : ObservableObject
             };
 
             var dryResult = await _apiService.ImportJobsAsync(package, SelectedConflictModeApiValue, dryRun: true);
+            if (version != _sourceVersion) return;
             ApplyDryRunErrors(selectedItems, dryResult);
 
             if (dryResult.FailedCount > 0)

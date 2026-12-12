@@ -74,6 +74,72 @@ public sealed class UiWindowConstructionTests
     [Theory]
     [InlineData(1280, 672)]
     [InlineData(2048, 1104)]
+    public async Task u20_XmlPreviewChangesPrimaryActionUntilSourceChanges_OnSta(int width, int height)
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var directory = Directory.CreateTempSubdirectory();
+            var path = Path.Combine(directory.FullName, "Demo.xml");
+            File.WriteAllText(path, "<Task/>");
+            var response = new TaskCompletionSource<HttpResponseMessage>();
+            using var api = new SchedulerApiService(new HttpClient(new PreviewHandler(_ => response.Task))
+                { BaseAddress = new Uri("http://localhost/") });
+            var vm = new WindowsImportViewModel(api) { SelectedSourceTabIndex = 1 };
+            vm.LocalTasks.Add(new LocalWindowsTaskItemViewModel(new LocalWindowsTaskSummary()));
+            vm.XmlFiles.Add(new WindowsXmlFileItemViewModel(path));
+            var window = new WindowsImportWindow(vm);
+            try
+            {
+                var area = new Rect(0, 0, width, height);
+                WindowPlacementHelper.ApplyWorkArea(window, new Rect(0, 0, 1280, 880), area, area);
+                window.Show();
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                var convert = (Wpf.Ui.Controls.Button)window.FindName("ConvertButton");
+                var import = (Wpf.Ui.Controls.Button)window.FindName("ImportButton");
+                var source = (TabControl)window.FindName("SourceTabs");
+                var before = source.ActualHeight;
+                Assert.False(import.IsEnabled);
+                var pending = vm.ConvertPreviewCommand.ExecuteAsync(null);
+                vm.XmlFiles.Clear();
+                HttpResponseMessage Demo() => new() { Content = JsonContent.Create(new[]
+                {
+                    new WindowsTaskConversion { Status = "Full", Request = new ScheduleRequest { JobName = "Demo" } }
+                }) };
+                response.SetResult(Demo());
+                await pending;
+                Assert.Empty(vm.PreviewItems);
+
+                vm.XmlFiles.Add(new WindowsXmlFileItemViewModel(path));
+                response = new();
+                response.SetResult(Demo());
+                await vm.ConvertPreviewCommand.ExecuteAsync(null);
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                Assert.True(source.ActualHeight < before, $"{source.ActualHeight} vs {before}");
+                Assert.True(import.IsEnabled);
+                Assert.Equal(Wpf.Ui.Controls.ControlAppearance.Primary, import.Appearance);
+                Assert.NotEqual(import.Appearance, convert.Appearance);
+                var preview = (DataGrid)window.FindName("PreviewDataGrid");
+                Assert.NotNull(preview.ItemContainerGenerator.ContainerFromIndex(0));
+                Assert.Contains(FindVisualChildren<TextBlock>(preview), t => t.Text == "Demo");
+                Assert.Contains(FindVisualChildren<TextBlock>(preview), t => t.Text == "無排程 (僅手動)");
+                Assert.Contains(FindVisualChildren<ComboBox>(window), c => Equals(c.SelectedItem, "停用"));
+                vm.XmlFiles[0] = new WindowsXmlFileItemViewModel("Other.xml");
+                Assert.Empty(vm.PreviewItems);
+                Assert.False(import.IsEnabled);
+                Assert.Equal(Wpf.Ui.Controls.ControlAppearance.Primary, convert.Appearance);
+                Assert.NotEqual(import.Appearance, convert.Appearance);
+            }
+            finally
+            {
+                window.Close();
+                directory.Delete(true);
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData(1280, 672)]
+    [InlineData(2048, 1104)]
     public async Task u19_StatusActionsStayWithSectionHeadings_OnSta(int width, int height)
     {
         await RunOnStaAsync(async () =>
