@@ -121,7 +121,7 @@
 
 ## 6　施工進度（第 5 輪，由實作者更新）
 
-整體狀態：進行中
+整體狀態：全部完成
 
 **範圍**：U-1～U-17、U-19～U-21。**本輪不做**：U-18（時間軸鍵盤與最近點，L）、U-22（時間格式改 24 小時，會改變與 Windows 工作排程器一致的觸發描述，待擁有者決定）、U-23（深色主題，P3／L）。
 
@@ -149,4 +149,4 @@
 |5|U-19 系統狀態動作按鈕|完成 `786a28a`|`u19_StatusActionsStayWithSectionHeadings_OnSta`||
 |5|U-20 Windows 匯入主次按鈕|完成 `720113b`|`u20_XmlPreviewChangesPrimaryActionUntilSourceChanges_OnSta`||
 |5|U-21 批次結果分組|完成 `e176107`|`u21_BatchReasonsGroupOnceAndFailuresStayFirst_OnSta`|完整 dotnet test：346 通過、0 失敗、0 略過。隔離耐久測試（50 排程 × 每 10 秒 × 10 分鐘）：第 2～10 分鐘私有記憶體 95.6 → 97.1 MB（+1.5 MB），Handle 996、1001、1056、1083、1035，無持續成長，database is locked 0 次，抽查 Trial1 事件 201 共 61 筆。|
-|6|文件：docs/01、docs/09（新增本輪章節）、USER_MANUAL.md 依實際畫面更新；不修改 docs/10 簡報|未開始|||
+|6|文件：docs/01、docs/09（新增本輪章節）、USER_MANUAL.md 依實際畫面更新；不修改 docs/10 簡報|完成 `f11c022`|`u1_u21_Round5ManualsAndReleaseNotesMatchUi`|完整 dotnet test：347 通過、0 失敗、0 略過。隔離耐久測試（50 排程 × 每 10 秒 × 10 分鐘）：第 2～10 分鐘私有記憶體 81.6 → 90.1 MB（+8.5 MB），Handle 738、704、758、792、784，無持續成長，database is locked 0 次，抽查 Trial1 事件 201 共 62 筆。|
