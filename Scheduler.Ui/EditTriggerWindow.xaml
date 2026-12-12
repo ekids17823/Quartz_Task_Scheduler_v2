@@ -251,7 +251,7 @@
                       IsChecked="{Binding ShowAdvancedSettings, Mode=TwoWay}" VerticalAlignment="Center"/>
             <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
                 <ui:Button Content="預覽未來 10 次" Command="{Binding PreviewCommand}" Margin="0,0,10,0"/>
-                <ui:Button x:Name="SaveButton" Appearance="Primary" Content="儲存設定" IsEnabled="{Binding CanSave}" Command="{Binding SaveCommand}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}" Width="100" Margin="0,0,10,0"/>
+                <ui:Button x:Name="SaveButton" Appearance="Primary" Content="確定" IsEnabled="{Binding CanSave}" Command="{Binding SaveCommand}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}" Width="100" Margin="0,0,10,0"/>
                 <ui:Button Content="取消" Click="Cancel_Click" Width="80"/>
             </StackPanel>
         </Grid>
