@@ -273,7 +273,7 @@
                     </TextBlock>
                 </ui:Button>
                 <ui:Button x:Name="SaveButton" Appearance="Primary" Content="確定" IsEnabled="{Binding CanSave}" Command="{Binding SaveCommand}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}" Width="100" Margin="0,0,10,0"/>
-                <ui:Button Content="取消" Click="Cancel_Click" Width="80"/>
+                <ui:Button Content="取消" IsCancel="True" Click="Cancel_Click" Width="80"/>
             </StackPanel>
         </Grid>
         </Grid>

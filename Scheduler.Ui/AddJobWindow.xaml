@@ -274,7 +274,7 @@
             <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
                 <StackPanel Orientation="Horizontal" Visibility="{Binding ShowSaveCancelButtons, Converter={StaticResource BoolToVis}}">
                     <ui:Button x:Name="SaveButton" Appearance="Primary" Content="{Binding PrimaryActionText}" Command="{Binding CreateOrUpdateCommand}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}" Width="100" Margin="0,0,10,0"/>
-                    <ui:Button x:Name="CancelButton" Content="取消" Click="Cancel_Click" Width="80"/>
+                    <ui:Button x:Name="CancelButton" Content="取消" IsCancel="True" Click="Cancel_Click" Width="80"/>
                 </StackPanel>
                 <ui:Button x:Name="HistoryCloseButton" Content="關閉" Click="HistoryClose_Click" Width="80" Visibility="{Binding IsHistoryTabSelected, Converter={StaticResource BoolToVis}}"/>
             </StackPanel>

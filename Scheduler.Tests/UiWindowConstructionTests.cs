@@ -3286,4 +3286,69 @@ public sealed class UiWindowConstructionTests
             }
         });
     }
+
+    [Theory]
+    [InlineData(1280, 672)]
+    [InlineData(2048, 1104)]
+    public async Task u15_EscapeClosesCalendarBeforeDialog_OnSta(int width, int height)
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var directory = Directory.CreateTempSubdirectory();
+            var store = new UiSettingsStore(Path.Combine(directory.FullName, "ui-settings.json"));
+            var area = new Rect(0, 0, width, height);
+            var windowsImport = new WindowsImportViewModel(null);
+            windowsImport.LocalTasks.Add(new LocalWindowsTaskItemViewModel(new LocalWindowsTaskSummary { Name = "Demo" }));
+            try
+            {
+                foreach (var dialog in new Window[]
+                {
+                    new AddJobWindow(new AddJobViewModel(null, null, store), store),
+                    new EditTriggerWindow(new EditTriggerViewModel(null, null, store)),
+                    new WindowsImportWindow(windowsImport),
+                    new JsonImportWindow(new JsonImportViewModel(new JobExportPackage(), null), store),
+                    new BatchResultWindow("結果", "結果", Array.Empty<string>())
+                })
+                {
+                    WindowPlacementHelper.ApplyWorkArea(dialog, new Rect(0, 0, 900, 780), area, area);
+                    string detail = "";
+                    bool firstStep = true, closed = false;
+                    dialog.ContentRendered += (_, _) =>
+                    {
+                        if (dialog is EditTriggerWindow)
+                        {
+                            var picker = (DatePicker)dialog.FindName("StartDatePicker");
+                            picker.IsDropDownOpen = true;
+                            var popup = (System.Windows.Controls.Primitives.Popup)picker.Template.FindName("PART_Popup", picker);
+                            popup.Child.UpdateLayout();
+                            var calendar = Keyboard.FocusedElement as UIElement ?? popup.Child;
+                            detail = $"{popup.Child.GetType()} {calendar.GetType()} {picker.IsDropDownOpen}";
+                            firstStep = picker.IsDropDownOpen;
+                            calendar.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,
+                                PresentationSource.FromVisual(calendar), 0, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+                            firstStep &= !picker.IsDropDownOpen && dialog.IsVisible;
+                        }
+                        if (dialog is AddJobWindow)
+                        {
+                            var description = (TextBox)dialog.FindName("DescriptionInput");
+                            description.Focus();
+                            System.Windows.Documents.EditingCommands.EnterParagraphBreak.Execute(null, description);
+                            firstStep = description.Text.Contains('\n') && dialog.IsVisible;
+                        }
+                        AccessKeyManager.ProcessKey(PresentationSource.FromVisual(dialog), "\x1b", false);
+                        closed = !dialog.IsVisible;
+                        if (!closed) dialog.Close();
+                    };
+                    Assert.False(dialog.ShowDialog());
+                    Assert.True(firstStep, "first: " + dialog.GetType().Name + detail);
+                    Assert.True(closed, "close: " + dialog.GetType().Name);
+                    await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                }
+            }
+            finally
+            {
+                directory.Delete(true);
+            }
+        });
+    }
 }

@@ -58,6 +58,17 @@ public partial class AddJobWindow : FluentWindow
         this.Close();
     }
 
+    protected override void OnKeyDown(System.Windows.Input.KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        // 歷程關閉可以取消儲存提示，不能讓 IsCancel 自動關掉編輯窗。
+        if (!e.Handled && e.Key == System.Windows.Input.Key.Escape && HistoryCloseButton.IsVisible)
+        {
+            e.Handled = true;
+            HistoryClose_Click(HistoryCloseButton, e);
+        }
+    }
+
     private async void HistoryClose_Click(object sender, RoutedEventArgs e)
     {
         if (DataContext is AddJobViewModel vm && vm.HasUnsavedChanges)
@@ -127,7 +138,7 @@ public partial class AddJobWindow : FluentWindow
         var discardBtn = new Wpf.Ui.Controls.Button { Content = "不儲存", Width = 76, Margin = new Thickness(0, 0, 8, 0) };
         discardBtn.Click += (_, _) => { complete(System.Windows.MessageBoxResult.No); prompt.Close(); };
 
-        var cancelBtn = new Wpf.Ui.Controls.Button { Content = "取消", Width = 76 };
+        var cancelBtn = new Wpf.Ui.Controls.Button { Content = "取消", IsCancel = true, Width = 76 };
         cancelBtn.Click += (_, _) => { complete(System.Windows.MessageBoxResult.Cancel); prompt.Close(); };
 
         buttons.Children.Add(saveBtn);
