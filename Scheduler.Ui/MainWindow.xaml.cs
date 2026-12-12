@@ -315,7 +315,7 @@ namespace Scheduler.Ui
             contextMenu.Opened += (_, _) => RebuildColumnVisibilityMenu(contextMenu);
 
             var headerStyle = new Style(typeof(DataGridColumnHeader));
-            var baseStyle = TryFindResource(typeof(DataGridColumnHeader)) as Style;
+            var baseStyle = JobsDataGrid.ColumnHeaderStyle;
             if (baseStyle != null)
             {
                 headerStyle.BasedOn = baseStyle;

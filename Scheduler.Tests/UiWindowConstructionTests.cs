@@ -1369,6 +1369,108 @@ public sealed class UiWindowConstructionTests
         });
     }
 
+    private static async Task CheckThemesAsync(FrameworkElement root, Action<ApplicationTheme> check)
+    {
+        var app = (App)Application.Current;
+        try
+        {
+            foreach (var theme in new[] { ApplicationTheme.Light, ApplicationTheme.Dark })
+            {
+                app.ApplyTheme(theme);
+                await Dispatcher.Yield(DispatcherPriority.DataBind);
+                var size = new Size(2200, 500);
+                root.Measure(size);
+                root.Arrange(new Rect(size));
+                root.UpdateLayout();
+                check(theme);
+            }
+        }
+        finally
+        {
+            app.ApplyTheme(ApplicationTheme.Light);
+        }
+    }
+
+    // Sample the rendered surface behind a label, including template layers and selection fills.
+    private static Color Surface(FrameworkElement root, FrameworkElement label)
+    {
+        var bounds = label.TransformToAncestor(root).TransformBounds(new Rect(label.RenderSize));
+        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
+            (int)Math.Ceiling(root.ActualWidth), (int)Math.Ceiling(root.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(root);
+        var area = new Int32Rect((int)bounds.X, (int)bounds.Y, (int)bounds.Width, (int)bounds.Height);
+        Assert.True(area.Width > 0 && area.Height > 0 && area.X >= 0 && area.Y >= 0 && area.X + area.Width <= bitmap.PixelWidth && area.Y + area.Height <= bitmap.PixelHeight, $"{area} in {root.RenderSize} {label}");
+        var pixels = new uint[area.Width * area.Height];
+        bitmap.CopyPixels(area, pixels, area.Width * 4, 0);
+        uint pixel = pixels.GroupBy(p => p).MaxBy(g => g.Count())!.Key;
+        Assert.Equal(255u, pixel >> 24);
+        return Color.FromRgb((byte)(pixel >> 16), (byte)(pixel >> 8), (byte)pixel);
+    }
+
+    private static Color CheckContrast(Brush brush, Color surface, double minimum)
+    {
+        var ink = Assert.IsType<SolidColorBrush>(brush).Color;
+        double alpha = ink.A / 255d * brush.Opacity;
+        byte Blend(byte f, byte b) => (byte)Math.Round(alpha * f + (1 - alpha) * b);
+        var visible = Color.FromRgb(Blend(ink.R, surface.R), Blend(ink.G, surface.G), Blend(ink.B, surface.B));
+        double a = Luminance(visible), b = Luminance(surface);
+        double ratio = (Math.Max(a, b) + .05) / (Math.Min(a, b) + .05);
+        Assert.True(ratio >= minimum, $"{visible}/{surface} = {ratio:F2}");
+        return visible;
+    }
+
+    [Fact]
+    public Task t1_ColumnHeaderContrast_OnSta() => RunOnStaAsync(async () =>
+    {
+        var store = new UiSettingsStore(Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.json"));
+        using var api = new SchedulerApiService(new HttpClient(new PreviewHandler(_ =>
+            Task.FromResult(new HttpResponseMessage { Content = JsonContent.Create(Array.Empty<JobLogEntry>()) })))
+            { BaseAddress = new Uri("http://localhost/") });
+        var main = new MainWindow(store, api);
+        var logs = new LogViewerWindow("group", "job", api, store);
+        try
+        {
+            var grid = (DataGrid)main.FindName("JobsDataGrid");
+            var reference = (DataGrid)logs.FindName("LogsGrid");
+            await CheckThemesAsync(grid, theme =>
+            {
+                reference.Measure(new Size(1600, 500));
+                reference.Arrange(new Rect(0, 0, 1600, 500));
+                reference.UpdateLayout();
+                var sample = FindDescendants<System.Windows.Controls.Primitives.DataGridColumnHeader>(reference)
+                    .First(h => h.Column != null);
+                var headers = FindDescendants<System.Windows.Controls.Primitives.DataGridColumnHeader>(grid)
+                    .Where(h => h.Column != null && h.ActualWidth > 0).ToList();
+                Assert.NotEmpty(headers);
+                foreach (var header in headers)
+                {
+                    Assert.Same(sample.Template, header.Template);
+                    var label = FindDescendants<TextBlock>(header).First(t => t.Text == header.Content.ToString());
+                    var surface = Surface(grid, label);
+                    Assert.Equal(theme == ApplicationTheme.Dark, Luminance(surface) < .2);
+                    CheckContrast(label.Foreground, surface, 4.5);
+                }
+                var menu = headers.First().ContextMenu;
+                menu.RaiseEvent(new RoutedEventArgs(ContextMenu.OpenedEvent));
+                var item = menu.Items.Cast<MenuItem>().First(i => i.IsEnabled && i.IsChecked);
+                var column = grid.Columns.Single(c => Equals(c.Header, item.Header));
+                foreach (bool show in new[] { false, true })
+                {
+                    item.IsChecked = show;
+                    item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                    Assert.Equal(show ? Visibility.Visible : Visibility.Collapsed, column.Visibility);
+                }
+            });
+        }
+        finally
+        {
+            await ((MainViewModel)main.DataContext).DisposeAsync();
+            main.Close();
+            logs.Close();
+            File.Delete(store.FilePath);
+        }
+    });
+
     private static double Luminance(Color color)
     {
         static double Linearize(byte value)
