@@ -21,6 +21,28 @@ namespace Scheduler.Tests;
 public sealed class UiWindowConstructionTests
 {
     [Theory]
+    [InlineData("MON-FRI", "12345")]
+    [InlineData("2-6", "12345")]
+    [InlineData("MON-WED,FRI", "1235")]
+    [InlineData("sAt-SuN", "06")]
+    public void w1_EditorRoundTrip_OnSta(string field, string expected) => RunOnSta(() =>
+    {
+        var cron = $"0 30 7 ? * {field}";
+        var vm = new EditTriggerViewModel(new TriggerDto { CronExpression = cron });
+        var window = new EditTriggerWindow(vm);
+        try
+        {
+            Assert.True(vm.IsWeekly);
+            var checks = new[] { vm.WeekSun, vm.WeekMon, vm.WeekTue, vm.WeekWed, vm.WeekThu, vm.WeekFri, vm.WeekSat };
+            Assert.Equal(expected, string.Concat(Enumerable.Range(0, 7).Where(i => checks[i])));
+            Assert.Equal(cron, vm.ToDto().CronExpression);
+            vm.WeekSun = !vm.WeekSun;
+            Assert.NotEqual(cron, vm.ToDto().CronExpression);
+        }
+        finally { window.Close(); }
+    });
+
+    [Theory]
     [InlineData("0930", "09:30:00")]
     [InlineData("9:30", "09:30:00")]
     [InlineData("上午 9:30", "09:30:00")]

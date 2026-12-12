@@ -45,7 +45,7 @@ public static class TriggerDescriptionHelper
                 
                 var dom = parts[3];
                 var mth = parts[4];
-                var dow = parts[5];
+                var dow = parts[5].ToUpperInvariant();
 
                 // 處理月份翻譯
                 string monthPrefix = "每個月";
@@ -72,15 +72,9 @@ public static class TriggerDescriptionHelper
                 {
                     baseDesc = $"從 {start} 開始，每隔 {trigger.DailyInterval.Value} 天的 {exactTime}";
                 }
-                else if ((dom == "*" || dom == "?") && !dow.Contains("#") && !(dow.Length > 2 && dow.EndsWith("L")) && dow != "?" && dow != "*") 
+                else if ((dom == "*" || dom == "?") && !dow.Contains("#") && !(dow.Length > 1 && dow.EndsWith("L")) && dow != "?" && dow != "*") 
                 {
-                    var dowMap = new System.Collections.Generic.Dictionary<string, string>
-                    {
-                        {"SUN", "星期日"}, {"MON", "星期一"}, {"TUE", "星期二"}, {"WED", "星期三"},
-                        {"THU", "星期四"}, {"FRI", "星期五"}, {"SAT", "星期六"}
-                    };
-                    var darr = dow.Split(',').Select(x => dowMap.TryGetValue(x.ToUpper(), out var c) ? c : x);
-                    string dowStr = string.Join("、", darr);
+                    string dowStr = string.Join("、", CronDays.Parse(dow).Select(CronDays.Label));
                     string weeklyPrefix = trigger.WeeklyInterval.HasValue && trigger.WeeklyInterval.Value > 1 ? $"每隔 {trigger.WeeklyInterval.Value} 個" : "每個";
                     baseDesc = $"從 {start} 開始，{weeklyPrefix}星期的 {dowStr} 的 {exactTime}";
                 }
@@ -99,17 +93,9 @@ public static class TriggerDescriptionHelper
                     else if (dow.EndsWith("#4")) seq = "第四個";
                     else if (dow.EndsWith("#5")) seq = "第五個";
                     
-                    var dowMap = new System.Collections.Generic.Dictionary<string, string> {
-                        {"1", "星期日"}, {"2", "星期一"}, {"3", "星期二"}, {"4", "星期三"},
-                        {"5", "星期四"}, {"6", "星期五"}, {"7", "星期六"},
-                        {"SUN", "星期日"}, {"MON", "星期一"}, {"TUE", "星期二"}, {"WED", "星期三"},
-                        {"THU", "星期四"}, {"FRI", "星期五"}, {"SAT", "星期六"}
-                    };
-                    string dowPrefix = dow.Split('#')[0];
-                    if (dowPrefix.EndsWith("L")) dowPrefix = dowPrefix.Substring(0, dowPrefix.Length - 1);
-                    if (dowMap.TryGetValue(dowPrefix.ToUpper(), out string? dStr) && dStr != null) dowDesc = dStr;
-                    else dowDesc = dowPrefix;
-                    
+                    var day = CronDays.Parse(dow.Split('#')[0].TrimEnd('L'));
+                    if (day.Length == 1) dowDesc = CronDays.Label(day[0]);
+
                     baseDesc = $"從 {start} 開始，於 {monthPrefix} 的 {seq} {dowDesc} 的 {exactTime}";
                 }
                 else 
@@ -164,7 +150,7 @@ public static class TriggerDescriptionHelper
         }
         var parts = trigger.CronExpression.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length >= 6) {
-            var dom = parts[3]; var dow = parts[5];
+            var dom = parts[3]; var dow = parts[5].ToUpperInvariant();
             
             if (dom.StartsWith("1/")) return "每天";
             if ((dom == "*" || dom == "?") && (dow == "*" || dow == "?")) return "每天";

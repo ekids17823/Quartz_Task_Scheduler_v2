@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Scheduler.Core.Helpers;
 using Scheduler.Core.Models;
 using Scheduler.Ui.Services;
 
@@ -13,6 +14,7 @@ namespace Scheduler.Ui.ViewModels;
 public partial class EditTriggerViewModel : ObservableObject
 {
     private readonly TriggerDto _original;
+    private readonly string? _initialEditorCron;
     private readonly SchedulerApiService _apiService;
     private readonly UiSettingsStore _settingsStore;
     private bool _suppressAdvancedPrefSave;
@@ -329,6 +331,7 @@ public partial class EditTriggerViewModel : ObservableObject
             
             CronExpression = existing.CronExpression ?? string.Empty;
             ParseCron(CronExpression, existing.UiTabType, existing.RepeatIntervalUnit);
+            if (IsWeekly || IsDaily || IsMonthly) _initialEditorCron = GenerateCron();
 
             if (HasNonDefaultAdvancedSettings())
             {
@@ -413,7 +416,7 @@ public partial class EditTriggerViewModel : ObservableObject
         {
             var dom = parts[3];
             var mon = parts[4];
-            var dow = parts[5];
+            var dow = parts[5].ToUpperInvariant();
 
             if (mon != "*" && mon != "?")
             {
@@ -445,23 +448,23 @@ public partial class EditTriggerViewModel : ObservableObject
             else if (dow != "*" && dow != "?" && !dow.Contains("#") && !dow.EndsWith("L"))
             {
                 IsWeekly = true;
-                WeekSun = dow.Contains("SUN");
-                WeekMon = dow.Contains("MON");
-                WeekTue = dow.Contains("TUE");
-                WeekWed = dow.Contains("WED");
-                WeekThu = dow.Contains("THU");
-                WeekFri = dow.Contains("FRI");
-                WeekSat = dow.Contains("SAT");
+                var days = CronDays.Parse(dow);
+                WeekSun = days.Contains(DayOfWeek.Sunday);
+                WeekMon = days.Contains(DayOfWeek.Monday);
+                WeekTue = days.Contains(DayOfWeek.Tuesday);
+                WeekWed = days.Contains(DayOfWeek.Wednesday);
+                WeekThu = days.Contains(DayOfWeek.Thursday);
+                WeekFri = days.Contains(DayOfWeek.Friday);
+                WeekSat = days.Contains(DayOfWeek.Saturday);
             }
             else if (dow != "*" && dow != "?" && (dow.Contains("#") || dow.EndsWith("L")))
             {
                 IsMonthly = true;
                 IsMonthlyModeDays = false;
                 IsMonthlyModeOn = true;
-                string dw = dow.Substring(0, 3);
-                string[] dows = { "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" };
-                MonthlyOnDowIndex = Math.Max(0, Array.IndexOf(dows, dw));
-                
+                var day = CronDays.Parse(dow.Split('#')[0].TrimEnd('L'));
+                MonthlyOnDowIndex = (int)day.FirstOrDefault();
+
                 if (dow.EndsWith("L")) MonthlyOnSeqIndex = 4;
                 else if (dow.EndsWith("#1")) MonthlyOnSeqIndex = 0;
                 else if (dow.EndsWith("#2")) MonthlyOnSeqIndex = 1;
@@ -575,6 +578,8 @@ public partial class EditTriggerViewModel : ObservableObject
         }
 
         var finalCron = GenerateCron();
+        // 未變更時間與日期選項時，保留原來的範圍、大小寫及其他 Cron 欄位。
+        if (finalCron == _initialEditorCron) finalCron = _original.CronExpression;
 
         if (IsInterval)
         {

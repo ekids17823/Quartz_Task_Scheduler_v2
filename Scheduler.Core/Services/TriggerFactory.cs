@@ -242,7 +242,7 @@ public class TriggerFactory : ITriggerFactory
         if (repVal > 0)
         {
             var interval = ToRepeatIntervalTimeSpan(repVal, repUnit, allowDay: false);
-            var parts = triggerDto.CronExpression!.Split(' ');
+            var parts = triggerDto.CronExpression!.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length >= 6
                 && int.TryParse(parts[0], out int sec)
                 && int.TryParse(parts[1], out int min)
@@ -283,22 +283,8 @@ public class TriggerFactory : ITriggerFactory
 
     private static void ApplyDaysOfWeek(DailyTimeIntervalScheduleBuilder builder, string dow)
     {
-        if (dow == "?" || dow == "*")
-        {
-            builder.OnEveryDay();
-            return;
-        }
-
-        var days = new List<DayOfWeek>();
-        if (dow.Contains("SUN")) days.Add(DayOfWeek.Sunday);
-        if (dow.Contains("MON")) days.Add(DayOfWeek.Monday);
-        if (dow.Contains("TUE")) days.Add(DayOfWeek.Tuesday);
-        if (dow.Contains("WED")) days.Add(DayOfWeek.Wednesday);
-        if (dow.Contains("THU")) days.Add(DayOfWeek.Thursday);
-        if (dow.Contains("FRI")) days.Add(DayOfWeek.Friday);
-        if (dow.Contains("SAT")) days.Add(DayOfWeek.Saturday);
-
-        if (days.Count > 0) builder.OnDaysOfTheWeek(days.ToArray());
+        var days = CronDays.Parse(dow);
+        if (days.Length > 0) builder.OnDaysOfTheWeek(days);
         else builder.OnEveryDay();
     }
 
