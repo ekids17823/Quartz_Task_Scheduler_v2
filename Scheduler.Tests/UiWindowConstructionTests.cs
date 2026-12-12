@@ -2972,4 +2972,48 @@ public sealed class UiWindowConstructionTests
             finally { window.Close(); folder.Delete(true); }
         });
     }
+    [Theory]
+    [InlineData(1280, 672)]
+    [InlineData(2048, 1104)]
+    public async Task u8_ConnectionTextHasReadableContrast_OnSta(int width, int height)
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var directory = Directory.CreateTempSubdirectory();
+            var store = new UiSettingsStore(Path.Combine(directory.FullName, "ui-settings.json"));
+            var area = new Rect(0, 0, width, height);
+            var window = new MainWindow(store);
+            try
+            {
+                WindowPlacementHelper.ApplyWorkArea(window, new Rect(0, 0, 1600, 900), area, area);
+                window.Show();
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                var label = (TextBlock)window.FindName("ConnectionText");
+                var model = (MainViewModel)window.DataContext;
+                var background = Assert.IsType<SolidColorBrush>(window.Background).Color;
+                foreach (var (state, text) in new[] { ("Connecting", "連線中..."), ("Connected", "已連線"), ("Disconnected", "未連線") })
+                {
+                    model.ConnectionVisualState = state;
+                    model.ApiStatusText = text;
+                    Assert.Equal(text, label.Text);
+                    Assert.Same(label.FindResource("TextFillColorPrimaryBrush"), label.Foreground);
+                    var ink = Assert.IsType<SolidColorBrush>(label.Foreground).Color;
+                    var alpha = ink.A / 255d;
+                    double Channel(byte c, byte b)
+                    {
+                        var value = (alpha * c + (1 - alpha) * b) / 255;
+                        return value <= .04045 ? value / 12.92 : Math.Pow((value + .055) / 1.055, 2.4);
+                    }
+                    double Luminance(Color c) => .2126 * Channel(c.R, background.R)
+                        + .7152 * Channel(c.G, background.G) + .0722 * Channel(c.B, background.B);
+                    Assert.True((Luminance(background) + .05) / (Luminance(ink) + .05) >= 4.5, background.ToString());
+                }
+            }
+            finally
+            {
+                window.Close();
+                directory.Delete(true);
+            }
+        });
+    }
 }

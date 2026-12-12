@@ -72,24 +72,8 @@
                             </Style>
                         </Ellipse.Style>
                     </Ellipse>
-                    <TextBlock Text="{Binding ApiStatusText}" VerticalAlignment="Center" FontSize="13">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Foreground" Value="#757575"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding ConnectionVisualState}" Value="Connected">
-                                        <Setter Property="Foreground" Value="#66BB6A"/>
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding ConnectionVisualState}" Value="Degraded">
-                                        <Setter Property="Foreground" Value="#FB8C00"/>
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding ConnectionVisualState}" Value="Disconnected">
-                                        <Setter Property="Foreground" Value="#EF5350"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
+                    <TextBlock x:Name="ConnectionText" Text="{Binding ApiStatusText}" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}" FontSize="13"/>
                     <TextBlock Text="{Binding LastUpdatedText}" VerticalAlignment="Center" Margin="10,0,0,0" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                     <ui:Button x:Name="StartLocalApiButton"
                                Content="{Binding StartApiButtonText}"
