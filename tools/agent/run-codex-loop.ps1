@@ -131,7 +131,7 @@ if ($ReasoningEffort) { $codexArgs += @("-c", "model_reasoning_effort=$Reasoning
 $codexArgs += "-"
 
 $prompt = Get-Content -Raw -Encoding utf8 $PromptFile
-$limitPattern = 'usage limit|rate limit|hit your .*limit|429|Too Many Requests|try again (in|at)'
+$limitPattern = 'usage limit|rate limit|hit your .*limit|\b429\b|Too Many Requests|try again (in|at)'
 $failures = 0
 $noProgress = 0
 $skipUsageCheck = $false
@@ -164,7 +164,10 @@ try {
         $progressed = ($headAfter -ne $headBefore) -or ($progressAfter -ne $progressBefore)
         Write-Log "第 $run 次結束：結束代碼 $exitCode，HEAD $($headBefore.Substring(0,7)) → $($headAfter.Substring(0,7))"
 
-        $hitLimit = ($output -join "`n") -match $limitPattern
+        if ((Get-State) -eq "全部完成") { continue }
+        # 只看 codex 異常結束時的最後幾行，避免檔名或測試輸出中的 429 等字樣被誤判為額度用盡
+        $tail = ($output | Select-Object -Last 40) -join "`n"
+        $hitLimit = ($exitCode -ne 0) -and ($tail -match $limitPattern)
         $usage = Get-Usage
         if ($usage -and $usage.Primary -ge 99) { $hitLimit = $true }
         if ($hitLimit) {
