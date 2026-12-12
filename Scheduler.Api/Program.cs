@@ -266,7 +266,7 @@ using (var backfillConn = schedulerDatabase.CreateConnection())
 var shutdownTracker = app.Services.GetRequiredService<ShutdownReasonTracker>();
 if (OperatingSystem.IsWindows())
 {
-    Microsoft.Win32.SystemEvents.SessionEnding += (_, _) => shutdownTracker.SetReason("系統關機");
+    Microsoft.Win32.SystemEvents.SessionEnding += OnSessionEnding;
 }
 
 app.Lifetime.ApplicationStarted.Register(() =>
@@ -322,6 +322,14 @@ catch (IOException ex) when (ex.InnerException is Microsoft.AspNetCore.Connectio
     Console.Error.WriteLine(ex.Message);
     Environment.ExitCode = 1;
 }
+finally
+{
+    if (OperatingSystem.IsWindows())
+        Microsoft.Win32.SystemEvents.SessionEnding -= OnSessionEnding;
+}
+
+void OnSessionEnding(object sender, Microsoft.Win32.SessionEndingEventArgs args) =>
+    shutdownTracker.SetReason("系統關機");
 
 public sealed record ApiRuntimeInfo(DateTime StartedAtUtc);
 
