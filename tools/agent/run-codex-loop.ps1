@@ -127,8 +127,16 @@ $codexArgs = @("exec", "-C", $RepoDir)
 if ($FullAccess) { $codexArgs += "--dangerously-bypass-approvals-and-sandbox" }
 else { $codexArgs += "--approve-for-me" }   # workspace-write 沙箱；需要提升權限的指令（git commit 等）交由自動審核
 if ($Model) { $codexArgs += @("-m", $Model) }
-if ($ReasoningEffort) { $codexArgs += @("-c", "model_reasoning_effort=$ReasoningEffort") }
-$codexArgs += "-"
+# 推理強度在每次執行前決定：%LOCALAPPDATA%\QuartzTaskScheduler\codex-loop\effort.txt（low／medium／high／xhigh）優先於 -ReasoningEffort，
+# 可在迴圈執行中修改，下一次執行 codex 時生效。
+$effortFile = Join-Path $LogDir "effort.txt"
+function Get-RunEffort {
+    if (Test-Path $effortFile) {
+        $e = (Get-Content -Raw $effortFile).Trim().ToLowerInvariant()
+        if ($e -in @("low", "medium", "high", "xhigh")) { return $e }
+    }
+    return $ReasoningEffort
+}
 
 $prompt = Get-Content -Raw -Encoding utf8 $PromptFile
 $limitPattern = 'usage limit|rate limit|hit your .*limit|\b429\b|Too Many Requests|try again (in|at)'
@@ -156,8 +164,10 @@ try {
 
         $headBefore = (git -C $RepoDir rev-parse HEAD).Trim()
         $progressBefore = Get-Content -Raw -Encoding utf8 (Join-Path $RepoDir $ProgressFile)
-        Write-Log "第 $run 次執行 codex（目前狀態：$state）"
-        $output = $prompt | & $CodexCommand @codexArgs 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $logFile -Append
+        $runEffort = Get-RunEffort
+        $runArgs = $codexArgs + @("-c", "model_reasoning_effort=$runEffort", "-")
+        Write-Log "第 $run 次執行 codex（目前狀態：$state，推理強度：$runEffort）"
+        $output = $prompt | & $CodexCommand @runArgs 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $logFile -Append
         $exitCode = $LASTEXITCODE
         $headAfter = (git -C $RepoDir rev-parse HEAD).Trim()
         $progressAfter = Get-Content -Raw -Encoding utf8 (Join-Path $RepoDir $ProgressFile)
