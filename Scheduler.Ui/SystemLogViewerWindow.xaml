@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         xmlns:controls="clr-namespace:Scheduler.Ui.Controls"
-        Title="系統管理與稽核紀錄" Height="600" Width="1100"
+        Title="管理記錄" Height="600" Width="1100"
         Icon="pack://application:,,,/Scheduler.Ui;component/Assets/scheduler-ui.ico"
         WindowStartupLocation="CenterOwner" Loaded="Window_Loaded"
         ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica" WindowCornerPreference="Round">
@@ -69,11 +69,11 @@
                 </Style>
             </DataGrid.RowStyle>
             <DataGrid.Columns>
-                <DataGridTextColumn Header="類型" Binding="{Binding LevelIcon}" Width="120" ElementStyle="{StaticResource CellTextStyle}"/>
+                <DataGridTextColumn Header="類型" Binding="{Binding LevelIcon}" Width="120" MinWidth="112" ElementStyle="{StaticResource CellTextStyle}"/>
                 <DataGridTextColumn Header="觸發時間" Binding="{Binding EventTime}" Width="220" ElementStyle="{StaticResource CellTextStyle}"/>
                 <DataGridTextColumn Header="事件 ID" Binding="{Binding Original.EventId}" Width="90" ElementStyle="{StaticResource CellTextStyle}"/>
                 <DataGridTextColumn Header="說明" Binding="{Binding EventTitle}" Width="140" ElementStyle="{StaticResource CellTextStyle}"/>
-                <DataGridTextColumn Header="操作分類" Binding="{Binding Category}" Width="220" ElementStyle="{StaticResource CellTextStyle}"/>
+                <DataGridTextColumn Header="操作分類" Binding="{Binding Category}" Width="160" ElementStyle="{StaticResource CellTextStyle}"/>
                 <DataGridTextColumn Header="影響目標 (群組.名稱)" Binding="{Binding Target}" Width="280" ElementStyle="{StaticResource CellTextStyle}"/>
                 <DataGridTextColumn Header="操作人員" Binding="{Binding Original.AccountName}" Width="*" MinWidth="120" Foreground="Gray" ElementStyle="{StaticResource CellTextStyle}"/>
             </DataGrid.Columns>
@@ -83,7 +83,7 @@
 
         <GroupBox Grid.Row="3" Header="{Binding SelectedItem.Original.EventId, ElementName=LogsGrid, StringFormat='事件 \{0\} 詳細資訊', TargetNullValue='(未選取事件)'}">
             <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="5">
-                <TextBlock Text="{Binding SelectedItem.Original.Description, ElementName=LogsGrid}" TextWrapping="Wrap" Margin="10,10,10,20" FontSize="14"/>
+                <TextBlock x:Name="AuditDescription" Text="{Binding SelectedItem.Original.Description, ElementName=LogsGrid}" TextWrapping="Wrap" Margin="10,10,10,20" FontSize="14"/>
             </ScrollViewer>
         </GroupBox>
         </Grid>

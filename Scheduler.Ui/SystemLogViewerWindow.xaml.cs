@@ -47,7 +47,14 @@ public partial class SystemLogViewerWindow : FluentWindow
     {
         var logs = await _apiService.GetAuditLogsAsync();
         var formattedLogs = logs.Select(x => new SystemLogEntryViewModel(x)).ToList();
+        var selectedId = (LogsGrid.SelectedItem as SystemLogEntryViewModel)?.Original.Id;
         LogsGrid.ItemsSource = formattedLogs;
+        LogsGrid.SelectedItem = formattedLogs.FirstOrDefault(row => row.Original.Id == selectedId)
+            ?? formattedLogs.MaxBy(row => (row.Original.EventTimeUtc, row.Original.Id));
+        if (LogsGrid.SelectedItem != null)
+        {
+            LogsGrid.ScrollIntoView(LogsGrid.SelectedItem);
+        }
         LogCountText.Text = $"系統事件數目: {formattedLogs.Count}";
     }
 }

@@ -3416,4 +3416,51 @@ public sealed class UiWindowConstructionTests
             }
         });
     }
+
+    [Theory]
+    [InlineData(1280, 672)]
+    [InlineData(2048, 1104)]
+    public async Task u17_AuditDetailsFollowUniqueIdAcrossRefresh_OnSta(int width, int height)
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var directory = Directory.CreateTempSubdirectory();
+            var store = new UiSettingsStore(Path.Combine(directory.FullName, "ui-settings.json"));
+            var area = new Rect(0, 0, width, height);
+            var time = new DateTime(2026, 12, 12, 1, 2, 3, DateTimeKind.Utc);
+            AuditLogEntry Entry(int id) => new()
+            {
+                Id = id, EventId = 106, EventTimeUtc = time, Description = $"事件內容 {id}"
+            };
+            var rows = new List<AuditLogEntry> { Entry(2), Entry(1) };
+            using var api = new SchedulerApiService(new HttpClient(new PreviewHandler(_ =>
+                Task.FromResult(new HttpResponseMessage { Content = JsonContent.Create(rows) })))
+                { BaseAddress = new Uri("http://localhost/") });
+            var window = new SystemLogViewerWindow(api, store);
+            try
+            {
+                WindowPlacementHelper.ApplyWorkArea(window, new Rect(0, 0, 1100, 600), area, area);
+                window.Show();
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                var grid = (DataGrid)window.FindName("LogsGrid");
+                var detail = (TextBlock)window.FindName("AuditDescription");
+                Assert.EndsWith("管理記錄", window.Title);
+                Assert.Equal(112, grid.Columns.Single(c => Equals(c.Header, "類型")).MinWidth);
+                Assert.False(grid.IsKeyboardFocusWithin);
+                Assert.Equal("事件內容 2", detail.Text);
+                grid.SelectedIndex = 1;
+                rows.Insert(0, Entry(3));
+                var f5 = window.InputBindings.OfType<KeyBinding>().Single(b => b.Key == Key.F5);
+                ((RoutedCommand)f5.Command!).Execute(null, window);
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                Assert.Equal(2, grid.SelectedIndex);
+                Assert.Equal("事件內容 1", detail.Text);
+            }
+            finally
+            {
+                window.Close();
+                directory.Delete(true);
+            }
+        });
+    }
 }
