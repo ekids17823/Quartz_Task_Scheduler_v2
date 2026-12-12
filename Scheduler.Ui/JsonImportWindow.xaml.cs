@@ -1,3 +1,6 @@
+using System;
+using System.Linq;
+using System.Text.RegularExpressions;
 using System.Windows;
 using Scheduler.Core.Models;
 using Scheduler.Ui.Services;
@@ -33,6 +36,33 @@ public partial class JsonImportWindow : FluentWindow
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         await _viewModel.RefreshPreviewAsync();
+    }
+
+    internal static BatchResultWindow CreateResultDialog(JobImportResult result)
+    {
+        var detailLines = result.Details.Select(detail =>
+        {
+            if (string.IsNullOrWhiteSpace(detail.Message))
+            {
+                return $"{detail.JobKey}：{detail.Action}";
+            }
+
+            var message = Regex.Replace(detail.Message, @"(?<![A-Za-z0-9_]) *(overwrite|skipExisting|createOnly)(?![A-Za-z0-9_]) *",
+                match =>
+                {
+                    var mode = match.Groups[1].Value.ToUpperInvariant() switch
+                    {
+                        "OVERWRITE" => JsonImportViewModel.ModeOverwrite,
+                        "SKIPEXISTING" => JsonImportViewModel.ModeSkipExisting,
+                        _ => JsonImportViewModel.ModeCreateOnly
+                    };
+                    return $"「{mode}」";
+                }, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            return $"{detail.JobKey}：{detail.Action}（{message}）";
+        }).ToList();
+
+        var summary = $"匯入完成：成功 {result.ImportedCount} 筆、略過 {result.SkippedCount} 筆、失敗 {result.FailedCount} 筆。";
+        return new BatchResultWindow("匯入完成", summary, detailLines);
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e)

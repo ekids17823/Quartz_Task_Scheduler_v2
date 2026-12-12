@@ -55,7 +55,7 @@ public partial class JsonImportViewModel : ObservableObject
 
     public const string ModeSkipExisting = "略過已存在";
     public const string ModeOverwrite = "覆蓋";
-    public const string ModeCreateOnly = "僅新增";
+    public const string ModeCreateOnly = "只新增";
 
     public ObservableCollection<JsonImportItemViewModel> Items { get; } = new();
 

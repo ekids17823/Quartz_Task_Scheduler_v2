@@ -1440,6 +1440,47 @@ public sealed class UiWindowConstructionTests
     }
 
     [Fact]
+    public void m2_JsonImportResultDialog_ShowsChineseConflictModeNames_OnSta()
+    {
+        RunOnSta(() =>
+        {
+            var result = new JobImportResult
+            {
+                SkippedCount = 1,
+                FailedCount = 2,
+                Details =
+                {
+                    new() { JobKey = "G/J1", Action = "略過", Message = "排程已存在，依 skipExisting 策略略過。" },
+                    new() { JobKey = "G/J2", Action = "驗證失敗", Message = "不支援 overwrite。" },
+                    new() { JobKey = "G/J3", Action = "驗證失敗", Message = "不支援 createOnly。" }
+                }
+            };
+            var dialog = JsonImportWindow.CreateResultDialog(result);
+            try
+            {
+                var list = (ListBox)dialog.FindName("ResultList");
+                var lines = list.Items.Cast<string>().ToArray();
+                Assert.Equal(new[]
+                {
+                    "G/J1：略過（排程已存在，依「略過已存在」策略略過。）",
+                    "G/J2：驗證失敗（不支援「覆蓋」。）",
+                    "G/J3：驗證失敗（不支援「只新增」。）"
+                }, lines);
+                foreach (var code in new[] { "overwrite", "skipExisting", "createOnly" })
+                {
+                    Assert.DoesNotContain(code, string.Join("\n", lines), StringComparison.OrdinalIgnoreCase);
+                }
+                Assert.Equal(new[] { "略過已存在", "覆蓋", "只新增" },
+                    new JsonImportViewModel(new JobExportPackage()).ConflictModeOptions);
+            }
+            finally
+            {
+                dialog.Close();
+            }
+        });
+    }
+
+    [Fact]
     public void A3_JsonImportWindow_ConstructsOnSta()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"A3_Win_{Guid.NewGuid():N}");

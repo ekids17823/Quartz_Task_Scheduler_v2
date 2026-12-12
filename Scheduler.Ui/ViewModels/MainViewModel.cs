@@ -1248,17 +1248,9 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             }
             await LoadJobsAsync();
 
-            var detailLines = result.Details
-                .Select(d => string.IsNullOrWhiteSpace(d.Message)
-                    ? $"{d.JobKey}：{d.Action}"
-                    : $"{d.JobKey}：{d.Action}（{d.Message}）")
-                .ToList();
-
-            var message = $"匯入完成：成功 {result.ImportedCount} 筆、略過 {result.SkippedCount} 筆、失敗 {result.FailedCount} 筆。";
-            new BatchResultWindow("匯入完成", message, detailLines)
-            {
-                Owner = System.Windows.Application.Current?.MainWindow
-            }.ShowDialog();
+            var resultDialog = JsonImportWindow.CreateResultDialog(result);
+            resultDialog.Owner = System.Windows.Application.Current?.MainWindow;
+            resultDialog.ShowDialog();
         }
         catch (Exception ex)
         {
