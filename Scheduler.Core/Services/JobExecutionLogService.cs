@@ -74,7 +74,9 @@ public class JobExecutionLogService : IJobExecutionLogService
                     INSERT INTO JobRunSummary (JobGroup, JobName, LastRunTimeUtc)
                     VALUES (@Group, @Name, @FireTime)
                     ON CONFLICT(JobGroup, JobName) DO UPDATE SET
-                        LastRunTimeUtc = excluded.LastRunTimeUtc;";
+                        LastRunTimeUtc = excluded.LastRunTimeUtc
+                    WHERE JobRunSummary.LastRunTimeUtc IS NULL
+                       OR excluded.LastRunTimeUtc >= JobRunSummary.LastRunTimeUtc;";
                 sumCmd.Parameters.AddWithValue("@Group", group);
                 sumCmd.Parameters.AddWithValue("@Name", name);
                 sumCmd.Parameters.AddWithValue("@FireTime", fireTime);

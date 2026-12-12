@@ -27,6 +27,23 @@ public sealed class SummaryAndOutputsTests
     }
 
     [Fact]
+    public async Task b2a_LateStartWriteCannotRewindLastRun()
+    {
+        var logs = _services.GetRequiredService<IJobExecutionLogService>();
+        var latest = DateTime.UtcNow;
+        foreach (var time in new[] { latest, latest.AddSeconds(-10) })
+            await logs.SaveAsync(100, "parallel", "LateStart", "B2", time, 0, true, null, null, null, null);
+
+        await using var connection = _services.GetRequiredService<ISchedulerDatabase>().CreateConnection();
+        await connection.OpenAsync();
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = "SELECT LastRunTimeUtc FROM JobRunSummary WHERE JobGroup='B2' AND JobName='LateStart'";
+        await using var reader = await cmd.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal(latest, reader.GetDateTime(0));
+    }
+
+    [Fact]
     public async Task N13_SummaryTable_UpdatesTransactionallyOnEventsAndDeletesWithJob()
     {
         var request = new ScheduleRequest
