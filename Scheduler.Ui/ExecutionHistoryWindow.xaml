@@ -12,7 +12,7 @@
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
     </ui:FluentWindow.Resources>
     <ui:FluentWindow.InputBindings>
-        <KeyBinding Key="F5" Command="{Binding RefreshCommand}"/>
+        <KeyBinding Key="F5" Command="{Binding SearchCommand}"/>
     </ui:FluentWindow.InputBindings>
     <Grid>
         <Grid.RowDefinitions>
@@ -75,14 +75,15 @@
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,4">
                             <TextBlock Text="名稱：" VerticalAlignment="Center" Margin="0,0,4,0"/>
                             <ui:TextBox x:Name="NameFilterBox" Width="170" PlaceholderText="包含名稱..."
-                                        Text="{Binding NameKeyword, UpdateSourceTrigger=PropertyChanged}"
-                                        KeyDown="NameFilterBox_KeyDown"/>
+                                        Text="{Binding NameKeyword, UpdateSourceTrigger=PropertyChanged}">
+                                <ui:TextBox.InputBindings>
+                                    <KeyBinding Key="Enter" Command="{Binding SearchCommand}"/>
+                                </ui:TextBox.InputBindings>
+                            </ui:TextBox>
                         </StackPanel>
 
                         <ui:Button x:Name="SearchButton" Content="查詢" Icon="{ui:SymbolIcon Search24}" Appearance="Primary"
-                                   Command="{Binding SearchCommand}" Padding="14,5" Margin="0,0,8,4"/>
-                        <ui:Button x:Name="RefreshButton" Content="重新整理" Icon="{ui:SymbolIcon ArrowClockwise24}"
-                                   ToolTip="重新整理 (F5)" Command="{Binding RefreshCommand}" Padding="10,5" Margin="0,0,0,4"/>
+                                   ToolTip="查詢（Enter／F5）" Command="{Binding SearchCommand}" Padding="14,5" Margin="0,0,0,4"/>
                     </WrapPanel>
 
                     <TextBlock Grid.Row="1" x:Name="StatusTextBlock" Text="{Binding StatusText}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,6,0,0"/>

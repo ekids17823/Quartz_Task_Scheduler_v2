@@ -32,16 +32,7 @@ public partial class ExecutionHistoryWindow : FluentWindow
     {
         if (DataContext is ExecutionHistoryViewModel vm)
         {
-            await vm.SearchAsync();
-        }
-    }
-
-    private async void NameFilterBox_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter && DataContext is ExecutionHistoryViewModel vm)
-        {
-            e.Handled = true;
-            await vm.SearchAsync();
+            await vm.SearchCommand.ExecuteAsync(null);
         }
     }
 

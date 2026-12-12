@@ -114,9 +114,11 @@ public partial class ExecutionHistoryViewModel : ObservableObject
     private bool _hasSelectedOutput;
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SearchCommand))]
     private bool _isLoading;
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SearchCommand))]
     private bool _isLoadingMore;
 
     [ObservableProperty]
@@ -205,10 +207,12 @@ public partial class ExecutionHistoryViewModel : ObservableObject
         return (true, customFromUtc, customToUtc, null);
     }
 
-    [RelayCommand]
+    private bool CanSearch() => !IsLoading && !IsLoadingMore;
+
+    [RelayCommand(CanExecute = nameof(CanSearch))]
     public async Task SearchAsync()
     {
-        if (IsLoading)
+        if (!CanSearch())
         {
             return;
         }
@@ -265,9 +269,6 @@ public partial class ExecutionHistoryViewModel : ObservableObject
             IsLoading = false;
         }
     }
-
-    [RelayCommand]
-    public Task RefreshAsync() => SearchAsync();
 
     public async Task LoadMoreAsync()
     {

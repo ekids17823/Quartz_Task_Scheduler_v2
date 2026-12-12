@@ -355,7 +355,7 @@ public sealed class UiWindowConstructionTests
                 (() => new JsonImportWindow(new JsonImportViewModel(new JobExportPackage(), api), store), new[] { "匯入", "取消" }),
                 (() => new SystemStatusWindow(systemVm, store), new[] { "重新整理" }),
                 (() => new TimelineWindow(new TimelineViewModel(api), store), new[] { "重新整理" }),
-                (() => new ExecutionHistoryWindow(new ExecutionHistoryViewModel(api), store), new[] { "查詢", "重新整理" }),
+                (() => new ExecutionHistoryWindow(new ExecutionHistoryViewModel(api), store), new[] { "查詢" }),
                 (() => new LogViewerWindow("Demo", "Demo", api, store), new[] { "重新整理" }),
                 (() => new SystemLogViewerWindow(api, store), new[] { "重新整理" }),
                 (() => new BatchResultWindow("結果", "結果", Array.Empty<string>()), new[] { "關閉" }),
@@ -3347,6 +3347,71 @@ public sealed class UiWindowConstructionTests
             }
             finally
             {
+                directory.Delete(true);
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData(1280, 672)]
+    [InlineData(2048, 1104)]
+    public async Task u16_SearchShortcutsShareQueryAndPaging_OnSta(int width, int height)
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var directory = Directory.CreateTempSubdirectory();
+            var store = new UiSettingsStore(Path.Combine(directory.FullName, "ui-settings.json"));
+            var area = new Rect(0, 0, width, height);
+            var requests = new List<string>();
+            var response = new TaskCompletionSource<HttpResponseMessage>();
+            using var api = new SchedulerApiService(new HttpClient(new PreviewHandler(request =>
+            {
+                requests.Add(request.RequestUri!.Query);
+                return response.Task;
+            })) { BaseAddress = new Uri("http://localhost/") });
+            var vm = new ExecutionHistoryViewModel(api) { NameKeyword = "Demo", SelectedTimeRange = LogTimeRangeHelper.CustomRange };
+            var window = new ExecutionHistoryWindow(vm, store);
+            try
+            {
+                WindowPlacementHelper.ApplyWorkArea(window, new Rect(0, 0, 1100, 780), area, area);
+                window.Show();
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                var button = (Button)window.FindName("SearchButton");
+                Assert.Equal("查詢（Enter／F5）", button.ToolTip);
+                Assert.Null(window.FindName("RefreshButton"));
+                var name = (TextBox)window.FindName("NameFilterBox");
+                var enter = name.InputBindings.OfType<KeyBinding>().Single(b => b.Key == Key.Enter);
+                var f5 = window.InputBindings.OfType<KeyBinding>().Single(b => b.Key == Key.F5);
+                async Task Reply(int count)
+                {
+                    response.SetResult(new HttpResponseMessage { Content = JsonContent.Create(
+                        Enumerable.Range(1, count).Select(id => new JobLogEntry { Id = id }).ToArray()) });
+                    await vm.SearchCommand.ExecutionTask!;
+                    response = new TaskCompletionSource<HttpResponseMessage>();
+                }
+                await Reply(0);
+                requests.Clear();
+                foreach (var command in new[] { button.Command, enter.Command, f5.Command })
+                {
+                    Assert.Same(vm.SearchCommand, command);
+                    Assert.True(command!.CanExecute(null));
+                    command.Execute(null);
+                    Assert.False(vm.SearchCommand.CanExecute(null));
+                    await vm.SearchAsync();
+                    await Reply(ExecutionHistoryViewModel.PageSize);
+                }
+                Assert.Equal(3, requests.Count);
+                Assert.Contains("Demo", Assert.Single(requests.Distinct()));
+                var page = vm.LoadMoreAsync();
+                Assert.False(vm.SearchCommand.CanExecute(null));
+                await Reply(0);
+                await page;
+                Assert.Contains("offset=200", requests.Last());
+                Assert.False(vm.HasMorePages);
+            }
+            finally
+            {
+                window.Close();
                 directory.Delete(true);
             }
         });
