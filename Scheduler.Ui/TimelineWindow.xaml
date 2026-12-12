@@ -112,7 +112,7 @@
                                     <TextBlock Grid.Column="1" Text="{Binding CountDisplay}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"/>
                                 </Grid>
 
-                                <controls:TimelineRowCanvas Grid.Column="1" Height="28"
+                                <controls:TimelineRowCanvas OpenRequested="OpenRow" Grid.Column="1" Height="28"
                                                             Occurrences="{Binding Occurrences}"
                                                             WindowStartUtc="{Binding DataContext.WindowStartUtc, RelativeSource={RelativeSource AncestorType=Window}}"
                                                             WindowEndUtc="{Binding DataContext.WindowEndUtc, RelativeSource={RelativeSource AncestorType=Window}}"

@@ -48,10 +48,18 @@ public partial class TimelineWindow : FluentWindow
         }
     }
 
-    private async void TimelineRow_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    private void TimelineRow_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (DataContext is TimelineViewModel vm)
+        if (e.OriginalSource is Controls.TimelineRowCanvas track && track.Nearest(e.GetPosition(track).X) < 0)
+            return;
+        if (e.ChangedButton == MouseButton.Left) OpenRow(sender, e);
+    }
+
+    private async void OpenRow(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is TimelineViewModel vm && sender is FrameworkElement { DataContext: TimelineRowViewModel row })
         {
+            vm.SelectedRow = row;
             await vm.OpenSelectedRowJobAsync();
         }
     }

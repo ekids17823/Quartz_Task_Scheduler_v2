@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Automation;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using Scheduler.Core.Models;
@@ -69,12 +72,141 @@ public sealed class TimelineRowCanvas : Canvas
         Background = Brushes.Transparent;
         ClipToBounds = true;
         SizeChanged += (_, _) => Redraw();
+        Loaded += (_, _) =>
+        {
+            _row = ItemsControl.ContainerFromElement(null, this) as ListBoxItem;
+            if (_row == null) return;
+            _row.GotKeyboardFocus += RowFocused;
+            _row.LostKeyboardFocus += RowBlurred;
+            _row.PreviewKeyDown += RowKeyDown;
+            UpdateMarker();
+        };
+        Unloaded += (_, _) =>
+        {
+            _tip.IsOpen = false;
+            if (_row == null) return;
+            _row.GotKeyboardFocus -= RowFocused;
+            _row.LostKeyboardFocus -= RowBlurred;
+            _row.PreviewKeyDown -= RowKeyDown;
+            _row = null;
+        };
+    }
+
+    private ListBoxItem? _row;
+    private readonly ToolTip _tip = new() { Placement = PlacementMode.Bottom, IsHitTestVisible = false };
+    private readonly Ellipse _marker = new() { Width = 14, Height = 14, StrokeThickness = 2, IsHitTestVisible = false };
+    private readonly Rectangle _focus = new() { StrokeThickness = 2, IsHitTestVisible = false };
+    private string[] _hoverTips = Array.Empty<string>();
+    private bool _hovering;
+    private int _index = -1;
+    private double[] _positions = Array.Empty<double>();
+
+    internal int Nearest(double x)
+    {
+        int i = Array.BinarySearch(_positions, x);
+        if (i >= 0) return i;
+        i = ~i;
+        if (i > 0 && (i == _positions.Length || x <= (_positions[i - 1] + _positions[i]) / 2))
+            i--;
+        return i < _positions.Length && Math.Abs(_positions[i] - x) <= 12 ? i : -1;
+    }
+
+    private void RowFocused(object sender, KeyboardFocusChangedEventArgs e) => SelectPoint(Math.Max(0, _index));
+    private void RowBlurred(object sender, KeyboardFocusChangedEventArgs e) => SelectPoint(-1);
+
+    private void RowKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers != ModifierKeys.None || _positions.Length == 0) return;
+        switch (e.Key)
+        {
+            case Key.Home: SelectPoint(0); break;
+            case Key.End: SelectPoint(_positions.Length - 1); break;
+            case Key.Left: SelectPoint(Math.Max(0, _index - 1)); break;
+            case Key.Right: SelectPoint(Math.Min(_positions.Length - 1, _index + 1)); break;
+            case Key.Enter:
+                if (!e.IsRepeat) OpenRequested?.Invoke(this, new RoutedEventArgs());
+                break;
+            default: return;
+        }
+        e.Handled = true;
+    }
+
+    public event RoutedEventHandler? OpenRequested;
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        int index = Nearest(e.GetPosition(this).X);
+        if (index != _index || !_hovering) SelectPoint(index, true);
+    }
+
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonDown(e);
+        int index = Nearest(e.GetPosition(this).X);
+        if (index >= 0)
+        {
+            _row?.Focus();
+            if (_row != null) _row.IsSelected = true;
+        }
+        SelectPoint(index, true);
+        e.Handled = true;
+    }
+
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        base.OnMouseLeave(e);
+        _hovering = false;
+        if (_row?.IsKeyboardFocused != true) SelectPoint(-1);
+        _tip.IsOpen = false;
+    }
+
+    private void SelectPoint(int index, bool hover = false)
+    {
+        _hovering = hover;
+        _index = index < _positions.Length ? index : -1;
+        UpdateMarker();
+    }
+
+    private void UpdateMarker()
+    {
+        bool focused = _row?.IsKeyboardFocused == true;
+        _focus.Visibility = focused ? Visibility.Visible : Visibility.Hidden;
+        _marker.Visibility = _index >= 0 ? Visibility.Visible : Visibility.Hidden;
+        if (Occurrences is not { Count: > 0 })
+        {
+            AutomationProperties.SetName(this, string.Empty);
+            if (_row != null) AutomationProperties.SetName(_row, string.Empty);
+            return;
+        }
+        var point = Occurrences[Math.Max(0, _index)];
+        var name = FormattableString.Invariant($"{point.JobGroup} {point.JobName} {point.FireTimeUtc.ToLocalTime():yyyy/MM/dd HH:mm:ss}");
+        AutomationProperties.SetName(this, name);
+        if (_row != null) AutomationProperties.SetName(_row, name);
+        if (_index < 0)
+        {
+            _tip.IsOpen = false;
+            return;
+        }
+
+        double x = _positions[_index];
+        SetLeft(_marker, Math.Clamp(x - 7, 0, Math.Max(0, ActualWidth - 14)));
+        SetTop(_marker, (ActualHeight - 14) / 2);
+        _tip.PlacementTarget = this;
+        _tip.PlacementRectangle = new Rect(x, 0, 1, ActualHeight);
+        _tip.Content = _hovering ? _hoverTips[_index] : TimelineViewModel.PointTip(point);
+        _tip.IsOpen = IsLoaded && (focused || IsMouseOver);
     }
 
     private static void OnVisualDataChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is TimelineRowCanvas canvas)
         {
+            if (e.Property == OccurrencesProperty)
+            {
+                canvas._index = -1;
+                canvas._tip.IsOpen = false;
+            }
             canvas.Redraw();
         }
     }
@@ -83,6 +215,7 @@ public sealed class TimelineRowCanvas : Canvas
     {
         Children.Clear();
         double width = ActualWidth;
+        _positions = Array.Empty<double>();
         double height = ActualHeight > 0 ? ActualHeight : 28;
         if (width <= 2 || WindowEndUtc <= WindowStartUtc)
         {
@@ -109,6 +242,12 @@ public sealed class TimelineRowCanvas : Canvas
         // 觸發點與合併色塊
         if (Occurrences != null && Occurrences.Count > 0)
         {
+            // RebuildProjection supplies chronological occurrences, including points within merged bars.
+            _positions = new double[Occurrences.Count];
+            for (int i = 0; i < Occurrences.Count; i++)
+                _positions[i] = TimelineViewModel.ToCanvasX(Occurrences[i].FireTimeUtc, WindowStartUtc,
+                    (WindowEndUtc - WindowStartUtc).Ticks, width);
+
             var segments = TimelineViewModel.BuildVisualSegments(
                 Occurrences,
                 WindowStartUtc,
@@ -116,15 +255,19 @@ public sealed class TimelineRowCanvas : Canvas
                 width);
 
             double centerY = height / 2.0;
+            _hoverTips = new string[Occurrences.Count];
+            int offset = 0;
             foreach (var seg in segments)
             {
+                Array.Fill(_hoverTips, seg.ToolTipText, offset, seg.Count);
+                offset += seg.Count;
                 if (!seg.IsMerged)
                 {
                     var dot = new Ellipse
                     {
                         Width = 8,
                         Height = 8,
-                        ToolTip = seg.ToolTipText
+                        IsHitTestVisible = false
                     };
                     dot.SetResourceReference(Shape.FillProperty, "TimelinePointBrush");
                     SetLeft(dot, Math.Clamp(seg.StartX - 4, 0, Math.Max(0, width - 8)));
@@ -140,7 +283,7 @@ public sealed class TimelineRowCanvas : Canvas
                         Height = 12,
                         RadiusX = 3,
                         RadiusY = 3,
-                        ToolTip = seg.ToolTipText
+                        IsHitTestVisible = false
                     };
                     bar.SetResourceReference(Shape.FillProperty, "TimelineMergedBrush");
                     SetLeft(bar, Math.Clamp(seg.StartX - 2, 0, Math.Max(0, width - bar.Width)));
@@ -149,6 +292,14 @@ public sealed class TimelineRowCanvas : Canvas
                 }
             }
         }
+
+        _focus.Width = width;
+        _focus.Height = height;
+        _focus.SetResourceReference(Shape.StrokeProperty, "TextFillColorPrimaryBrush");
+        _marker.SetResourceReference(Shape.StrokeProperty, "TextFillColorPrimaryBrush");
+        Children.Add(_focus);
+        Children.Add(_marker);
+        UpdateMarker();
 
         // 現在時間垂直線
         AddNowLine(this, WindowStartUtc, WindowEndUtc, CurrentUtc, width, height);

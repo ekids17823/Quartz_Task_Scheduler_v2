@@ -363,6 +363,14 @@ public partial class TimelineViewModel : ObservableObject
         return result;
     }
 
+    internal static string PointTip(UpcomingOccurrenceDto first)
+    {
+        var localText = first.FireTimeUtc.ToLocalTime().ToString("MM/dd HH:mm:ss");
+        return string.IsNullOrWhiteSpace(first.TriggerDescription)
+            ? $"{first.JobName} {localText}"
+            : $"{first.JobName} {localText}（{first.TriggerDescription}）";
+    }
+
     private static TimelineVisualSegment CreateSegment(
         List<UpcomingOccurrenceDto> sorted,
         int startIndex,
@@ -374,10 +382,7 @@ public partial class TimelineViewModel : ObservableObject
         var first = sorted[startIndex];
         if (count == 1)
         {
-            var localText = first.FireTimeUtc.ToLocalTime().ToString("MM/dd HH:mm:ss");
-            var tip = string.IsNullOrWhiteSpace(first.TriggerDescription)
-                ? $"{first.JobName} {localText}"
-                : $"{first.JobName} {localText}（{first.TriggerDescription}）";
+            var tip = PointTip(first);
             return new TimelineVisualSegment(startX, endX, IsMerged: false, 1, tip);
         }
 
@@ -392,7 +397,7 @@ public partial class TimelineViewModel : ObservableObject
             $"{first.JobName} 共 {count} 次（{firstText} ～ {lastText}）");
     }
 
-    private static double ToCanvasX(DateTime utc, DateTime windowStartUtc, double totalTicks, double width)
+    internal static double ToCanvasX(DateTime utc, DateTime windowStartUtc, double totalTicks, double width)
     {
         double ratio = Math.Clamp((utc - windowStartUtc).Ticks / totalTicks, 0.0, 1.0);
         return ratio * width;

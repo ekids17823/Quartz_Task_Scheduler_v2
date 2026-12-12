@@ -21,6 +21,84 @@ namespace Scheduler.Tests;
 public sealed class UiWindowConstructionTests
 {
     [Fact]
+    public void u18_NearestAndDensePoints_OnSta() => RunOnSta(() =>
+    {
+        var start = DateTime.UtcNow;
+        var canvas = new Scheduler.Ui.Controls.TimelineRowCanvas
+        {
+            WindowStartUtc = start, WindowEndUtc = start.AddDays(1),
+            Occurrences = Enumerable.Range(0, 96).Select(i =>
+                new UpcomingOccurrenceDto { FireTimeUtc = start.AddMinutes(15 * i) }).ToArray()
+        };
+        canvas.Arrange(new Rect(0, 0, 192, 28));
+        canvas.UpdateLayout();
+        for (int i = 0; i < 96; i++) Assert.Equal(i, canvas.Nearest(2 * i));
+        canvas.Arrange(new Rect(0, 0, 1920, 28));
+        canvas.UpdateLayout();
+        Assert.Equal(0, canvas.Nearest(10));
+        Assert.Equal(1, canvas.Nearest(10.01));
+        Assert.Equal(95, canvas.Nearest(1912));
+        Assert.Equal(-1, canvas.Nearest(1912.01));
+        canvas.Arrange(new Rect(0, 0, 3840, 28));
+        canvas.UpdateLayout();
+        Assert.Equal(-1, canvas.Nearest(20));
+    });
+
+    [Fact]
+    public void u18_KeyboardAndAutomation_OnSta() => RunOnSta(() =>
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        using var api = new SchedulerApiService("http://127.0.0.1:1/");
+        string? opened = null;
+        var vm = new TimelineViewModel(api, openJobAsync: (group, name) =>
+        {
+            opened = group + "." + name;
+            return Task.FromResult(true);
+        });
+        var start = DateTime.UtcNow;
+        vm.ApplyResponse(new UpcomingScheduleResponse
+        {
+            FromUtc = start, ToUtc = start.AddDays(1),
+            Items = Enumerable.Range(0, 96).Reverse().Select(i => new UpcomingOccurrenceDto
+            {
+                JobGroup = "維運", JobName = "健康檢查", FireTimeUtc = start.AddMinutes(i * 15)
+            }).ToList()
+        });
+        var win = new TimelineWindow(vm, new UiSettingsStore(Path.Combine(dir.FullName, "settings.json"))) { DataContext = null };
+        try
+        {
+            win.Show();
+            win.DataContext = vm;
+            win.UpdateLayout();
+            win.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            var row = FindVisualChildren<ListBoxItem>((ListBox)win.FindName("TimelineListBox")).Single();
+            row.Focus();
+            void Press(Key key, int index)
+            {
+                var args = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(row), 0, key)
+                    { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+                row.RaiseEvent(args);
+                Assert.True(args.Handled);
+                Assert.Equal(FormattableString.Invariant($"維運 健康檢查 {start.AddMinutes(15 * index).ToLocalTime():yyyy/MM/dd HH:mm:ss}"),
+                    System.Windows.Automation.AutomationProperties.GetName(row));
+            }
+            Press(Key.Home, 0);
+            Press(Key.Left, 0);
+            Press(Key.Right, 1);
+            Press(Key.End, 95);
+            Press(Key.Right, 95);
+            Press(Key.Left, 94);
+            Press(Key.Enter, 94);
+            Assert.Equal("維運.健康檢查", opened);
+        }
+        finally
+        {
+            win.Close();
+            dir.Delete(true);
+        }
+    });
+
+    [Fact]
     public void n5_WindowIdentity_UpdatesMainAndChildOnSta() => RunOnSta(() =>
     {
         var dir = Directory.CreateTempSubdirectory();
