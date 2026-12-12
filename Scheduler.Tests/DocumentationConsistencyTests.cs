@@ -29,6 +29,32 @@ public class DocumentationConsistencyTests
     }
 
     [Fact]
+    public void d_Round8TimelineAndTimeFormats()
+    {
+        var docs = Path.Combine(FindRepoRoot(), "docs");
+        var manual = File.ReadAllText(Path.Combine(docs, "01_前端使用者操作手冊.md"));
+        var notes = File.ReadAllText(Path.Combine(docs, "09_版本更新說明.md"));
+        var start = notes.IndexOf("**第 8 輪", StringComparison.Ordinal);
+        Assert.True(start >= 0);
+        var section = notes[start..notes.IndexOf("**第 7 輪", start, StringComparison.Ordinal)];
+        Assert.Contains("U-18", section);
+        Assert.Contains("U-22", section);
+        Assert.Contains("既有紀錄文字", section);
+        Assert.Contains("14:05:00", manual);
+        var timeline = manual[manual.IndexOf("## 17. 未來排程時間軸", StringComparison.Ordinal)..];
+        foreach (var term in new[] { "滑鼠", "12 px", "雙擊", "←／→", "Home", "End", "Enter" })
+        {
+            Assert.Contains(term, timeline);
+            Assert.Contains(term, section);
+        }
+        foreach (var term in new[] { "24 小時制", "yyyy/MM/dd HH:mm:ss", "秒數不為 0", "0930", "上午 9:30", "下午 2:05" })
+        {
+            Assert.Contains(term, manual);
+            Assert.Contains(term, section);
+        }
+    }
+
+    [Fact]
     public void u22_NoMeridiemFormats()
     {
         var root = FindRepoRoot();
@@ -154,7 +180,7 @@ public class DocumentationConsistencyTests
             Assert.Contains(token, releaseNotes);
         }
 
-        // 4. 驗證 00～04、09、README.md 與 USER_MANUAL.md 皆具備 2026-12-12 版本日期且不含警語或過時敘述
+        // 4. 驗證 00～04、09、README.md 與 USER_MANUAL.md 皆具備各自的版本日期且不含警語或過時敘述
         string[] updatedDocPaths =
         {
             Path.Combine(root, "docs", "00_交接文件入口.md"),
@@ -171,7 +197,9 @@ public class DocumentationConsistencyTests
         {
             Assert.True(File.Exists(docPath), $"文件不存在：{docPath}");
             var content = File.ReadAllText(docPath);
-            Assert.Contains("文件版本：2026-12-12", content);
+            var version = Path.GetFileName(docPath) is "01_前端使用者操作手冊.md" or "09_版本更新說明.md"
+                ? "2026-12-13" : "2026-12-12";
+            Assert.Contains($"文件版本：{version}", content);
             Assert.DoesNotContain("注意：", content);
             Assert.DoesNotContain("⚠️", content);
             Assert.DoesNotContain("🚨", content);
