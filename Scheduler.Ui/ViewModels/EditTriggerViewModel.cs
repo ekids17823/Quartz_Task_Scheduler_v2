@@ -17,6 +17,10 @@ public partial class EditTriggerViewModel : ObservableObject
     private readonly string? _initialEditorCron;
     private readonly DateTime? _initialCronDate;
     private int _previewVersion;
+    private readonly string? _initialBoundaryTime;
+    public bool IsCustomCron { get; }
+    public bool CanEditRule => !IsCustomCron;
+    public string RuleSummary => IsCustomCron ? _original.HumanDescription : string.Empty;
 
     internal void InvalidatePreview()
     {
@@ -145,8 +149,8 @@ public partial class EditTriggerViewModel : ObservableObject
 
     public bool IsNotInterval => !IsInterval;
     public bool IsNotOnStartup => !IsOnStartup;
-    public bool CanUseAdvancedSettingsPanel => !IsInterval && !IsOnStartup;
-    public bool CanUseAdvancedRepeat => !IsInterval && !IsOnStartup && !IsMonthly && !(IsDaily && DailyInterval > 1);
+    public bool CanUseAdvancedSettingsPanel => CanEditRule && !IsInterval && !IsOnStartup;
+    public bool CanUseAdvancedRepeat => CanEditRule && !IsInterval && !IsOnStartup && !IsMonthly && !(IsDaily && DailyInterval > 1);
 
     [ObservableProperty]
     private int _intervalValue = 5;
@@ -342,7 +346,13 @@ public partial class EditTriggerViewModel : ObservableObject
             }
             
             CronExpression = existing.CronExpression ?? string.Empty;
-            ParseCron(CronExpression, existing.UiTabType, existing.RepeatIntervalUnit);
+            IsCustomCron = !CanRepresent(CronExpression);
+            if (IsCustomCron)
+            {
+                IsOneTime = false;
+                _initialBoundaryTime = StartAtTimeString;
+            }
+            else ParseCron(CronExpression, existing.UiTabType, existing.RepeatIntervalUnit);
             // 舊版每日 1/N 仍由 DailyInterval 接手，儲存時轉為標準每日 Cron。
             if (!string.IsNullOrWhiteSpace(CronExpression)) _initialCronDate = StartAtDate;
             if (IsWeekly || IsMonthly || (IsDaily && DailyInterval == 1))
@@ -373,6 +383,35 @@ public partial class EditTriggerViewModel : ObservableObject
     public bool HasNonDefaultAdvancedSettings()
     {
         return HasEndDate || IsRepeating || HasRepeatDuration;
+    }
+
+    private static bool CanRepresent(string cron)
+    {
+        if (string.IsNullOrWhiteSpace(cron)) return true;
+        var fields = cron.ToUpperInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (fields.Length != 6 || !fields.Take(3).All(s => int.TryParse(s, out _))) return false;
+        var dom = fields[3];
+        var months = fields[4];
+        var dow = fields[5];
+        if (dow is "*" or "?")
+        {
+            if (dom is "*" or "?" || dom.StartsWith("1/")) return months == "*";
+            if (dom != "L" && !dom.Split(',').All(s => int.TryParse(s, out int day) && day is >= 1 and <= 31 && day.ToString() == s))
+                return false;
+        }
+        else if (dom != "?") return false;
+        else if (dow.EndsWith('L') || dow.Contains('#'))
+        {
+            var suffix = dow.EndsWith('L') ? 1 : 2;
+            if (dow.Length <= suffix || (suffix == 2 && (dow[^2] != '#' || dow[^1] is < '1' or > '4'))) return false;
+            var token = dow[..^suffix];
+            if (token.Contains(',') || token.Contains('-') || CronDays.Parse(token).Length != 1) return false;
+        }
+        else return months == "*" && CronDays.Parse(dow).Length > 0;
+
+        return months == "*" || months.Split(',').All(m => m is "JAN" or "FEB" or "MAR" or "APR" or "MAY" or "JUN"
+            or "JUL" or "AUG" or "SEP" or "OCT" or "NOV" or "DEC" ||
+            (int.TryParse(m, out int n) && n is >= 1 and <= 12 && n.ToString() == m));
     }
 
     private void ParseCron(string cron, string? uiTabType = null, string? repeatIntervalUnit = null)
@@ -435,7 +474,7 @@ public partial class EditTriggerViewModel : ObservableObject
                 StartAtTimeString = $"{hour:D2}:{minute:D2}:{second:D2}";
 
             var dom = parts[3];
-            var mon = parts[4];
+            var mon = parts[4].ToUpperInvariant();
             var dow = parts[5].ToUpperInvariant();
 
             if (mon != "*" && mon != "?")
@@ -599,6 +638,22 @@ public partial class EditTriggerViewModel : ObservableObject
         if (HasEndDate && EndAtDate.HasValue && TimeSpan.TryParse(EndAtTimeString, out var endTime))
         {
             end = new DateTimeOffset(EndAtDate.Value.Date.Add(endTime));
+        }
+
+        if (IsCustomCron)
+        {
+            return new TriggerDto
+            {
+                TriggerName = _original.TriggerName, TriggerGroup = _original.TriggerGroup,
+                Description = _original.Description, State = _original.State, UiTabType = _original.UiTabType,
+                CronExpression = _original.CronExpression,
+                StartAt = StartAtDate == _initialCronDate && StartAtTimeString == _initialBoundaryTime ? _original.StartAt : start,
+                EndAt = end,
+                RepeatInterval = _original.RepeatInterval, RepeatIntervalMinutes = _original.RepeatIntervalMinutes,
+                RepeatIntervalUnit = _original.RepeatIntervalUnit, RepeatDuration = _original.RepeatDuration,
+                RepeatDurationUnit = _original.RepeatDurationUnit, WeeklyInterval = _original.WeeklyInterval,
+                DailyInterval = _original.DailyInterval
+            };
         }
 
         var finalCron = GenerateCron();

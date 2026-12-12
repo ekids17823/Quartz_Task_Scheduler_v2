@@ -21,6 +21,44 @@ namespace Scheduler.Tests;
 public sealed class UiWindowConstructionTests
 {
     [Theory]
+    [InlineData("0 0/15 * * * ?")]
+    [InlineData("0 0 6,18 * * ?")]
+    [InlineData("0 20 * * * ?")]
+    [InlineData("0 0/15 8-17 * * ?")]
+    [InlineData("0 0 1,5,9,13,17 * * ?")]
+    [InlineData("0/10 * * * * ?")]
+    [InlineData("0 0 6 1 JAN-MAR ?")]
+    [InlineData("0 0 6 1 JAN-MAR,JUN ?")]
+    [InlineData("0 0 6 ? JAN MON-WED,FRI")]
+    [InlineData("0 0 6 ? * SAT-MON 2030")]
+    public void r2_CustomBoundary_OnSta(string cron) => RunOnSta(() =>
+    {
+        var vm = new EditTriggerViewModel(new TriggerDto { CronExpression = cron });
+        var window = new EditTriggerWindow(vm);
+        try
+        {
+            window.Show();
+            Assert.Null(vm.ValidateInput());
+            Assert.Equal(cron, vm.ToDto().CronExpression);
+            Assert.Null(vm.ToDto().StartAt);
+            vm.StartAtDate = new DateTime(2030, 1, 7);
+            vm.StartAtTimeString = "09:20:00";
+            var dto = vm.ToDto();
+            Assert.Equal(cron, dto.CronExpression);
+            Assert.False(((RadioButton)window.FindName("DailyRadio")).IsEnabled);
+            if (cron == "0 0/15 * * * ?")
+            {
+                var rule = new Quartz.CronExpression(dto.CronExpression!);
+                var start = dto.StartAt!.Value;
+                var first = rule.GetNextValidTimeAfter(start);
+                Assert.Equal(start.AddMinutes(10), first);
+                Assert.Equal(start.AddMinutes(25), rule.GetNextValidTimeAfter(first!.Value));
+            }
+        }
+        finally { window.Close(); }
+    });
+
+    [Theory]
     [InlineData("17 30 9 * * ?", false)]
     [InlineData("17 30 9 ? * MON-FRI", true)]
     [InlineData("17 30 9 15 * ?", false)]

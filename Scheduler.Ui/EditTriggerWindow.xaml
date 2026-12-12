@@ -55,7 +55,7 @@
                 </Grid.ColumnDefinitions>
                 
                 <!-- 左側：單選按鈕 -->
-                <StackPanel Grid.Column="0" Margin="10">
+                <StackPanel Grid.Column="0" Margin="10" IsEnabled="{Binding CanEditRule}">
                     <RadioButton x:Name="OneTimeRadio" Content="僅一次(N)" IsChecked="{Binding IsOneTime}" Margin="0,0,0,15" FontSize="14"/>
                     <RadioButton x:Name="IntervalRadio" Content="定期循環(I)" IsChecked="{Binding IsInterval}" Margin="0,0,0,15" FontSize="14"/>
                     <RadioButton x:Name="DailyRadio" Content="每天(D)" IsChecked="{Binding IsDaily}" Margin="0,0,0,15" FontSize="14"/>
@@ -84,7 +84,8 @@
                     </StackPanel>
                     
                     <Grid>
-                        <!-- 僅一次面板(保留空白) -->
+                        <TextBlock Text="{Binding RuleSummary}" TextWrapping="Wrap"
+                                   Visibility="{Binding IsCustomCron, Converter={StaticResource BoolToVis}}"/>
 
                         <!-- API 啟動時面板 -->
                         <StackPanel Visibility="{Binding IsOnStartup, Converter={StaticResource BoolToVis}}">
