@@ -98,7 +98,7 @@ public class DocumentationConsistencyTests
             Assert.Contains(token, releaseNotes);
         }
 
-        // 4. 驗證 00～04、09、README.md 與 USER_MANUAL.md 皆具備 2026-12-11 版本日期且不含警語或過時敘述
+        // 4. 驗證 00～04、09、README.md 與 USER_MANUAL.md 皆具備 2026-12-12 版本日期且不含警語或過時敘述
         string[] updatedDocPaths =
         {
             Path.Combine(root, "docs", "00_交接文件入口.md"),
@@ -115,7 +115,7 @@ public class DocumentationConsistencyTests
         {
             Assert.True(File.Exists(docPath), $"文件不存在：{docPath}");
             var content = File.ReadAllText(docPath);
-            Assert.Contains("文件版本：2026-12-11", content);
+            Assert.Contains("文件版本：2026-12-12", content);
             Assert.DoesNotContain("注意：", content);
             Assert.DoesNotContain("⚠️", content);
             Assert.DoesNotContain("🚨", content);
@@ -140,6 +140,42 @@ public class DocumentationConsistencyTests
         Assert.Contains("DefaultMaxCapturedKB", doc03);
         Assert.Contains("DatabaseBackup", doc03);
         Assert.Contains("seed-stress-data.ps1", doc03);
+    }
+
+    [Fact]
+    public void D1_Batch11DocsAndReleaseNotes_ContainExpectedSectionsAndNoAlertWords()
+    {
+        var root = FindRepoRoot();
+        var releaseNotes = File.ReadAllText(Path.Combine(root, "docs", "09_版本更新說明.md"));
+        string[] requiredTokens09 =
+        {
+            "略過已存在",
+            "Path.GetDirectoryName(FileName)",
+            "RedirectStandardInput",
+            "顯示進階設定",
+            "/rename",
+            "/api/logs",
+            "/api/admin/status",
+            "/api/windows-tasks/disable",
+            "/api/schedule/upcoming",
+            "ApiExePath"
+        };
+        foreach (var token in requiredTokens09)
+        {
+            Assert.Contains(token, releaseNotes);
+        }
+
+        var doc01 = File.ReadAllText(Path.Combine(root, "docs", "01_前端使用者操作手冊.md"));
+        Assert.Contains("隱藏模式下程式無法讀取鍵盤輸入", doc01);
+        Assert.Contains("執行紀錄查詢", doc01);
+        Assert.Contains("系統狀態", doc01);
+        Assert.Contains("未來排程時間軸", doc01);
+
+        var doc02 = File.ReadAllText(Path.Combine(root, "docs", "02_後端開發實作說明.md"));
+        Assert.Contains("JobRenameService", doc02);
+        Assert.Contains("JobChangeDescriber", doc02);
+        Assert.Contains("UpcomingScheduleService", doc02);
+        Assert.Contains("ComWindowsTaskDisabler", doc02);
     }
 
     [Fact]
