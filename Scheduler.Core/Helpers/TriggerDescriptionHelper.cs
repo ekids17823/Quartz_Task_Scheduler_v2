@@ -9,6 +9,43 @@ public static class TriggerDescriptionHelper
     private static string FormatTime(DateTime value) =>
         value.ToString(value.Second == 0 ? "HH:mm" : "HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
 
+    private static readonly string[] MonthNames =
+        ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+    private static readonly string[] MonthLabels =
+        ["一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"];
+
+    private static string FormatMonth(string token)
+    {
+        int index = int.TryParse(token, out int number) ? number - 1 : Array.IndexOf(MonthNames, token);
+        return index is >= 0 and < 12 ? MonthLabels[index] : "";
+    }
+
+    private static string FormatDays(DayOfWeek[] days)
+    {
+        if (days.Length == 7) return "每天";
+
+        // 將跨週的連續區段放在一起，例如星期五至星期日。
+        if (days.Length >= 3 && days[0] == DayOfWeek.Sunday && days[^1] == DayOfWeek.Saturday)
+        {
+            int split = days.Length - 1;
+            while (split > 0 && days[split] - days[split - 1] == 1) split--;
+            days = [.. days[split..], .. days[..split]];
+        }
+
+        var labels = new List<string>();
+        for (int start = 0; start < days.Length;)
+        {
+            int end = start;
+            while (end + 1 < days.Length && (days[end + 1] - days[end] + 7) % 7 == 1) end++;
+            if (end - start >= 2)
+                labels.Add($"{CronDays.Label(days[start])}至{CronDays.Label(days[end])}");
+            else
+                labels.AddRange(days[start..(end + 1)].Select(CronDays.Label));
+            start = end + 1;
+        }
+        return string.Join("、", labels);
+    }
+
     public static string GetDescription(TriggerDto trigger)
     {
         if (TriggerValidationHelper.IsOnStartup(trigger))
@@ -51,32 +88,32 @@ public static class TriggerDescriptionHelper
                 string monthPrefix = "每個月";
                 if (mth != "*" && mth != "?")
                 {
-                    var mthMap = new System.Collections.Generic.Dictionary<string, string> {
-                        {"1", "一月"}, {"2", "二月"}, {"3", "三月"}, {"4", "四月"}, {"5", "五月"}, {"6", "六月"},
-                        {"7", "七月"}, {"8", "八月"}, {"9", "九月"}, {"10", "十月"}, {"11", "十一月"}, {"12", "十二月"},
-                        {"JAN", "一月"}, {"FEB", "二月"}, {"MAR", "三月"}, {"APR", "四月"}, {"MAY", "五月"}, {"JUN", "六月"},
-                        {"JUL", "七月"}, {"AUG", "八月"}, {"SEP", "九月"}, {"OCT", "十月"}, {"NOV", "十一月"}, {"DEC", "十二月"}
-                    };
-                    var mArr = mth.Split(',').Select(x => mthMap.TryGetValue(x.ToUpper(), out var m) ? m : x);
-                    monthPrefix = $"每個 {string.Join("、", mArr)}";
+                    var months = mth.ToUpperInvariant().Split(',')
+                        .Select(item => string.Join("至", item.Split('-').Select(FormatMonth))).ToArray();
+                    if (months.Any(item => item.Length == 0 || item.StartsWith('至') || item.EndsWith('至')))
+                        return "自訂排程";
+                    monthPrefix = string.Join("、", months);
                 }
 
+                var scope = monthPrefix == "每個月" ? "" : monthPrefix + "，";
                 if (dom.StartsWith("1/"))
                 {
                     int interval = 1;
                     if (int.TryParse(dom.Substring(2), out int i)) interval = i;
-                    if (interval == 1) baseDesc = $"從 {start} 開始，於每天的 {exactTime}";
-                    else baseDesc = $"從 {start} 開始，每隔 {interval} 天的 {exactTime}";
+                    if (interval == 1) baseDesc = $"從 {start} 開始，{scope}於每天的 {exactTime}";
+                    else baseDesc = $"從 {start} 開始，{scope}每隔 {interval} 天的 {exactTime}";
                 }
                 else if (trigger.DailyInterval.HasValue && trigger.DailyInterval.Value > 1 && (dom == "*" || dom == "?") && (dow == "?" || dow == "*"))
                 {
-                    baseDesc = $"從 {start} 開始，每隔 {trigger.DailyInterval.Value} 天的 {exactTime}";
+                    baseDesc = $"從 {start} 開始，{scope}每隔 {trigger.DailyInterval.Value} 天的 {exactTime}";
                 }
                 else if ((dom == "*" || dom == "?") && !dow.Contains("#") && !(dow.Length > 1 && dow.EndsWith("L")) && dow != "?" && dow != "*") 
                 {
-                    string dowStr = string.Join("、", CronDays.Parse(dow).Select(CronDays.Label));
-                    string weeklyPrefix = trigger.WeeklyInterval.HasValue && trigger.WeeklyInterval.Value > 1 ? $"每隔 {trigger.WeeklyInterval.Value} 個" : "每個";
-                    baseDesc = $"從 {start} 開始，{weeklyPrefix}星期的 {dowStr} 的 {exactTime}";
+                    var days = CronDays.Parse(dow);
+                    if (days.Length == 0) return "自訂排程";
+                    var prefix = trigger.WeeklyInterval is > 1 ? $"每隔 {trigger.WeeklyInterval} 個星期的 "
+                        : days.Length == 7 ? "於" : "每個星期的 ";
+                    baseDesc = $"從 {start} 開始，{scope}{prefix}{FormatDays(days)} 的 {exactTime}";
                 }
                 else if (dom != "*" && dom != "?") 
                 {
@@ -100,12 +137,20 @@ public static class TriggerDescriptionHelper
                 }
                 else 
                 {
-                    baseDesc = $"從 {start} 開始，於每天的 {exactTime}";
+                    baseDesc = $"從 {start} 開始，{scope}於每天的 {exactTime}";
                 }
             }
             else
             {
-                baseDesc = $"自訂排程 ({trigger.CronExpression})";
+                var custom = System.Text.RegularExpressions.Regex.Replace(trigger.CronExpression,
+                    @"(?<![A-Za-z])[A-Za-z]{3}(?=[Ll]?([^A-Za-z]|$))", match =>
+                    {
+                        var month = FormatMonth(match.Value.ToUpperInvariant());
+                        if (month.Length > 0) return month;
+                        var days = CronDays.Parse(match.Value);
+                        return days.Length == 1 ? CronDays.Label(days[0]) : match.Value;
+                    });
+                baseDesc = $"自訂排程 ({custom})";
             }
         }
 

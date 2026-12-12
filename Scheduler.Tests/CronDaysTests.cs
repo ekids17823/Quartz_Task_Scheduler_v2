@@ -45,4 +45,33 @@ public class CronDaysTests
             Assert.True(WeeklyIntervalHelper.IsActiveWeek(anchor, 2, next!.Value));
         }
     }
+
+    [Fact]
+    public void w2_CustomSummary()
+    {
+        var dto = new TriggerDto { CronExpression = "JAN-MAR MON-FRI" };
+        Assert.Equal("自訂排程 (一月-三月 星期一-星期五)", dto.HumanDescription);
+    }
+
+    [Theory]
+    [InlineData("? * MON-FRI", "星期一至星期五")]
+    [InlineData("? * 2-6", "星期一至星期五")]
+    [InlineData("? * MON,WED,FRI", "星期一、星期三、星期五")]
+    [InlineData("? * MON,TUE", "星期一、星期二")]
+    [InlineData("? * mon-wed,FRI", "星期一至星期三、星期五")]
+    [InlineData("? * FRI-SUN", "星期五至星期日")]
+    [InlineData("? * 1-7", "每天")]
+    [InlineData("? * MON#2", "第二個 星期一")]
+    [InlineData("? * 6L", "最後一個 星期五")]
+    [InlineData("? jan-mar,DEC friL", "一月至三月、十二月 的 最後一個 星期五")]
+    [InlineData("1 1-3,JUN ?", "一月至三月、六月")]
+    [InlineData("? APR-AUG MON-FRI", "四月至八月，每個星期的 星期一至星期五")]
+    [InlineData("1 JAN,FEB,MAR,APR,MAY,JUN,JUL,AUG,SEP,OCT,NOV,DEC ?", "九月、十月、十一月、十二月")]
+    public void w2_ChineseSummary(string fields, string expected)
+    {
+        var dto = new TriggerDto { CronExpression = $"0 30 7 {fields}" };
+        Assert.Contains(expected, dto.HumanDescription);
+        Assert.DoesNotMatch("[a-zA-Z]", dto.HumanDescription);
+        Assert.EndsWith("07:30", dto.HumanDescription);
+    }
 }
