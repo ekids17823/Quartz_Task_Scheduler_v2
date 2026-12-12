@@ -137,7 +137,7 @@
 |2|U-6 失敗事件詳情順序|完成 `ce19f20`|`u6_FirstOutputAcrossThreeHistoryViews_OnSta`||
 |2|U-7 JSON 預覽將匯入筆數|完成 `4161415`|`u7_OnlyLatestJsonPreviewCountsSelectedRows_OnSta`|完整 dotnet test：320 通過、0 失敗、0 略過。隔離耐久測試（50 排程 × 每 10 秒 × 10 分鐘）：第 2～10 分鐘私有記憶體 83.1 → 83.5 MB（+0.4 MB），Handle 749、739、710、696、826，無持續成長，database is locked 0 次，抽查 Trial1 事件 201 共 62 筆。|
 |3|U-8 連線文字對比|完成 `a962645`|`u8_ConnectionTextHasReadableContrast_OnSta`||
-|3|U-9 自動化名稱|未開始|||
+|3|U-9 自動化名稱|完成 `df56667`|`u9_AutomationNamesSurviveInput_OnSta`||
 |3|U-10 建立／儲存按鈕文字與助憶鍵|未開始|||
 |3|U-11 觸發程序編輯／刪除可用性|未開始|||
 |3|U-12 動作分頁標籤與佔位字|未開始|||
