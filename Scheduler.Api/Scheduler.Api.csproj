@@ -15,7 +15,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="8.0.25" />
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.5" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <PackageReference Include="Quartz.AspNetCore" Version="3.16.1" />
     <PackageReference Include="Quartz.Serialization.Json" Version="3.16.1" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />

@@ -149,14 +149,14 @@ public class DocumentationConsistencyTests
 
         AssertPackageSet(
             Path.Combine(root, "Scheduler.Core", "Scheduler.Core.csproj"),
-            ("Microsoft.Data.Sqlite", "10.0.5"),
+            ("Microsoft.Data.Sqlite", "10.0.16"),
             ("Microsoft.Extensions.Configuration.Abstractions", "10.0.5"),
             ("Quartz", "3.16.1"));
 
         AssertPackageSet(
             Path.Combine(root, "Scheduler.Api", "Scheduler.Api.csproj"),
             ("Microsoft.AspNetCore.OpenApi", "8.0.25"),
-            ("Microsoft.Data.Sqlite", "10.0.5"),
+            ("Microsoft.Data.Sqlite", "10.0.16"),
             ("Quartz.AspNetCore", "3.16.1"),
             ("Quartz.Serialization.Json", "3.16.1"),
             ("Swashbuckle.AspNetCore", "6.6.2"));
