@@ -33,6 +33,29 @@ public sealed partial class UiWindowConstructionTests
         Assert.Equal(original.Description, vm.ToDto().Description);
     });
 
+    [Theory]
+    [InlineData("Interval", null)]
+    [InlineData("Daily", "0 0 9 * * ?")]
+    public void c3b_KeepSeconds_OnSta(string type, string? cron) => RunOnSta(() =>
+    {
+        using var api = new SchedulerApiService("http://127.0.0.1:1/");
+        var original = new TriggerDto { UiTabType = type, CronExpression = cron,
+            RepeatInterval = 7, RepeatIntervalUnit = "Second" };
+        var vm = new EditTriggerViewModel(original, api);
+        var win = new EditTriggerWindow(vm);
+        try
+        {
+            var result = vm.ToDto();
+            Assert.Equal("Second", result.RepeatIntervalUnit);
+            Assert.Equal(7, result.RepeatInterval);
+            Assert.Equal(original.StartAt, result.StartAt);
+            vm.StartAtDate = DateTime.Today.AddDays(1);
+            Assert.NotNull(vm.ToDto().StartAt);
+            Assert.Null(original.StartAt);
+        }
+        finally { win.Close(); }
+    });
+
     [Fact]
     public void s10_NineResults_OnSta() => RunOnSta(() =>
     {

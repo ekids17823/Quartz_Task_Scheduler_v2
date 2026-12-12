@@ -346,7 +346,9 @@ public partial class EditTriggerViewModel : ObservableObject
             }
             
             CronExpression = existing.CronExpression ?? string.Empty;
-            IsCustomCron = !CanRepresent(CronExpression);
+            // 既有下拉選單沒有秒，沿用自訂規則摘要與起訖編輯，避免默默改成分鐘。
+            IsCustomCron = !CanRepresent(CronExpression)
+                || (repVal > 0 && existing.RepeatIntervalUnit == "Second");
             if (IsCustomCron)
             {
                 IsOneTime = false;
@@ -354,7 +356,7 @@ public partial class EditTriggerViewModel : ObservableObject
             }
             else ParseCron(CronExpression, existing.UiTabType, existing.RepeatIntervalUnit);
             // 舊版每日 1/N 仍由 DailyInterval 接手，儲存時轉為標準每日 Cron。
-            if (!string.IsNullOrWhiteSpace(CronExpression)) _initialCronDate = StartAtDate;
+            if (IsCustomCron || !string.IsNullOrWhiteSpace(CronExpression)) _initialCronDate = StartAtDate;
             if (IsWeekly || IsMonthly || (IsDaily && DailyInterval == 1))
                 _initialEditorCron = GenerateCron();
 
