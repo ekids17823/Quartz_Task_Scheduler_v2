@@ -14,22 +14,27 @@ public sealed partial class UiWindowConstructionTests
 {
     private sealed class EnduranceFactAttribute : FactAttribute
     {
-        public EnduranceFactAttribute()
+        public EnduranceFactAttribute(string flag = "QUARTZ_R8")
         {
-            if (Environment.GetEnvironmentVariable("QUARTZ_R8") != "1")
-                Skip = "Set QUARTZ_R8=1 to run the isolated 30-minute test.";
+            if (Environment.GetEnvironmentVariable(flag) != "1")
+                Skip = $"Set {flag}=1 to run the isolated endurance test.";
         }
     }
 
     [EnduranceFact]
-    public Task r8_IsolatedEndurance_OnSta() => RunOnStaAsync(async () =>
+    public Task r8_IsolatedEndurance_OnSta() => RunEndurance(false);
+
+    [EnduranceFact("QUARTZ_B6")]
+    public Task b6_IsolatedEndurance_OnSta() => RunEndurance(true);
+
+    private static Task RunEndurance(bool extended) => RunOnStaAsync(async () =>
     {
         var root = Directory.CreateTempSubdirectory("Quartz-R8-");
         var store = new UiSettingsStore(Path.Combine(root.FullName, "ui-settings.json"));
         var registry = new ConnectionWindows(store);
         var windows = new List<Window>();
         var servers = new List<EnduranceServer>();
-        var report = Path.Combine(AppContext.BaseDirectory, "r8-results.txt");
+        var report = Path.Combine(AppContext.BaseDirectory, extended ? "b6-results.txt" : "r8-results.txt");
         File.WriteAllText(report, $"Private MiB / handles / threads, count 201. Temp={root.FullName}\n");
         void Record(string line) => File.AppendAllText(report, $"{DateTimeOffset.Now:O} {line}\n");
         using var ui = Process.GetCurrentProcess();
@@ -41,6 +46,7 @@ public sealed partial class UiWindowConstructionTests
                 servers.Add(server);
                 await server.StartAsync();
                 await server.SeedAsync();
+                if (extended && port == 15297) await server.SeedLoadAsync();
                 Record($"seeded {port} PID {server.Host.Id}");
             }
 
@@ -54,22 +60,30 @@ public sealed partial class UiWindowConstructionTests
                 timeline.Show();
             }
             await Task.Delay(12000);
-            Assert.All(servers, s => Assert.Equal(50, s.Model.Jobs.Count));
+            Assert.All(servers, s => Assert.Equal(s.ExpectedJobs, s.Model.Jobs.Count));
             Assert.All(windows.OfType<TimelineWindow>(), w =>
                 Assert.NotEmpty(((TimelineViewModel)w.DataContext).Rows));
 
             var clock = Stopwatch.StartNew();
-            for (int minutes = 0; minutes <= 30; minutes += 5)
+            for (int minutes = 0; minutes <= (extended ? 60 : 30); minutes += extended ? 1 : 5)
             {
                 var wait = TimeSpan.FromMinutes(minutes) - clock.Elapsed;
                 if (wait > TimeSpan.Zero) await Task.Delay(wait);
                 Record($"{minutes} UI {Sample(ui)}");
+                if (minutes % 5 != 0) continue;
                 foreach (var s in servers)
                 {
                     Record($"{minutes} {s.Port} {Sample(s.Host)} events={s.Count()} connected={s.Model.IsConnected}");
                     Assert.True(s.Model.IsConnected);
-                    Assert.Equal(50, s.Model.Jobs.Count);
+                    Assert.Equal(s.ExpectedJobs, s.Model.Jobs.Count);
                     Assert.True(s.Count() > 0);
+                }
+
+                if (extended && minutes < 50)
+                {
+                    await servers[1].ExerciseAsync();
+                    await servers[1].ExerciseAsync();
+                    Record($"manual stops={servers[1].ManualStops}");
                 }
 
                 if (minutes == 15)
@@ -87,12 +101,24 @@ public sealed partial class UiWindowConstructionTests
                     Record($"recovered PID {first.Host.Id}");
                 }
             }
+            if (extended)
+            {
+                var loaded = servers[1];
+                Record($"outputs={loaded.Outputs} timeouts={loaded.Timeouts} manual={loaded.ManualStops}");
+                Assert.True(loaded.Outputs >= 8900);
+                Assert.True(loaded.Timeouts >= 710);
+                Assert.Equal(20, loaded.ManualStops);
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+                Record($"UI after GC {Sample(ui)}");
+            }
             foreach (var s in servers)
             {
                 s.Stop();
-                Record($"{s.Port} lock={s.Locks} errors={s.Errors}");
+                Record($"{s.Port} lock={s.Locks} errors={s.Errors} expected328={s.StopLogs}");
                 Assert.Equal(0, s.Locks);
-                Assert.Equal(0, s.Errors);
+                Assert.Equal(s.StopLogs, s.Errors);
             }
         }
         finally
@@ -118,6 +144,8 @@ public sealed partial class UiWindowConstructionTests
         internal Process Host { get; private set; } = null!;
         internal MainViewModel Model { get; set; } = null!;
         internal int Errors;
+        internal int StopLogs;
+        internal int ExpectedJobs { get; private set; } = 50;
         internal int Locks;
         private bool _running;
 
@@ -173,6 +201,8 @@ public sealed partial class UiWindowConstructionTests
             if (e.Data is not string line) return;
             if (line.Contains("database is locked", StringComparison.OrdinalIgnoreCase) ||
                 line.Contains("SQLITE_BUSY") || line.Contains("SQLITE_LOCKED")) Interlocked.Increment(ref Locks);
+            if (line.Contains("ActionStopped(328) Job=B6/") && line.Contains(" Error="))
+                Interlocked.Increment(ref StopLogs);
             if (line.StartsWith("fail:") || line.StartsWith("crit:") || line.Contains("Exception"))
                 Interlocked.Increment(ref Errors);
         }
@@ -191,7 +221,49 @@ public sealed partial class UiWindowConstructionTests
                 }, true);
         }
 
-        internal int Count()
+        internal async Task SeedLoadAsync()
+        {
+            using var client = new SchedulerApiService(Url);
+            for (int i = 0; i < 5; i++)
+                await client.CreateJobAsync(new ScheduleRequest
+                {
+                    JobName = $"Output{i}", JobGroup = "B6", IsHidden = true,
+                    FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+                    Arguments = "/d /c echo " + new string('x', 1024),
+                    Triggers = { new TriggerDto { CronExpression = $"{i % 2}/2 * * * * ?" } }
+                }, true);
+            for (int i = 0; i < 3; i++)
+            {
+                var job = new ScheduleRequest
+                {
+                    JobName = i == 2 ? "Manual" : $"Timeout{i}", JobGroup = "B6", IsHidden = true,
+                    MaxRunTimeSeconds = i == 2 ? 15 : 1,
+                    FileName = Path.Combine(Environment.SystemDirectory, "ping.exe"),
+                    Arguments = "-n 30 127.0.0.1"
+                };
+                if (i < 2) job.Triggers.Add(new TriggerDto { CronExpression = $"{i * 5}/10 * * * * ?" });
+                await client.CreateJobAsync(job, true);
+            }
+            ExpectedJobs += 8;
+        }
+
+        internal int Outputs => Count("SELECT count(*) FROM JobExecutionOutputs WHERE length(StdOut) >= 1024");
+        internal int Timeouts => Count("SELECT count(*) FROM JobExecutionLogs WHERE JobGroup='B6' AND JobName LIKE 'Timeout%' AND EventId=328");
+        internal int ManualStops => Count("SELECT count(*) FROM JobExecutionLogs WHERE JobGroup='B6' AND JobName='Manual' AND EventId=328");
+
+        internal async Task ExerciseAsync()
+        {
+            using var client = new SchedulerApiService(Url);
+            int target = ManualStops + 1;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await client.TriggerJobAsync("B6", "Manual");
+            while (Count("SELECT count(*) FROM JobExecutionLogs WHERE JobGroup='B6' AND JobName='Manual' AND EventId=129") < target)
+                await Task.Delay(100, timeout.Token);
+            await client.InterruptJobAsync("B6", "Manual");
+            while (ManualStops < target) await Task.Delay(100, timeout.Token);
+        }
+
+        internal int Count(string sql = "SELECT count(*) FROM JobExecutionLogs WHERE EventId=201")
         {
             using var db = new SqliteConnection(new SqliteConnectionStringBuilder
             {
@@ -199,7 +271,7 @@ public sealed partial class UiWindowConstructionTests
             }.ToString());
             db.Open();
             using var cmd = db.CreateCommand();
-            cmd.CommandText = "SELECT count(*) FROM JobExecutionLogs WHERE EventId=201";
+            cmd.CommandText = sql;
             return Convert.ToInt32(cmd.ExecuteScalar());
         }
 
