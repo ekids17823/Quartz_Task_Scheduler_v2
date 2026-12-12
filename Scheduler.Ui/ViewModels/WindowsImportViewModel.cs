@@ -375,6 +375,8 @@ public partial class WindowsImportViewModel : ObservableObject
         target.ApplyEdit(previewVm.ResultRequest, errors);
     }
 
+    public JobExportItem? SingleImportedJob { get; private set; }
+
     [RelayCommand]
     private async Task ExecuteImportAsync(Window? window)
     {
@@ -407,6 +409,10 @@ public partial class WindowsImportViewModel : ObservableObject
             }
 
             var finalResult = await _apiService.ImportJobsAsync(package, SelectedConflictModeApiValue, dryRun: false);
+            SingleImportedJob = finalResult.ImportedJobs.Count == 1
+                ? package.Jobs.FirstOrDefault(job => string.Equals(
+                    $"{job.JobGroup}/{job.JobName}", finalResult.ImportedJobs[0], StringComparison.Ordinal))
+                : null;
             DisableWindowsTasksResponse? disableResult = null;
             if (IsLocalSourceTabSelected && DisableOriginalWindowsTasks && finalResult.ImportedJobs.Count > 0)
             {

@@ -168,6 +168,7 @@ public sealed class WindowsTaskDisableTests
 
         var disableBatch = Assert.Single(calledPaths);
         Assert.Equal(new[] { @"\Ops\TaskOne" }, disableBatch);
+        Assert.Equal("TaskOne", vm.SingleImportedJob?.JobName);
         string summary = notifiedMessages.Last();
         Assert.Contains("匯入結果：成功 1 筆，略過 1 筆，失敗 0 筆", summary);
         Assert.Contains("停用結果：成功 1 筆，失敗 0 筆", summary);

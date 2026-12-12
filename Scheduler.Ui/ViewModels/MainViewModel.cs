@@ -1301,9 +1301,14 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     [RelayCommand]
     private void OpenWindowsImport()
     {
-        var window = new WindowsImportWindow(_apiService);
+        var viewModel = new WindowsImportViewModel(_apiService);
+        var window = new WindowsImportWindow(viewModel);
         if (window.ShowDialog() == true)
         {
+            if (viewModel.SingleImportedJob is { } importedJob)
+            {
+                RequestRevealJob(importedJob.JobGroup, importedJob.JobName);
+            }
             _ = LoadJobsAsync();
         }
     }
