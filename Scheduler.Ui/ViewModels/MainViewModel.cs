@@ -1023,8 +1023,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (targets.Count == 1)
         {
             var single = targets[0];
-            var r = System.Windows.MessageBox.Show($"您確定要徹底刪除排程「{single.JobName}」嗎？這個動作無法復原。", _apiService.FormatWindowTitle("確認刪除"), System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning);
-            if (r != System.Windows.MessageBoxResult.Yes) return;
+            if (!ConfirmDelete($"您確定要徹底刪除排程「{single.JobName}」嗎？這個動作無法復原。")) return;
 
             try
             {
@@ -1038,9 +1037,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             return;
         }
 
-        var confirmMsg = BuildBatchDeleteConfirmMessage(targets);
-        var confirm = System.Windows.MessageBox.Show(confirmMsg, _apiService.FormatWindowTitle("確認刪除"), System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
-        if (confirm != System.Windows.MessageBoxResult.Yes) return;
+        if (!ConfirmDelete(BuildBatchDeleteConfirmMessage(targets))) return;
 
         var result = await RunBatchAsync(
             targets,
@@ -1048,6 +1045,15 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             j => _apiService.DeleteJobAsync(j.JobGroup, j.JobName));
         await LoadJobsAsync();
         ShowBatchResultDialog("批次刪除結果", result);
+    }
+
+    private bool ConfirmDelete(string message)
+    {
+        var dialog = new DeleteConfirmationWindow(_apiService.FormatWindowTitle("確認刪除"), message)
+        {
+            Owner = System.Windows.Application.Current?.MainWindow
+        };
+        return dialog.ShowDialog() == true;
     }
 
     public static string BuildBatchDeleteConfirmMessage(IReadOnlyList<JobItemViewModel> targets)

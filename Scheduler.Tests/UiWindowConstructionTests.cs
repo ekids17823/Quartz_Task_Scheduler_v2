@@ -231,6 +231,79 @@ public sealed class UiWindowConstructionTests
         });
     }
 
+    [Theory]
+    [InlineData(1280, 672)]
+    [InlineData(2048, 1104)]
+    public async Task u3_DeleteStaysGroupedAcrossSplitterChanges_OnSta(int width, int height)
+    {
+        await RunOnStaAsync(async () =>
+        {
+            var directory = Directory.CreateTempSubdirectory();
+            var store = new UiSettingsStore(Path.Combine(directory.FullName, "ui-settings.json"));
+            var window = new MainWindow(store, new SchedulerApiService("http://127.0.0.1:1/"));
+            try
+            {
+                var area = new Rect(0, 0, width, height);
+                WindowPlacementHelper.ApplyWorkArea(window, area, area, area);
+                window.Show();
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                var group = (ColumnDefinition)window.FindName("GroupColumn");
+                var more = (FrameworkElement)window.FindName("MoreActions");
+                var wide = (StackPanel)window.FindName("WideActions");
+                var menu = (ContextMenu)window.FindName("MoreMenu");
+                Assert.Equal(new[] { "複製", "執行紀錄", "刪除" }, menu.Items.OfType<MenuItem>().Select(m => m.Header));
+                Assert.IsType<Separator>(menu.Items[2]);
+                Assert.Same(((MainViewModel)window.DataContext).DeleteJobCommand, ((MenuItem)menu.Items[3]).Command);
+                foreach (var pane in new[] { 220, width - 700, 220 })
+                {
+                    group.Width = new GridLength(pane);
+                    window.UpdateLayout();
+                    await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    Assert.Equal(width == 1280 || pane > 220, more.IsVisible);
+                    Assert.NotEqual(more.IsVisible, wide.IsVisible);
+                    if (wide.IsVisible)
+                    {
+                        var buttons = wide.Children.OfType<Wpf.Ui.Controls.Button>().ToList();
+                        Assert.Equal("刪除", buttons.Last().Content);
+                        Assert.Single(buttons.Select(b => b.TranslatePoint(new Point(), window).Y).Distinct());
+                    }
+                }
+            }
+            finally
+            {
+                window.Close();
+                directory.Delete(true);
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData("\r", 1280, 672)]
+    [InlineData("\x1b", 1280, 672)]
+    [InlineData("\r", 2048, 1104)]
+    [InlineData("\x1b", 2048, 1104)]
+    public void u3_EnterAndEscapeDeclineDeletion_OnSta(string key, int width, int height)
+    {
+        RunOnSta(() =>
+        {
+            var dialog = new DeleteConfirmationWindow("5296 · 127.0.0.1 — 確認刪除", "訂單同步");
+            var area = new Rect(0, 0, width, height);
+            WindowPlacementHelper.ApplyWorkArea(dialog, new Rect(0, 0, 460, 200), area, area);
+            bool focused = false, closed = false;
+            dialog.ContentRendered += (_, _) =>
+            {
+                var no = (Button)dialog.FindName("NoButton");
+                focused = no.IsKeyboardFocused && no.IsDefault && no.IsCancel;
+                System.Windows.Input.AccessKeyManager.ProcessKey(PresentationSource.FromVisual(dialog), key, false);
+                closed = !dialog.IsVisible;
+                if (!closed) dialog.Close();
+            };
+            Assert.False(dialog.ShowDialog());
+            Assert.True(focused);
+            Assert.True(closed);
+        });
+    }
+
     [Fact]
     public void m6_PlacementFitsDefaultAndSavedBoundsOnAllWorkAreas_OnSta()
     {

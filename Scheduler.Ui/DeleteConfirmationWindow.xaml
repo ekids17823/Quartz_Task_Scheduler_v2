@@ -1,0 +1,17 @@
+<Window x:Class="Scheduler.Ui.DeleteConfirmationWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Width="460" MaxHeight="480" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        FocusManager.FocusedElement="{Binding ElementName=NoButton}">
+    <DockPanel Margin="20">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <ui:Button Content="是(_Y)" Width="100" MinHeight="32" Margin="0,0,8,0" Click="Yes_Click"/>
+            <ui:Button x:Name="NoButton" Content="否(_N)" Width="80" MinHeight="32" IsDefault="True" IsCancel="True"/>
+        </StackPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <TextBlock x:Name="Message" TextWrapping="Wrap" FontSize="14"/>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

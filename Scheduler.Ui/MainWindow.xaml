@@ -172,43 +172,65 @@
                     </Grid.RowDefinitions>
 
                     <!-- ToolBar -->
-                    <WrapPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,12">
-                        <ui:Button Icon="{ui:SymbolIcon PanelLeft24}" Content="群組" Command="{Binding ToggleGroupPaneCommand}" Margin="0,0,10,6"/>
-                        <Border Width="1" Height="22" Background="{DynamicResource ControlStrokeColorDefaultBrush}" VerticalAlignment="Center" Margin="0,0,10,6"/>
-                        <ui:Button Appearance="Primary" Icon="{ui:SymbolIcon Add24}" Content="新增排程" Command="{Binding OpenAddJobCommand}" ToolTip="新增排程 (Ctrl+N)" Margin="0,0,10,6"/>
-                        <ui:Button Icon="{ui:SymbolIcon ArrowClockwise24}" Content="重新整理" Command="{Binding LoadJobsCommand}" ToolTip="重新整理 (F5)" Margin="0,0,10,6"/>
-                        <Border Width="1" Height="22" Background="{DynamicResource ControlStrokeColorDefaultBrush}" VerticalAlignment="Center" Margin="0,0,10,6"/>
-                        <ui:Button Icon="{ui:SymbolIcon Play24}" Content="執行" Command="{Binding RunJobCommand}" Margin="0,0,10,6"/>
-                        <ui:Button Icon="{ui:SymbolIcon Stop24}" Content="結束" Command="{Binding EndJobCommand}" Margin="0,0,10,6"/>
-                        <ui:Button Icon="{ui:SymbolIcon Pause24}" Content="停用" Command="{Binding DisableJobCommand}" ToolTip="{Binding DisableToolTip}" ToolTipService.ShowOnDisabled="True" Margin="0,0,10,6"/>
-                        <ui:Button Icon="{ui:SymbolIcon PlayCircle24}" Content="啟用" Command="{Binding EnableJobCommand}" ToolTip="{Binding EnableToolTip}" ToolTipService.ShowOnDisabled="True" Margin="0,0,10,6"/>
-                        <Border Width="1" Height="22" Background="{DynamicResource ControlStrokeColorDefaultBrush}" VerticalAlignment="Center" Margin="0,0,10,6"/>
-                        <ui:Button Icon="{ui:SymbolIcon Settings24}" Content="內容" Command="{Binding EditJobCommand}" ToolTip="內容 (Enter)" Margin="0,0,10,6"/>
-                        <ui:Button Icon="{ui:SymbolIcon Copy24}" Content="複製" Command="{Binding DuplicateJobCommand}" Margin="0,0,10,6"/>
-                        <ui:Button Icon="{ui:SymbolIcon DocumentText24}" Content="執行紀錄" Command="{Binding ViewLogsCommand}" Margin="0,0,10,6"/>
-                        <ui:Button Appearance="Danger" Icon="{ui:SymbolIcon Delete24}" Content="刪除" Command="{Binding DeleteJobCommand}" ToolTip="刪除 (Delete)" Margin="0,0,10,6"/>
-                        <Border Width="1" Height="22" Background="{DynamicResource ControlStrokeColorDefaultBrush}" VerticalAlignment="Center" Margin="0,0,10,6"/>
-                        <ui:DropDownButton x:Name="ImportExportDropDown" Icon="{ui:SymbolIcon ArrowSync24}" Content="匯入／匯出" Margin="0,0,10,6">
-                            <ui:DropDownButton.Flyout>
-                                <ContextMenu x:Name="ImportExportMenu">
-                                    <MenuItem Header="匯入 JSON…" Command="{Binding ImportJobsCommand}"/>
-                                    <MenuItem Header="從 Windows 匯入…" Command="{Binding OpenWindowsImportCommand}"/>
-                                    <Separator/>
-                                    <MenuItem Header="匯出全部…" Command="{Binding ExportAllJobsCommand}"/>
-                                    <MenuItem Header="匯出選取…" Command="{Binding ExportSelectedJobCommand}"/>
-                                </ContextMenu>
-                            </ui:DropDownButton.Flyout>
-                        </ui:DropDownButton>
-                        <ui:DropDownButton x:Name="ViewDropDown" Icon="{ui:SymbolIcon Eye24}" Content="檢視" Margin="0,0,10,6">
-                            <ui:DropDownButton.Flyout>
-                                <ContextMenu x:Name="ViewMenu">
-                                    <MenuItem Header="執行紀錄查詢" Command="{Binding OpenExecutionHistoryCommand}"/>
-                                    <MenuItem Header="管理記錄" Command="{Binding ViewSystemLogsCommand}"/>
-                                    <MenuItem Header="時間軸" Command="{Binding OpenTimelineCommand}"/>
-                                    <MenuItem Header="系統狀態" Command="{Binding OpenSystemStatusCommand}"/>
-                                </ContextMenu>
-                            </ui:DropDownButton.Flyout>
-                        </ui:DropDownButton>
+                    <WrapPanel x:Name="ActionBar" SizeChanged="ActionBar_SizeChanged" Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,12">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:Button Icon="{ui:SymbolIcon PanelLeft24}" Content="群組" Command="{Binding ToggleGroupPaneCommand}" Margin="0,0,8,6"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Border Width="1" Height="22" Background="{DynamicResource ControlStrokeColorDefaultBrush}" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                            <ui:Button Appearance="Primary" Icon="{ui:SymbolIcon Add24}" Content="新增排程" Command="{Binding OpenAddJobCommand}" ToolTip="新增排程 (Ctrl+N)" Margin="0,0,8,6"/>
+                            <ui:Button Icon="{ui:SymbolIcon ArrowClockwise24}" Content="重新整理" Command="{Binding LoadJobsCommand}" ToolTip="重新整理 (F5)" Margin="0,0,8,6"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Border Width="1" Height="22" Background="{DynamicResource ControlStrokeColorDefaultBrush}" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                            <ui:Button Icon="{ui:SymbolIcon Play24}" Content="執行" Command="{Binding RunJobCommand}" Margin="0,0,8,6"/>
+                            <ui:Button Icon="{ui:SymbolIcon Stop24}" Content="結束" Command="{Binding EndJobCommand}" Margin="0,0,8,6"/>
+                            <ui:Button Icon="{ui:SymbolIcon Pause24}" Content="停用" Command="{Binding DisableJobCommand}" ToolTip="{Binding DisableToolTip}" ToolTipService.ShowOnDisabled="True" Margin="0,0,8,6"/>
+                            <ui:Button Icon="{ui:SymbolIcon PlayCircle24}" Content="啟用" Command="{Binding EnableJobCommand}" ToolTip="{Binding EnableToolTip}" ToolTipService.ShowOnDisabled="True" Margin="0,0,8,6"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Border Width="1" Height="22" Background="{DynamicResource ControlStrokeColorDefaultBrush}" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                            <ui:Button Icon="{ui:SymbolIcon Settings24}" Content="內容" Command="{Binding EditJobCommand}" ToolTip="內容 (Enter)" Margin="0,0,8,6"/>
+                            <StackPanel x:Name="WideActions" Orientation="Horizontal">
+                                <ui:Button Icon="{ui:SymbolIcon Copy24}" Content="複製" Command="{Binding DuplicateJobCommand}" Margin="0,0,8,6"/>
+                                <ui:Button Icon="{ui:SymbolIcon DocumentText24}" Content="執行紀錄" Command="{Binding ViewLogsCommand}" Margin="0,0,8,6"/>
+                                <ui:Button Icon="{ui:SymbolIcon Delete24}" Content="刪除" Command="{Binding DeleteJobCommand}" ToolTip="刪除 (Delete)" Margin="0,0,8,6"/>
+                            </StackPanel>
+                            <ui:DropDownButton x:Name="MoreActions" Content="更多" Visibility="Collapsed" Margin="0,0,8,6">
+                                <ui:DropDownButton.Flyout>
+                                    <ContextMenu x:Name="MoreMenu">
+                                        <MenuItem Header="複製" Command="{Binding DuplicateJobCommand}"/>
+                                        <MenuItem Header="執行紀錄" Command="{Binding ViewLogsCommand}"/>
+                                        <Separator/>
+                                        <MenuItem Header="刪除" InputGestureText="Delete" Command="{Binding DeleteJobCommand}"/>
+                                    </ContextMenu>
+                                </ui:DropDownButton.Flyout>
+                            </ui:DropDownButton>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Border Width="1" Height="22" Background="{DynamicResource ControlStrokeColorDefaultBrush}" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                            <ui:DropDownButton x:Name="ImportExportDropDown" Icon="{ui:SymbolIcon ArrowSync24}" Content="匯入／匯出" Margin="0,0,8,6">
+                                <ui:DropDownButton.Flyout>
+                                    <ContextMenu x:Name="ImportExportMenu">
+                                        <MenuItem Header="匯入 JSON…" Command="{Binding ImportJobsCommand}"/>
+                                        <MenuItem Header="從 Windows 匯入…" Command="{Binding OpenWindowsImportCommand}"/>
+                                        <Separator/>
+                                        <MenuItem Header="匯出全部…" Command="{Binding ExportAllJobsCommand}"/>
+                                        <MenuItem Header="匯出選取…" Command="{Binding ExportSelectedJobCommand}"/>
+                                    </ContextMenu>
+                                </ui:DropDownButton.Flyout>
+                            </ui:DropDownButton>
+                            <ui:DropDownButton x:Name="ViewDropDown" Icon="{ui:SymbolIcon Eye24}" Content="檢視" Margin="0,0,8,6">
+                                <ui:DropDownButton.Flyout>
+                                    <ContextMenu x:Name="ViewMenu">
+                                        <MenuItem Header="執行紀錄查詢" Command="{Binding OpenExecutionHistoryCommand}"/>
+                                        <MenuItem Header="管理記錄" Command="{Binding ViewSystemLogsCommand}"/>
+                                        <MenuItem Header="時間軸" Command="{Binding OpenTimelineCommand}"/>
+                                        <MenuItem Header="系統狀態" Command="{Binding OpenSystemStatusCommand}"/>
+                                    </ContextMenu>
+                                </ui:DropDownButton.Flyout>
+                            </ui:DropDownButton>
+                        </StackPanel>
                     </WrapPanel>
 
                     <!-- Filter Bar -->

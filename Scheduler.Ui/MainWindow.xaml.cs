@@ -43,6 +43,7 @@ namespace Scheduler.Ui
             {
                 AttachMenuDataContext(ImportExportMenu, vm);
                 AttachMenuDataContext(ViewMenu, vm);
+                AttachMenuDataContext(MoreMenu, vm);
                 vm.PropertyChanged += MainViewModel_PropertyChanged;
                 vm.FocusSearchRequested += MainViewModel_FocusSearchRequested;
                 vm.RestoreMultiSelectionRequested += MainViewModel_RestoreMultiSelectionRequested;
@@ -62,6 +63,20 @@ namespace Scheduler.Ui
                     await viewModel.DisposeAsync();
                 }
             };
+        }
+
+        private double _wideActionsWidth;
+
+        private void ActionBar_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (WideActions.Visibility == Visibility.Visible)
+                _wideActionsWidth = WideActions.DesiredSize.Width;
+
+            var fullWidth = ActionBar.Children.OfType<FrameworkElement>().Sum(group => group.DesiredSize.Width)
+                - MoreActions.DesiredSize.Width - WideActions.DesiredSize.Width + _wideActionsWidth;
+            bool compact = e.NewSize.Width < Math.Ceiling(fullWidth);
+            WideActions.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+            MoreActions.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private static void AttachMenuDataContext(ContextMenu menu, object dataContext)
