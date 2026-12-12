@@ -80,7 +80,7 @@ public class JobsController : ControllerBase
         [FromQuery] string? mode = "overwrite",
         [FromQuery] bool dryRun = false)
     {
-        if (package.Jobs.Count == 0)
+        if (package.Jobs is not { Count: > 0 })
         {
             return BadRequest("匯入檔案沒有任何排程。");
         }
@@ -98,9 +98,10 @@ public class JobsController : ControllerBase
 
         foreach (var job in package.Jobs)
         {
-            string jobKeyText = $"{job.JobGroup}/{job.JobName}";
+            string jobKeyText = $"{job?.JobGroup}/{job?.JobName}";
             try
             {
+                if (job == null) throw new ArgumentException("排程資料不可空白。");
                 ValidateScheduleRequest(job);
                 var jobKey = new JobKey(job.JobName, job.JobGroup);
                 bool exists = await scheduler.CheckExists(jobKey);

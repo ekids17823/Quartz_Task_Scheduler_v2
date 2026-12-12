@@ -10,6 +10,7 @@ public static class TriggerValidationHelper
 
     public static void ValidateTrigger(TriggerDto trigger)
     {
+        if (trigger == null) throw new ArgumentException("觸發器資料不可空白。");
         if (string.IsNullOrWhiteSpace(trigger.TriggerName))
         {
             throw new ArgumentException("觸發器名稱不可空白。");

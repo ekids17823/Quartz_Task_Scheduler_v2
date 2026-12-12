@@ -32,7 +32,11 @@ public partial class JsonImportItemViewModel : ObservableObject
     public JsonImportItemViewModel(JobExportItem item)
     {
         Item = item;
-        if (item.Triggers == null || item.Triggers.Count == 0)
+        if (item.Triggers == null || item.Triggers.Any(t => t == null))
+        {
+            TriggerSummary = "觸發器資料不可空白。";
+        }
+        else if (item.Triggers.Count == 0)
         {
             TriggerSummary = "無排程 (僅手動)";
         }
@@ -135,9 +139,9 @@ public partial class JsonImportViewModel : ObservableObject
         _package = package ?? new JobExportPackage();
         _apiService = apiService ?? new SchedulerApiService();
 
-        foreach (var job in _package.Jobs)
+        foreach (var job in _package.Jobs ?? [])
         {
-            var row = new JsonImportItemViewModel(job);
+            var row = new JsonImportItemViewModel(job ?? new JobExportItem { JobName = "", FileName = "" });
             row.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(row.IsSelected)) UpdateCounts();

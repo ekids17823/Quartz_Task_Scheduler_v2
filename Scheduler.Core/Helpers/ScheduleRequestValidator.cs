@@ -63,6 +63,7 @@ public static class ScheduleRequestValidator
             throw new ArgumentException(exitCodeError);
         }
 
+        if (request.Triggers == null) throw new ArgumentException("缺少觸發器清單。");
         foreach (var trigger in request.Triggers)
         {
             TriggerValidationHelper.ValidateTrigger(trigger);

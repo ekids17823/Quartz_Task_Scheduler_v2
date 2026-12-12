@@ -1111,6 +1111,39 @@ public class JobsApiIntegrationTests
         return null;
     }
 
+    [Fact]
+    public async Task b3a_NullBatchItemsFailIndividually()
+    {
+        var package = new JobExportPackage
+        {
+            Jobs = { null!, new JobExportItem { JobName = "Valid", JobGroup = "B3", FileName = "cmd.exe" } }
+        };
+        var response = await _client.PostAsJsonAsync("/api/jobs/import?dryRun=true", package);
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<JobImportResult>();
+        Assert.Equal(1, result!.ImportedCount);
+        Assert.Equal(1, result.FailedCount);
+        Assert.Equal(2, result.Details.Count);
+    }
+
+    [Fact]
+    public async Task b3a_NullTriggerReturnsBadRequest()
+    {
+        var req = CreateIntervalRequest("NullTrigger");
+        req.Triggers.Add(null!);
+        var response = await _client.PostAsJsonAsync("/api/jobs", req);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task b3a_NullWindowsXmlItemReturnsIndividualResult()
+    {
+        var response = await _client.PostAsJsonAsync("/api/windows-tasks/convert", new object?[] { null });
+        response.EnsureSuccessStatusCode();
+        var results = await response.Content.ReadFromJsonAsync<List<WindowsTaskConversion>>();
+        Assert.Equal("Unsupported", Assert.Single(results!).Status);
+    }
+
     private static ScheduleRequest CreateIntervalRequest(string jobName)
     {
         return new ScheduleRequest

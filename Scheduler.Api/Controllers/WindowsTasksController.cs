@@ -44,6 +44,7 @@ public sealed class WindowsTasksController : ControllerBase
 
         foreach (var item in items)
         {
+            if (item == null) continue;
             var xmlBytes = Encoding.UTF8.GetByteCount(item.Xml ?? string.Empty);
             if (xmlBytes > MaxXmlBytes)
             {
@@ -51,7 +52,9 @@ public sealed class WindowsTasksController : ControllerBase
             }
         }
 
-        var results = items.Select(item => ConvertAndValidate(item.Path, item.Xml)).ToList();
+        var results = items.Select(item => item == null
+            ? new WindowsTaskConversion { Status = "Unsupported", Notes = { "工作資料不可空白。" } }
+            : ConvertAndValidate(item.Path, item.Xml)).ToList();
         return Ok(results);
     }
 

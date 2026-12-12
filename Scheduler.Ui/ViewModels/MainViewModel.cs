@@ -1291,7 +1291,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
             var json = await System.IO.File.ReadAllTextAsync(dialog.FileName);
             var package = JsonSerializer.Deserialize<JobExportPackage>(json, ExportJsonOptions);
-            if (package == null || package.Jobs.Count == 0)
+            if (package?.Jobs is not { Count: > 0 })
             {
                 System.Windows.MessageBox.Show("匯入檔案沒有任何排程。", "匯入失敗");
                 return;
