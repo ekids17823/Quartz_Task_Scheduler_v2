@@ -1249,23 +1249,16 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             await LoadJobsAsync();
 
             var detailLines = result.Details
-                .Take(15)
                 .Select(d => string.IsNullOrWhiteSpace(d.Message)
-                    ? $"• {d.JobKey}：{d.Action}"
-                    : $"• {d.JobKey}：{d.Action}（{d.Message}）")
+                    ? $"{d.JobKey}：{d.Action}"
+                    : $"{d.JobKey}：{d.Action}（{d.Message}）")
                 .ToList();
-            if (result.Details.Count > 15)
-            {
-                detailLines.Add($"…另有 {result.Details.Count - 15} 筆");
-            }
 
             var message = $"匯入完成：成功 {result.ImportedCount} 筆、略過 {result.SkippedCount} 筆、失敗 {result.FailedCount} 筆。";
-            if (detailLines.Count > 0)
+            new BatchResultWindow("匯入完成", message, detailLines)
             {
-                message += $"{Environment.NewLine}{Environment.NewLine}{string.Join(Environment.NewLine, detailLines)}";
-            }
-
-            System.Windows.MessageBox.Show(message, "匯入完成");
+                Owner = System.Windows.Application.Current?.MainWindow
+            }.ShowDialog();
         }
         catch (Exception ex)
         {
