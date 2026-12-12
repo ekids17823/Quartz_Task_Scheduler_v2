@@ -1112,6 +1112,17 @@ public class JobsApiIntegrationTests
     }
 
     [Fact]
+    public async Task b3b_ConcurrentDeletesOnlyReportOneSuccess()
+    {
+        var req = CreateIntervalRequest("ConcurrentDelete");
+        (await _client.PostAsJsonAsync("/api/jobs", req)).EnsureSuccessStatusCode();
+        var url = $"/api/jobs/{req.JobGroup}/{req.JobName}";
+        var responses = await Task.WhenAll(Enumerable.Range(0, 12).Select(_ => _client.DeleteAsync(url)));
+        Assert.Single(responses, r => r.IsSuccessStatusCode);
+        Assert.Equal(11, responses.Count(r => r.StatusCode == HttpStatusCode.NotFound));
+    }
+
+    [Fact]
     public async Task b3a_NullBatchItemsFailIndividually()
     {
         var package = new JobExportPackage

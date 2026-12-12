@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Quartz;
 using Scheduler.Api.Services;
 using Scheduler.Core.Jobs;
@@ -14,8 +15,25 @@ namespace Scheduler.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class JobsController : ControllerBase
+public class JobsController : ControllerBase, IAsyncActionFilter
 {
+    // Keep checks, Quartz writes and audit updates together across concurrent API requests.
+    private static readonly SemaphoreSlim MutationGate = new(1, 1);
+
+    async Task IAsyncActionFilter.OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
+    {
+        var request = context.HttpContext.Request;
+        if (HttpMethods.IsGet(request.Method) || context.ActionDescriptor.RouteValues["action"] == nameof(InterruptJob))
+        {
+            await next();
+            return;
+        }
+
+        await MutationGate.WaitAsync(request.HttpContext.RequestAborted);
+        try { await next(); }
+        finally { MutationGate.Release(); }
+    }
+
     private readonly ISchedulerFactory _schedulerFactory;
     private readonly ITriggerFactory _triggerFactory;
     private readonly IAuditLogService _auditLogService;
@@ -455,8 +473,7 @@ public class JobsController : ControllerBase
     {
         var scheduler = await _schedulerFactory.GetScheduler();
         var jobKey = new JobKey(name, group);
-        if (!await scheduler.CheckExists(jobKey)) return NotFound();
-        await scheduler.DeleteJob(jobKey);
+        if (!await scheduler.DeleteJob(jobKey)) return NotFound();
         await _jobExecutionLogService.DeleteSummaryAsync(group, name);
         await _auditLogService.SaveAsync(SchedulerEventIds.JobDeleted, name, group, "刪除了排程任務。");
         return Ok(new { Message = "排程刪除成功" });
