@@ -147,6 +147,6 @@
 |4|U-16 執行紀錄查詢合併按鈕|完成 `fa2f024`|`u16_SearchShortcutsShareQueryAndPaging_OnSta`||
 |4|U-17 管理記錄標題與選取|完成 `0f56863`|`u17_AuditDetailsFollowUniqueIdAcrossRefresh_OnSta`|完整 dotnet test：340 通過、0 失敗、0 略過。隔離耐久測試（50 排程 × 每 10 秒 × 10 分鐘）：第 2～10 分鐘私有記憶體 81.2 → 85.0 MB（+3.8 MB），Handle 719、705、690、649、810，無持續成長，database is locked 0 次，抽查 Trial1 事件 201 共 62 筆。|
 |5|U-19 系統狀態動作按鈕|完成 `786a28a`|`u19_StatusActionsStayWithSectionHeadings_OnSta`||
-|5|U-20 Windows 匯入主次按鈕|進行中|||
-|5|U-21 批次結果分組|未開始|||
+|5|U-20 Windows 匯入主次按鈕|完成 `720113b`|`u20_XmlPreviewChangesPrimaryActionUntilSourceChanges_OnSta`||
+|5|U-21 批次結果分組|進行中|||
 |6|文件：docs/01、docs/09（新增本輪章節）、USER_MANUAL.md 依實際畫面更新；不修改 docs/10 簡報|未開始|||
