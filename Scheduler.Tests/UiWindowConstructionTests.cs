@@ -21,6 +21,38 @@ namespace Scheduler.Tests;
 public sealed partial class UiWindowConstructionTests
 {
     [Fact]
+    public void s10_NineResults_OnSta() => RunOnSta(() =>
+    {
+        using var api = new SchedulerApiService("http://127.0.0.1:1/");
+        var lines = Enumerable.Range(1, 9).Select(i => (i == 1 ? "略過（已存在）\n" : "") + $"財務.報表{i}").ToArray();
+        var win = new BatchResultWindow("結果", "略過 9 筆", lines, api);
+        try
+        {
+            win.Show();
+            win.UpdateLayout();
+            var scroll = FindVisualChildren<ScrollViewer>(win.ResultList).First();
+            Assert.Equal(0, scroll.ScrollableHeight);
+            var boxes = FindVisualChildren<TextBox>(win.ResultList).ToArray();
+            Assert.Equal(9, boxes.Length);
+            Assert.True(boxes[0].ActualHeight > boxes[1].ActualHeight);
+            Assert.True(boxes.Last().TranslatePoint(default, win.ResultList).Y + boxes.Last().ActualHeight <= win.ResultList.ActualHeight);
+            boxes.Last().SelectAll();
+            Assert.Equal(lines.Last(), boxes.Last().SelectedText);
+            win.Hide();
+            bool closedByEscape = false;
+            win.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
+            {
+                AccessKeyManager.ProcessKey(PresentationSource.FromVisual(win), "\x1b", false);
+                closedByEscape = !win.IsVisible;
+                if (!closedByEscape) win.Close();
+            });
+            win.ShowDialog();
+            Assert.True(closedByEscape);
+        }
+        finally { win.Close(); }
+    });
+
+    [Fact]
     public void s9_CustomDates_OnSta() => RunOnSta(() =>
     {
         var dir = Directory.CreateTempSubdirectory();

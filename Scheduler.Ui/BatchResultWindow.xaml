@@ -15,9 +15,17 @@
                    FontWeight="SemiBold" TextWrapping="Wrap"/>
         <ListBox x:Name="ResultList" Grid.Row="1" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                  HorizontalContentAlignment="Stretch" VirtualizingPanel.VirtualizationMode="Recycling">
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                    <Setter Property="Padding" Value="4,0"/>
+                    <Setter Property="Margin" Value="0"/>
+                    <Setter Property="MinHeight" Value="30"/>
+                </Style>
+            </ListBox.ItemContainerStyle>
             <ListBox.ItemTemplate>
                 <DataTemplate>
-                    <TextBox Text="{Binding Mode=OneWay}" TextWrapping="Wrap" Margin="4" Padding="0"
+                    <TextBox Text="{Binding Mode=OneWay}" TextWrapping="Wrap" Margin="0" Padding="0" MinHeight="0" VerticalContentAlignment="Center"
                              IsReadOnly="True" BorderThickness="0" Background="Transparent"
                              HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled"/>
                 </DataTemplate>
