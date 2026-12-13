@@ -171,6 +171,7 @@ public sealed partial class UiWindowConstructionTests
         internal MainViewModel Model { get; set; } = null!;
         internal int Errors;
         internal int StopLogs;
+        internal int ExpectedErrors;
         internal int ExpectedJobs { get; private set; } = 50;
         internal int Locks;
         private bool _running;
@@ -234,6 +235,9 @@ public sealed partial class UiWindowConstructionTests
                 line.Contains("SQLITE_BUSY") || line.Contains("SQLITE_LOCKED")) Interlocked.Increment(ref Locks);
             if (line.Contains("ActionStopped(328) Job=B6/") && line.Contains(" Error="))
                 Interlocked.Increment(ref StopLogs);
+            if (line.Contains("ActionStopped(328) Job=D3/Timeout Error=") ||
+                line.Contains("ActionFailed(203) Job=D3/Failure Error="))
+                Interlocked.Increment(ref ExpectedErrors);
             if (line.StartsWith("fail:") || line.StartsWith("crit:") || line.Contains("Exception"))
                 Interlocked.Increment(ref Errors);
         }
