@@ -36,6 +36,7 @@ param(
     [string]$UsageFile,
     [string]$LogDir = (Join-Path $env:LOCALAPPDATA "QuartzTaskScheduler\codex-loop")
 )
+$ProgressPath = if ([IO.Path]::IsPathRooted($ProgressFile)) { $ProgressFile } else { Join-Path $RepoDir $ProgressFile }
 
 $ErrorActionPreference = "Stop"
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
@@ -87,7 +88,7 @@ function Get-Usage {
 }
 
 function Get-State {
-    $path = Join-Path $RepoDir $ProgressFile
+    $path = $ProgressPath
     $line = Select-String -Path $path -Pattern '^整體狀態：(.+)$' | Select-Object -First 1
     if ($line) { return $line.Matches[0].Groups[1].Value.Trim() }
     return "（找不到整體狀態）"
@@ -172,14 +173,14 @@ try {
         }
 
         $headBefore = (git -C $RepoDir rev-parse HEAD).Trim()
-        $progressBefore = Get-Content -Raw -Encoding utf8 (Join-Path $RepoDir $ProgressFile)
+        $progressBefore = Get-Content -Raw -Encoding utf8 ($ProgressPath)
         $runEffort = Get-RunEffort
         $runArgs = $codexArgs + @("-c", "model_reasoning_effort=$runEffort", "-")
         Write-Log "第 $run 次執行 codex（目前狀態：$state，推理強度：$runEffort）"
         $output = $prompt | & $CodexCommand @runArgs 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $logFile -Append
         $exitCode = $LASTEXITCODE
         $headAfter = (git -C $RepoDir rev-parse HEAD).Trim()
-        $progressAfter = Get-Content -Raw -Encoding utf8 (Join-Path $RepoDir $ProgressFile)
+        $progressAfter = Get-Content -Raw -Encoding utf8 ($ProgressPath)
         $progressed = ($headAfter -ne $headBefore) -or ($progressAfter -ne $progressBefore)
         Write-Log "第 $run 次結束：結束代碼 $exitCode，HEAD $($headBefore.Substring(0,7)) → $($headAfter.Substring(0,7))"
 
