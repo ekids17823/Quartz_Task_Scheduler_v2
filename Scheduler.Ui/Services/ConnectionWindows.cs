@@ -69,6 +69,10 @@ internal sealed class ConnectionWindows
         }
     }
 
+    // A connection handed over by another process opens offset from the window in use, like the connection menu.
+    internal MainWindow OpenForwarded(string url) =>
+        Open(url, _open.Values.FirstOrDefault(w => w.IsActive) ?? _open.Values.LastOrDefault());
+
     internal MainWindow Open(string url, MainWindow? source = null, InstanceInfo? verified = null)
     {
         url = Normalize(url) ?? throw new ArgumentException("網址格式不正確。");

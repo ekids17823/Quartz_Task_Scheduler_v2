@@ -41,6 +41,34 @@ public sealed partial class UiWindowConstructionTests
     });
 
     [Fact]
+    public Task d4a_ForwardedWindowIsOffset_OnSta() => RunOnStaAsync(() =>
+    {
+        var root = Directory.CreateTempSubdirectory();
+        var registry = new ConnectionWindows(new UiSettingsStore(Path.Combine(root.FullName,"ui-settings.json")));
+        var first = registry.Open("http://127.0.0.1:1/");
+        MainWindow? second = null;
+        try
+        {
+            first.WindowState = WindowState.Normal;
+            first.Left = 100;
+            first.Top = 100;
+            second = registry.OpenForwarded("http://127.0.0.1:2/");
+            Assert.NotSame(first, second);
+            var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(first);
+            Assert.Equal(first.Left + 30 / dpi.DpiScaleX, second.Left, 3);
+            Assert.Equal(first.Top + 30 / dpi.DpiScaleY, second.Top, 3);
+            Assert.Same(first, registry.OpenForwarded("http://127.0.0.1:1/"));
+        }
+        finally
+        {
+            second?.Close();
+            first.Close();
+            root.Delete(true);
+        }
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public async Task d2_NoResponseFallsBack()
     {
         string name = "QuartzTest-" + Guid.NewGuid();

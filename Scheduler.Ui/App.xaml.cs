@@ -98,7 +98,7 @@ public partial class App : Application
                 Shutdown();
             };
             Connections.Open(address);
-            if (_handoff.IsPrimary) _handoff.Listen(Dispatcher, url => Connections.Open(url));
+            if (_handoff.IsPrimary) _handoff.Listen(Dispatcher, url => Connections.OpenForwarded(url));
         }
         catch (Exception ex)
         {
