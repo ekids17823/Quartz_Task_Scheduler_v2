@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Threading;
@@ -65,7 +65,9 @@ public partial class App : Application
             ApplyTheme(theme);
     }
 
-    protected override void OnStartup(StartupEventArgs e)
+    private UiHandoff? _handoff;
+
+    protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         DispatcherUnhandledException += OnDispatcherUnhandledException;
@@ -73,11 +75,30 @@ public partial class App : Application
 
         try
         {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var address = ConnectionWindows.FromArguments(e.Args) ?? Connections.DefaultUrl;
+            _handoff = new UiHandoff();
+            if (!_handoff.IsPrimary)
+            {
+                if (await _handoff.ForwardAsync(address))
+                {
+                    Shutdown();
+                    return;
+                }
+                // The last window may have closed during handoff. Take over if the name is free.
+                _handoff.Dispose();
+                _handoff = new UiHandoff();
+            }
+
             SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
             SyncSystemTheme(ReadSystemTheme());
-            ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            Connections.LastClosed += () => Shutdown();
-            Connections.Open(ConnectionWindows.FromArguments(e.Args) ?? Connections.DefaultUrl);
+            Connections.LastClosed += () =>
+            {
+                _handoff.Dispose();
+                Shutdown();
+            };
+            Connections.Open(address);
+            if (_handoff.IsPrimary) _handoff.Listen(Dispatcher, url => Connections.Open(url));
         }
         catch (Exception ex)
         {
@@ -88,6 +109,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _handoff?.Dispose();
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         base.OnExit(e);
     }
