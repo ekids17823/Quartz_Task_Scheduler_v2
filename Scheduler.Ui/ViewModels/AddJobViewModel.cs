@@ -67,7 +67,6 @@ public partial class AddJobViewModel : ObservableObject
     private string _initialFormSnapshot = string.Empty;
     private string _originalJobGroup = string.Empty;
     private string _originalJobName = string.Empty;
-    private bool _suppressAdvancedPrefSave;
     private bool _suppressTemplatePrompt;
     private long? _pendingTargetLogId;
     private bool _selectLatestExecutionResult;
@@ -158,32 +157,32 @@ public partial class AddJobViewModel : ObservableObject
         HandleActionTemplateSelected(kind);
     }
 
+    /// <summary>
+    /// 核心 A：排程編輯視窗不再隱藏「設定」分頁區塊，永遠為顯示狀態（與觸發程序視窗進階開關分離）。
+    /// </summary>
     [ObservableProperty]
-    private bool _showAdvancedSettings;
-
-    partial void OnShowAdvancedSettingsChanged(bool value)
-    {
-        if (!_suppressAdvancedPrefSave)
-        {
-            _settingsStore.Update(data => data.ShowAdvancedSettings = value);
-        }
-    }
+    private bool _showAdvancedSettings = true;
 
     public bool CanBrowseLocalFiles => _apiService.IsLocalApi;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsHistoryTabSelected))]
     [NotifyPropertyChangedFor(nameof(ShowSaveCancelButtons))]
+    [NotifyPropertyChangedFor(nameof(ShowHistoryCloseOnlyButton))]
     private int _selectedTabIndex;
 
+    [RelayCommand]
+    private void NavigateToGeneralTab() => SelectedTabIndex = 0;
+
     public bool IsHistoryTabSelected => ShowHistoryTab && SelectedTabIndex == 4;
-    public bool ShowSaveCancelButtons => !IsHistoryTabSelected;
+    public bool ShowSaveCancelButtons => !IsHistoryTabSelected || HasUnsavedChanges;
+    public bool ShowHistoryCloseOnlyButton => IsHistoryTabSelected && !HasUnsavedChanges;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsCreationMode), nameof(PrimaryActionText))]
     [NotifyPropertyChangedFor(nameof(CanEditIdentity))]
     [NotifyPropertyChangedFor(nameof(WindowTitle), nameof(EndpointWindowTitle))]
-    [NotifyPropertyChangedFor(nameof(ShowHistoryTab), nameof(IsHistoryTabSelected), nameof(ShowSaveCancelButtons))]
+    [NotifyPropertyChangedFor(nameof(ShowHistoryTab), nameof(IsHistoryTabSelected), nameof(ShowSaveCancelButtons), nameof(ShowHistoryCloseOnlyButton))]
     private bool _isEditMode;
     private string _historyGroup = string.Empty;
     private string _historyName = string.Empty;
@@ -263,7 +262,13 @@ public partial class AddJobViewModel : ObservableObject
     private string _selectedConcurrency = "不要啟動新執行個體";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowHiddenOutputHint))]
     private bool _isHidden = false;
+
+    /// <summary>
+    /// #08：僅在勾選「隱藏目標程式視窗」時才擷取標準輸出與錯誤，未勾選時顯示行內引導提示。
+    /// </summary>
+    public bool ShowHiddenOutputHint => !IsHidden;
 
     [ObservableProperty]
     private int _maxOutputKB = 16;
@@ -300,6 +305,23 @@ public partial class AddJobViewModel : ObservableObject
     [ObservableProperty]
     private bool _hasSelectedOutput;
 
+    [ObservableProperty]
+    private string _selectedLogOutputError = string.Empty;
+
+    [ObservableProperty]
+    private string _logsStatusText = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasLogsError;
+
+    [ObservableProperty]
+    private string _logsErrorText = string.Empty;
+
+    [ObservableProperty]
+    private bool _isLogsEmpty;
+
+    private DateTime? _lastLogsSuccessTime;
+
     public ObservableCollection<TriggerDto> Triggers { get; } = new();
     public ObservableCollection<JobLogEntryViewModel> Logs { get; } = new();
 
@@ -315,18 +337,12 @@ public partial class AddJobViewModel : ObservableObject
         _apiService = apiService ?? new SchedulerApiService();
         _settingsStore = settingsStore ?? UiSettingsStore.Default;
 
-        SetShowAdvancedSettingsSilent(_settingsStore.Load().ShowAdvancedSettings);
-
         if (existingJob != null)
         {
             IsEditMode = true;
             _historyGroup = _originalJobGroup = existingJob.JobGroup;
             _historyName = _originalJobName = existingJob.JobName;
             CopyFromJobItem(existingJob, generateNewTriggerNames: false);
-            if (HasNonDefaultAdvancedSettings())
-            {
-                SetShowAdvancedSettingsSilent(true);
-            }
             _ = LoadLogsAsync();
         }
         else
@@ -335,19 +351,54 @@ public partial class AddJobViewModel : ObservableObject
         }
 
         MarkCleanSnapshot();
+        HookDirtyStateNotifications();
+    }
+
+    private static readonly HashSet<string> FormDirtyPropertyNames = new(StringComparer.Ordinal)
+    {
+        nameof(JobName),
+        nameof(JobGroup),
+        nameof(Description),
+        nameof(FileName),
+        nameof(Arguments),
+        nameof(WorkingDirectory),
+        nameof(HasMaxRunTime),
+        nameof(MaxRunTimeValue),
+        nameof(MaxRunTimeUnitIndex),
+        nameof(MisfireActionFireAndProceed),
+        nameof(MisfireGraceMinutes),
+        nameof(RetryCount),
+        nameof(RetryDelaySeconds),
+        nameof(SelectedConcurrency),
+        nameof(IsHidden),
+        nameof(MaxOutputKB),
+        nameof(OutputEncoding),
+        nameof(SuccessExitCodes),
+        nameof(Author)
+    };
+
+    private void HookDirtyStateNotifications()
+    {
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != null && FormDirtyPropertyNames.Contains(e.PropertyName))
+            {
+                NotifyDirtyStateChanged();
+            }
+        };
+        Triggers.CollectionChanged += (_, _) => NotifyDirtyStateChanged();
+    }
+
+    private void NotifyDirtyStateChanged()
+    {
+        OnPropertyChanged(nameof(HasUnsavedChanges));
+        OnPropertyChanged(nameof(ShowSaveCancelButtons));
+        OnPropertyChanged(nameof(ShowHistoryCloseOnlyButton));
     }
 
     private void SetShowAdvancedSettingsSilent(bool value)
     {
-        _suppressAdvancedPrefSave = true;
-        try
-        {
-            ShowAdvancedSettings = value;
-        }
-        finally
-        {
-            _suppressAdvancedPrefSave = false;
-        }
+        ShowAdvancedSettings = value;
     }
 
     public bool HasNonDefaultAdvancedSettings()
@@ -389,6 +440,7 @@ public partial class AddJobViewModel : ObservableObject
     public void MarkCleanSnapshot()
     {
         _initialFormSnapshot = JsonSerializer.Serialize(BuildScheduleRequest());
+        NotifyDirtyStateChanged();
     }
 
     public bool HasUnsavedChanges =>
@@ -435,10 +487,6 @@ public partial class AddJobViewModel : ObservableObject
         };
         vm.CopyFromJobItem(source, generateNewTriggerNames: true);
         vm.JobName = suggestedName;
-        if (vm.HasNonDefaultAdvancedSettings())
-        {
-            vm.SetShowAdvancedSettingsSilent(true);
-        }
         vm.MarkCleanSnapshot();
         return vm;
     }
@@ -483,10 +531,6 @@ public partial class AddJobViewModel : ObservableObject
         });
 
         vm.CopyFromJobItem(tempItem, generateNewTriggerNames: false);
-        if (vm.HasNonDefaultAdvancedSettings())
-        {
-            vm.SetShowAdvancedSettingsSilent(true);
-        }
         vm.MarkCleanSnapshot();
         return vm;
     }
@@ -554,10 +598,17 @@ public partial class AddJobViewModel : ObservableObject
         _ = LoadSelectedLogOutputAsync(value);
     }
 
+    [RelayCommand]
+    private async Task RetryLoadSelectedLogOutputAsync()
+    {
+        await LoadSelectedLogOutputAsync(SelectedLog);
+    }
+
     private async Task LoadSelectedLogOutputAsync(JobLogEntryViewModel? entry)
     {
         SelectedStdOut = string.Empty;
         SelectedStdErr = string.Empty;
+        SelectedLogOutputError = string.Empty;
         HasSelectedOutput = false;
 
         if (!ShowHistoryTab || entry == null || !entry.Original.HasOutput)
@@ -565,16 +616,28 @@ public partial class AddJobViewModel : ObservableObject
             return;
         }
 
-        var output = await _apiService.GetJobLogOutputAsync(_historyGroup, _historyName, entry.Original.Id);
-        if (!ReferenceEquals(SelectedLog, entry) || output == null)
+        try
         {
-            return;
-        }
+            var output = await _apiService.GetJobLogOutputStrictAsync(_historyGroup, _historyName, entry.Original.Id);
+            if (!ReferenceEquals(SelectedLog, entry))
+            {
+                return;
+            }
 
-        SelectedStdOut = output.StdOut ?? string.Empty;
-        SelectedStdErr = output.StdErr ?? string.Empty;
-        HasSelectedOutput = !string.IsNullOrEmpty(SelectedStdOut) || !string.IsNullOrEmpty(SelectedStdErr);
-        RequestScrollHistoryOutputToTop?.Invoke();
+            SelectedStdOut = output.StdOut ?? string.Empty;
+            SelectedStdErr = output.StdErr ?? string.Empty;
+            HasSelectedOutput = !string.IsNullOrEmpty(SelectedStdOut) || !string.IsNullOrEmpty(SelectedStdErr);
+            RequestScrollHistoryOutputToTop?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            if (!ReferenceEquals(SelectedLog, entry))
+            {
+                return;
+            }
+
+            SelectedLogOutputError = $"無法取得標準輸出，請重試（{ex.Message}）";
+        }
     }
 
     [RelayCommand]
@@ -590,6 +653,11 @@ public partial class AddJobViewModel : ObservableObject
         if (!ShowHistoryTab) return;
 
         int requestVersion = ++_loadLogsVersion;
+        LogsStatusText = "正在讀取執行紀錄…";
+        HasLogsError = false;
+        LogsErrorText = string.Empty;
+        IsLogsEmpty = false;
+
         try
         {
             var (fromUtc, toUtc) = LogTimeRangeHelper.ResolvePresetRange(SelectedLogTimeRange);
@@ -617,12 +685,16 @@ public partial class AddJobViewModel : ObservableObject
                 return;
             }
 
+            _lastLogsSuccessTime = DateTime.Now;
             var selectedId = SelectedLog?.Original.Id;
             Logs.Clear();
             foreach (var l in rawLogs) Logs.Add(new JobLogEntryViewModel(l));
             SelectedStdOut = string.Empty;
             SelectedStdErr = string.Empty;
+            SelectedLogOutputError = string.Empty;
             HasSelectedOutput = false;
+            IsLogsEmpty = Logs.Count == 0;
+            LogsStatusText = Logs.Count == 0 ? "此期間沒有執行紀錄" : $"已更新（{_lastLogsSuccessTime:HH:mm:ss}）";
 
             SelectedLog = Logs.FirstOrDefault(row => row.Original.Id == selectedId);
             if (_pendingTargetLogId.HasValue)
@@ -647,8 +719,20 @@ public partial class AddJobViewModel : ObservableObject
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
+            if (requestVersion != _loadLogsVersion)
+            {
+                return;
+            }
+
+            var lastTimeHint = _lastLogsSuccessTime.HasValue
+                ? $"最後成功更新：{_lastLogsSuccessTime.Value:HH:mm:ss}｜"
+                : string.Empty;
+            LogsStatusText = "讀取失敗";
+            LogsErrorText = $"{lastTimeHint}無法連線至 API，請重新整理（{ex.Message}）";
+            HasLogsError = true;
+            IsLogsEmpty = false;
         }
     }
 
@@ -934,29 +1018,43 @@ public partial class AddJobViewModel : ObservableObject
         await TrySaveAsync(window);
     }
 
+    internal Action<string>? ShowMessageHandler { get; set; }
+
+    private void NotifyMessage(string message)
+    {
+        if (ShowMessageHandler != null)
+        {
+            ShowMessageHandler(message);
+        }
+        else
+        {
+            MessageBox.Show(message);
+        }
+    }
+
     public async Task<bool> TrySaveAsync(Window? window)
     {
         if (string.IsNullOrWhiteSpace(JobName))
         {
-            MessageBox.Show("任務名稱為必填欄位。");
+            NotifyMessage("任務名稱為必填欄位。");
             return false;
         }
 
         if (string.IsNullOrWhiteSpace(JobGroup))
         {
-            MessageBox.Show("任務群組為必填欄位。");
+            NotifyMessage("任務群組為必填欄位。");
             return false;
         }
 
         if (SystemJobs.IsSystemGroup(JobGroup))
         {
-            MessageBox.Show("群組名稱 System 為系統保留。");
+            NotifyMessage("群組名稱 System 為系統保留。");
             return false;
         }
 
         if (string.IsNullOrWhiteSpace(FileName))
         {
-            MessageBox.Show("執行檔路徑為必填欄位。");
+            NotifyMessage("執行檔路徑為必填欄位。");
             return false;
         }
 
@@ -968,54 +1066,104 @@ public partial class AddJobViewModel : ObservableObject
         }
         catch (System.ArgumentException ex)
         {
-            MessageBox.Show(ex.Message);
+            NotifyMessage(ex.Message);
             return false;
         }
 
         if (IsImportPreviewMode)
         {
             ResultRequest = request;
-            if (window != null)
-            {
-                window.DialogResult = true;
-                window.Close();
-            }
+            CloseWindowAsSaved(window);
             return true;
         }
 
         try
         {
-            if (IsEditMode && !IsImportPreviewMode
-                && (!string.Equals(JobName.Trim(), _originalJobName, StringComparison.Ordinal)
-                    || !string.Equals(JobGroup.Trim(), _originalJobGroup, StringComparison.Ordinal)))
+            string targetName = request.JobName.Trim();
+            string targetGroup = request.JobGroup.Trim();
+            request.JobName = targetName;
+            request.JobGroup = targetGroup;
+
+            bool needsRename = IsEditMode && !IsImportPreviewMode
+                && (!string.Equals(targetName, _originalJobName, StringComparison.Ordinal)
+                    || !string.Equals(targetGroup, _originalJobGroup, StringComparison.Ordinal));
+
+            if (needsRename)
             {
-                await _apiService.RenameJobAsync(_originalJobGroup, _originalJobName, JobGroup.Trim(), JobName.Trim());
-                _originalJobGroup = JobGroup.Trim();
-                _originalJobName = JobName.Trim();
+                bool sameCaseInsensitiveKey =
+                    string.Equals(targetGroup, _originalJobGroup, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(targetName, _originalJobName, StringComparison.OrdinalIgnoreCase);
+
+                if (!sameCaseInsensitiveKey)
+                {
+                    var existingJobs = await _apiService.GetAllJobsAsync();
+                    if (existingJobs.Any(j =>
+                            string.Equals(j.JobGroup, targetGroup, StringComparison.OrdinalIgnoreCase) &&
+                            string.Equals(j.JobName, targetName, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        NotifyMessage($"目標排程「{targetGroup}.{targetName}」已存在，請使用其他名稱。");
+                        return false;
+                    }
+                }
+
+                // 先以原名稱更新排程內容，避免改名成功但內容更新失敗導致「名改內容未改」
+                var originalKeyRequest = BuildScheduleRequest();
+                originalKeyRequest.JobGroup = _originalJobGroup;
+                originalKeyRequest.JobName = _originalJobName;
+                await _apiService.CreateJobAsync(originalKeyRequest, isCreateMode: false);
+
+                try
+                {
+                    await _apiService.RenameJobAsync(_originalJobGroup, _originalJobName, targetGroup, targetName);
+                }
+                catch (Exception renameEx)
+                {
+                    NotifyMessage($"內容已更新，但名稱變更失敗：{renameEx.Message}");
+                    return false;
+                }
+
+                _originalJobGroup = targetGroup;
+                _originalJobName = targetName;
+            }
+            else
+            {
+                await _apiService.CreateJobAsync(request, IsCreationMode);
             }
 
-            request.JobName = request.JobName.Trim();
-            request.JobGroup = request.JobGroup.Trim();
-            await _apiService.CreateJobAsync(request, IsCreationMode);
             if (IsEditMode)
             {
-                _historyGroup = request.JobGroup;
-                _historyName = request.JobName;
+                _historyGroup = targetGroup;
+                _historyName = targetName;
             }
             ResultRequest = request;
             MarkCleanSnapshot();
-            if (window != null)
-            {
-                window.DialogResult = true;
-                window.Close();
-            }
+            CloseWindowAsSaved(window);
             return true;
         }
         catch (System.Exception ex)
         {
-            MessageBox.Show($"建立/更新失敗: {ex.Message}");
+            NotifyMessage($"建立/更新失敗: {ex.Message}");
             return false;
         }
+    }
+
+    private static void CloseWindowAsSaved(Window? window)
+    {
+        if (window == null)
+        {
+            return;
+        }
+
+        if (window is AddJobWindow addWin)
+        {
+            addWin.MarkSavedAndClosing();
+        }
+
+        if (System.Windows.Interop.ComponentDispatcher.IsThreadModal)
+        {
+            window.DialogResult = true;
+        }
+        window.Close();
     }
 
     public int? ComputeMaxRunTimeSeconds()

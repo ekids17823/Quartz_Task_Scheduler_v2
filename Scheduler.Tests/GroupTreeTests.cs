@@ -10,7 +10,7 @@ public sealed class GroupTreeTests
     [Fact]
     public async Task F4_BuildTree_HandlesNestedBackslashGroupsAndEmptyGroup_WithRecursiveCounts()
     {
-        await using var vm = new MainViewModel(new SchedulerApiService());
+        await using var vm = SnapshotTestHost.CreateViewModel();
         vm.ApplyJobsSnapshot(new List<JobInfo>
         {
             new() { JobName = "J1", JobGroup = "A" },
@@ -40,7 +40,7 @@ public sealed class GroupTreeTests
     [Fact]
     public async Task F4_SelectGroupNode_CombinesWithSearchAndStatusFilter()
     {
-        await using var vm = new MainViewModel(new SchedulerApiService());
+        await using var vm = SnapshotTestHost.CreateViewModel();
         vm.ApplyJobsSnapshot(new List<JobInfo>
         {
             new() { JobName = "JobA1", JobGroup = "A", State = "就緒", Description = "Daily" },
@@ -85,7 +85,7 @@ public sealed class GroupTreeTests
     [Fact]
     public async Task F4_RefreshSyncTree_PreservesExpandedStateAndSelection_FallsBackToAllWhenGroupDeleted()
     {
-        await using var vm = new MainViewModel(new SchedulerApiService());
+        await using var vm = SnapshotTestHost.CreateViewModel();
         vm.ApplyJobsSnapshot(new List<JobInfo>
         {
             new() { JobName = "J1", JobGroup = "A\\B" },

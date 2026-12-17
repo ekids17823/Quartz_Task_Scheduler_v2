@@ -115,6 +115,9 @@ public partial class ExecutionHistoryViewModel : ObservableObject
     private bool _hasSelectedOutput;
 
     [ObservableProperty]
+    private string _selectedLogOutputError = string.Empty;
+
+    [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SearchCommand))]
     private bool _isLoading;
 
@@ -155,10 +158,17 @@ public partial class ExecutionHistoryViewModel : ObservableObject
         _ = LoadSelectedLogOutputAsync(value);
     }
 
+    [RelayCommand]
+    private async Task RetryLoadSelectedLogOutputAsync()
+    {
+        await LoadSelectedLogOutputAsync(SelectedLog);
+    }
+
     private async Task LoadSelectedLogOutputAsync(CrossJobLogEntryViewModel? entry)
     {
         SelectedStdOut = string.Empty;
         SelectedStdErr = string.Empty;
+        SelectedLogOutputError = string.Empty;
         HasSelectedOutput = false;
 
         if (entry == null || !entry.Original.HasOutput)
@@ -166,16 +176,27 @@ public partial class ExecutionHistoryViewModel : ObservableObject
             return;
         }
 
-        var output = await _apiService.GetJobLogOutputAsync(entry.JobGroup, entry.JobName, entry.Original.Id);
-        if (IsClosed) return;
-        if (!ReferenceEquals(SelectedLog, entry) || output == null)
+        try
         {
-            return;
-        }
+            var output = await _apiService.GetJobLogOutputStrictAsync(entry.JobGroup, entry.JobName, entry.Original.Id);
+            if (IsClosed || !ReferenceEquals(SelectedLog, entry))
+            {
+                return;
+            }
 
-        SelectedStdOut = output.StdOut ?? string.Empty;
-        SelectedStdErr = output.StdErr ?? string.Empty;
-        HasSelectedOutput = !string.IsNullOrEmpty(SelectedStdOut) || !string.IsNullOrEmpty(SelectedStdErr);
+            SelectedStdOut = output.StdOut ?? string.Empty;
+            SelectedStdErr = output.StdErr ?? string.Empty;
+            HasSelectedOutput = !string.IsNullOrEmpty(SelectedStdOut) || !string.IsNullOrEmpty(SelectedStdErr);
+        }
+        catch (Exception ex)
+        {
+            if (IsClosed || !ReferenceEquals(SelectedLog, entry))
+            {
+                return;
+            }
+
+            SelectedLogOutputError = $"無法取得標準輸出，請重試（{ex.Message}）";
+        }
     }
 
     public (bool Valid, DateTime FromUtc, DateTime ToUtc, string? Error) ResolveQueryTimeWindow()

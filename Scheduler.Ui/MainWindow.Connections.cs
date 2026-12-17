@@ -31,12 +31,25 @@ public partial class MainWindow
         add.Click += (_, _) =>
         {
             var dialog = new ConnectionDialog(this, Connections, false);
-            if (dialog.ShowDialog() == true) Connections.Open(dialog.Url!, this, dialog.Verified);
+            if (dialog.ShowDialog() == true)
+            {
+                Connections.Open(dialog.Url!, this, dialog.Verified);
+                if (!string.IsNullOrWhiteSpace(dialog.VerifiedExePath))
+                {
+                    Connections.PrefillLocalApiExePath(dialog.Url!, dialog.VerifiedExePath);
+                }
+            }
         };
         var manage = new MenuItem { Header = "管理連線…" };
-        manage.Click += (_, _) => new ConnectionDialog(this, Connections, true).ShowDialog();
+        manage.Click += (_, _) => OpenManageConnectionsDialog();
         menu.Items.Add(add);
         menu.Items.Add(manage);
         menu.IsOpen = true;
+    }
+
+    internal void OpenManageConnectionsDialog()
+    {
+        if (Connections == null) return;
+        new ConnectionDialog(this, Connections, true).ShowDialog();
     }
 }

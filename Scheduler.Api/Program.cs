@@ -23,6 +23,20 @@ var builder = isTestHost
     });
 
 var earlyDb = new SchedulerDatabase(builder.Environment.ContentRootPath);
+var earlyDataDir = Path.GetDirectoryName(earlyDb.DbPath) ?? builder.Environment.ContentRootPath;
+if (!isTestHost && !builder.Environment.IsEnvironment("Testing"))
+{
+    if (args.Contains("--clear-manual-stop", StringComparer.OrdinalIgnoreCase))
+    {
+        Scheduler.Core.Helpers.ManualStopFlagHelper.ClearFlag(earlyDataDir);
+    }
+    else if (Scheduler.Core.Helpers.ManualStopFlagHelper.ShouldSkipStartupAndCleanStaleFlag(earlyDataDir))
+    {
+        Environment.ExitCode = 0;
+        return;
+    }
+}
+
 var configuredLogDir = builder.Configuration["ScheduleExecutionFileLog:Directory"];
 var earlyLogDir = Path.GetFullPath(Path.Combine(
     builder.Environment.ContentRootPath,

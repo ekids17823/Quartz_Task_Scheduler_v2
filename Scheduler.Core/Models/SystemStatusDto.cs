@@ -16,6 +16,7 @@ public sealed class SystemStatusDto
     public DateTime StartedAtUtc { get; set; }
     public int ProcessId { get; set; }
     public double WorkingSetMB { get; set; }
+    public string ExecutablePath { get; set; } = string.Empty;
     public DatabaseStatusDto Database { get; set; } = new();
     public JobsSummaryStatusDto Jobs { get; set; } = new();
     public List<SystemJobStatusItemDto> SystemJobs { get; set; } = new();

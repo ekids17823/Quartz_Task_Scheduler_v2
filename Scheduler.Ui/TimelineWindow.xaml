@@ -53,7 +53,7 @@
             </Border>
 
             <!-- 每 15 分鐘執行數與時間刻度標頭 -->
-            <Border Grid.Row="1" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1,1,1,0" CornerRadius="6,6,0,0" Padding="8,6">
+            <Border x:Name="HeaderBorder" Grid.Row="1" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1,1,1,0" CornerRadius="6,6,0,0" Padding="8,6">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="260"/>
@@ -104,7 +104,7 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                                               ToolTip="{Binding JobGroup}">
+                                               ToolTip="{Binding HeaderToolTip}">
                                         <Run Text="{Binding JobName, Mode=OneWay}" FontWeight="SemiBold"/>
                                         <Run Text="  "/>
                                         <Run Text="{Binding JobGroup, Mode=OneWay}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11"/>

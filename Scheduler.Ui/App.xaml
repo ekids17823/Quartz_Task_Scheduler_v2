@@ -15,7 +15,7 @@
                 <Style.Triggers>
                     <Trigger Property="IsSelected" Value="True">
                         <Setter Property="Background" Value="{DynamicResource ResultSelectionBrush}"/>
-                        <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"/>
+                        <Setter Property="Foreground" Value="{DynamicResource ResultSelectionForegroundBrush}"/>
                     </Trigger>
                 </Style.Triggers>
             </Style>
@@ -39,7 +39,7 @@
                         <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}"/>
                     </DataTrigger>
                     <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
-                        <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"/>
+                        <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource ResultSelectionForegroundBrush}"/>
                     </DataTrigger>
                 </DataTemplate.Triggers>
             </DataTemplate>

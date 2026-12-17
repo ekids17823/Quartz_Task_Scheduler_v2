@@ -27,7 +27,7 @@ namespace Scheduler.Ui
         internal MainWindow(UiSettingsStore? settingsStore, SchedulerApiService? apiService = null)
         {
             _settingsStore = settingsStore ?? UiSettingsStore.Default;
-            var model = new MainViewModel(apiService);
+            var model = new MainViewModel(apiService, _settingsStore);
             model.ApiService.Owner = this;
             DataContext = model;
             Services.WindowPlacementHelper.ReleaseThemeOnClose(this);
@@ -51,11 +51,13 @@ namespace Scheduler.Ui
             {
                 AttachMenuDataContext(ImportExportMenu, vm);
                 AttachMenuDataContext(ViewMenu, vm);
+                AttachMenuDataContext(SystemMenu, vm);
                 AttachMenuDataContext(MoreMenu, vm);
                 vm.PropertyChanged += MainViewModel_PropertyChanged;
                 vm.FocusSearchRequested += MainViewModel_FocusSearchRequested;
                 vm.RestoreMultiSelectionRequested += MainViewModel_RestoreMultiSelectionRequested;
                 vm.RevealJobRequested += MainViewModel_RevealJobRequested;
+                vm.ManageConnectionsRequested += OpenManageConnectionsDialog;
                 SyncGroupColumnWidth(vm.IsGroupPaneVisible);
             }
 
@@ -68,6 +70,7 @@ namespace Scheduler.Ui
                     viewModel.FocusSearchRequested -= MainViewModel_FocusSearchRequested;
                     viewModel.RestoreMultiSelectionRequested -= MainViewModel_RestoreMultiSelectionRequested;
                     viewModel.RevealJobRequested -= MainViewModel_RevealJobRequested;
+                    viewModel.ManageConnectionsRequested -= OpenManageConnectionsDialog;
                     await viewModel.DisposeAsync();
                 }
             };
@@ -201,6 +204,58 @@ namespace Scheduler.Ui
                     e.Handled = true;
                 }
             }
+            else if (e.Key == Key.Escape && JobsDataGrid.SelectedItems.Count > 0)
+            {
+                ClearJobSelection();
+                e.Handled = true;
+            }
+        }
+
+        private void JobsDataGrid_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.OriginalSource is not DependencyObject source)
+            {
+                return;
+            }
+
+            if (HasAncestorOfType<DataGridRow>(source)
+                || HasAncestorOfType<DataGridColumnHeader>(source)
+                || HasAncestorOfType<System.Windows.Controls.Primitives.ScrollBar>(source))
+            {
+                return;
+            }
+
+            if (JobsDataGrid.SelectedItems.Count > 0 || (DataContext is MainViewModel vm && vm.SelectedJob != null))
+            {
+                ClearJobSelection();
+            }
+        }
+
+        internal void ClearJobSelection()
+        {
+            JobsDataGrid.UnselectAll();
+            if (DataContext is MainViewModel vm)
+            {
+                vm.SelectedJob = null;
+                vm.SetSelectedJobs(Array.Empty<JobItemViewModel>());
+            }
+        }
+
+        private static bool HasAncestorOfType<T>(DependencyObject? current) where T : DependencyObject
+        {
+            while (current != null)
+            {
+                if (current is T)
+                {
+                    return true;
+                }
+
+                current = current is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D
+                    ? System.Windows.Media.VisualTreeHelper.GetParent(current)
+                    : LogicalTreeHelper.GetParent(current);
+            }
+
+            return false;
         }
 
         private void TrackNormalBounds()

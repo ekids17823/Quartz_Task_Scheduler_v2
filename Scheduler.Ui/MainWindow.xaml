@@ -197,7 +197,7 @@
                         </StackPanel>
                         <StackPanel Orientation="Horizontal">
                             <Border Width="1" Height="22" Background="{DynamicResource ControlStrokeColorDefaultBrush}" VerticalAlignment="Center" Margin="0,0,8,6"/>
-                            <ui:DropDownButton x:Name="ImportExportDropDown" Icon="{ui:SymbolIcon ArrowSync24}" Content="匯入／匯出" Margin="0,0,8,6">
+                            <ui:DropDownButton x:Name="ImportExportDropDown" Icon="{ui:SymbolIcon ArrowSync24}" Content="匯入／匯出(_I)" Margin="0,0,8,6">
                                 <ui:DropDownButton.Flyout>
                                     <ContextMenu x:Name="ImportExportMenu">
                                         <MenuItem Header="匯入 JSON…" Command="{Binding ImportJobsCommand}"/>
@@ -208,13 +208,21 @@
                                     </ContextMenu>
                                 </ui:DropDownButton.Flyout>
                             </ui:DropDownButton>
-                            <ui:DropDownButton x:Name="ViewDropDown" Icon="{ui:SymbolIcon Eye24}" Content="檢視" Margin="0,0,8,6">
+                            <ui:DropDownButton x:Name="ViewDropDown" Icon="{ui:SymbolIcon Eye24}" Content="檢視(_V)" Margin="0,0,8,6">
                                 <ui:DropDownButton.Flyout>
                                     <ContextMenu x:Name="ViewMenu">
                                         <MenuItem Header="執行紀錄查詢" Command="{Binding OpenExecutionHistoryCommand}"/>
                                         <MenuItem Header="管理記錄" Command="{Binding ViewSystemLogsCommand}"/>
-                                        <MenuItem Header="時間軸" Command="{Binding OpenTimelineCommand}"/>
-                                        <MenuItem Header="系統狀態" Command="{Binding OpenSystemStatusCommand}"/>
+                                        <MenuItem Header="未來排程時間軸" Command="{Binding OpenTimelineCommand}"/>
+                                    </ContextMenu>
+                                </ui:DropDownButton.Flyout>
+                            </ui:DropDownButton>
+                            <ui:DropDownButton x:Name="SystemDropDown" Icon="{ui:SymbolIcon Settings24}" Content="系統(_S)" Margin="0,0,8,6">
+                                <ui:DropDownButton.Flyout>
+                                    <ContextMenu x:Name="SystemMenu">
+                                        <MenuItem Header="系統狀態與設定" Command="{Binding OpenSystemStatusCommand}"/>
+                                        <MenuItem Header="管理連線…" Command="{Binding ManageConnectionsCommand}"/>
+                                        <MenuItem Header="自動啟動管理" Command="{Binding OpenStartupManagementCommand}"/>
                                     </ContextMenu>
                                 </ui:DropDownButton.Flyout>
                             </ui:DropDownButton>
@@ -246,6 +254,7 @@
                         <DataGrid x:Name="JobsDataGrid" ItemsSource="{Binding JobsView}" SelectedItem="{Binding SelectedJob}" VerticalAlignment="Stretch"
                           AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended"
                           Sorting="JobsDataGrid_Sorting" PreviewKeyDown="JobsDataGrid_PreviewKeyDown"
+                          PreviewMouseDown="JobsDataGrid_PreviewMouseDown"
                           SelectionChanged="JobsDataGrid_SelectionChanged"
                           RowHeight="35" FontSize="14" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True"
                           HeadersVisibility="Column" GridLinesVisibility="Horizontal" BorderThickness="0" Background="{DynamicResource PanelBrush}" CellStyle="{StaticResource ResultCellStyle}">
@@ -257,16 +266,16 @@
                             <Setter Property="ContextMenu">
                                 <Setter.Value>
                                     <ContextMenu>
-                                        <MenuItem Header="執行(R)" Command="{Binding PlacementTarget.Tag.RunJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                                        <MenuItem Header="結束(E)" Command="{Binding PlacementTarget.Tag.EndJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                                        <MenuItem Header="停用(I)" Command="{Binding PlacementTarget.Tag.DisableJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                                        <MenuItem Header="啟用(N)" Command="{Binding PlacementTarget.Tag.EnableJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                                        <MenuItem Header="匯出(X)..." Command="{Binding PlacementTarget.Tag.ExportSelectedJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                                        <MenuItem Header="執行紀錄(L)" Command="{Binding PlacementTarget.Tag.ViewLogsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                                        <MenuItem Header="查看最近一次輸出(O)" Command="{Binding PlacementTarget.Tag.ViewLastOutputCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                                        <MenuItem Header="複製(C)..." Command="{Binding PlacementTarget.Tag.DuplicateJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                                        <MenuItem Header="內容(P)" InputGestureText="Enter" Command="{Binding PlacementTarget.Tag.EditJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                                        <MenuItem Header="刪除(D)" InputGestureText="Delete" Command="{Binding PlacementTarget.Tag.DeleteJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                        <MenuItem Header="執行(_R)" Command="{Binding PlacementTarget.Tag.RunJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                        <MenuItem Header="結束(_E)" Command="{Binding PlacementTarget.Tag.EndJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                        <MenuItem Header="停用(_I)" Command="{Binding PlacementTarget.Tag.DisableJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                        <MenuItem Header="啟用(_N)" Command="{Binding PlacementTarget.Tag.EnableJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                        <MenuItem Header="匯出(_X)..." Command="{Binding PlacementTarget.Tag.ExportSelectedJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                        <MenuItem Header="執行紀錄(_L)" Command="{Binding PlacementTarget.Tag.ViewLogsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                        <MenuItem Header="查看最近一次輸出(_O)" Command="{Binding PlacementTarget.Tag.ViewLastOutputCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                        <MenuItem Header="複製(_C)..." Command="{Binding PlacementTarget.Tag.DuplicateJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                        <MenuItem Header="內容(_P)" InputGestureText="Enter" Command="{Binding PlacementTarget.Tag.EditJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                        <MenuItem Header="刪除(_D)" InputGestureText="Delete" Command="{Binding PlacementTarget.Tag.DeleteJobCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                     </ContextMenu>
                                 </Setter.Value>
                             </Setter>
@@ -274,6 +283,7 @@
                             <Style.Triggers>
                                 <Trigger Property="IsSelected" Value="True">
                                     <Setter Property="Background" Value="{DynamicResource ResultSelectionBrush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource ResultSelectionForegroundBrush}" />
                                 </Trigger>
                             </Style.Triggers>
                         </Style>
@@ -286,11 +296,19 @@
                             <Setter Property="Margin" Value="10,0,10,0"/>
                             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
                             <Setter Property="controls:TruncatedTextToolTipBehavior.AutoToolTipWhenTruncated" Value="True"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                                    <Setter Property="Foreground" Value="{DynamicResource ResultSelectionForegroundBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
                         </Style>
                         <Style x:Key="StateCellTextStyle" TargetType="TextBlock" BasedOn="{StaticResource CellTextStyle}">
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsDisabledState}" Value="True">
                                     <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                                    <Setter Property="Foreground" Value="{DynamicResource ResultSelectionForegroundBrush}"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -336,7 +354,7 @@
                                                             <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
                                                         </DataTrigger>
                                                         <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
-                                                            <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource ResultSelectionForegroundBrush}"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
@@ -358,7 +376,7 @@
                                                             <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}"/>
                                                         </DataTrigger>
                                                         <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
-                                                            <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource ResultSelectionForegroundBrush}"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>

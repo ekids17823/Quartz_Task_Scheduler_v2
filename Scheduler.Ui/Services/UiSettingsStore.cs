@@ -37,13 +37,28 @@ public sealed class WindowLayoutSetting
     public List<ColumnLayoutSetting> Columns { get; set; } = new();
 }
 
-public sealed record SavedConnection(string Url, string Name, string Color, DateTime LastUsedUtc);
+public sealed record SavedConnection(
+    string Url,
+    string Name,
+    string Color,
+    DateTime LastUsedUtc,
+    string LocalApiExePath = "",
+    bool? AllowUiLaunch = null,
+    bool IsExePathConfirmed = false)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool CanLaunchFromUi => AllowUiLaunch ?? true;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasDisplayName => !string.IsNullOrWhiteSpace(Name);
+}
 
 public sealed class UiSettingsData
 {
     public List<SavedConnection> Connections { get; set; } = new();
     public MainWindowLayoutSetting MainWindow { get; set; } = new();
     public bool ShowAdvancedSettings { get; set; }
+    public bool ShowTriggerAdvancedSettings { get; set; }
     public string LastBrowseDirectory { get; set; } = string.Empty;
     public Dictionary<string, WindowLayoutSetting> Windows { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
@@ -101,7 +116,11 @@ public sealed class UiSettingsStore
 
                 loaded.Connections = (loaded.Connections ?? [])
                     .Where(c => c != null && ConnectionWindows.Normalize(c.Url) != null)
-                    .Select(c => c with { Url = ConnectionWindows.Normalize(c.Url)! })
+                    .Select(c => c with
+                    {
+                        Url = ConnectionWindows.Normalize(c.Url)!,
+                        LocalApiExePath = c.LocalApiExePath ?? string.Empty
+                    })
                     .DistinctBy(c => c.Url).ToList();
                 loaded.MainWindow ??= new MainWindowLayoutSetting();
                 loaded.MainWindow.Columns ??= new List<ColumnLayoutSetting>();
@@ -169,6 +188,7 @@ public sealed class UiSettingsStore
                 GroupPaneWidth = 220
             },
             ShowAdvancedSettings = false,
+            ShowTriggerAdvancedSettings = false,
             Windows = new Dictionary<string, WindowLayoutSetting>(StringComparer.OrdinalIgnoreCase)
             {
                 ["AddJobWindow"] = new WindowLayoutSetting { Width = 900, Height = 780 },

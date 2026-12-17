@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Quartz;
 using Scheduler.Api.Controllers;
 using Scheduler.Core.Constants;
+using Scheduler.Core.Helpers;
 using Scheduler.Core.Models;
 using Scheduler.Core.Services;
 using Scheduler.Ui.Services;
@@ -38,7 +39,7 @@ public sealed class SystemStatusTests
         Assert.NotEqual(Guid.Empty, initial.InstanceId);
         Assert.Equal("", initial.DisplayName);
         Assert.Equal("藍", initial.AccentColor);
-        Assert.Equal(new DirectoryInfo(Path.GetDirectoryName(db.DbPath)!).Name, initial.EffectiveDisplayName);
+        Assert.Equal(StartupTaskNameHelper.ResolveReadableLabel(db.DbPath), initial.EffectiveDisplayName);
         try
         {
             var response = await _client.PutAsJsonAsync(path, new InstanceUpdate("  日報  ", "紫"));
@@ -239,29 +240,52 @@ public sealed class SystemStatusTests
     [Fact]
     public void m4_TaskNamesUseApiFolderAndSanitizeInvalidCharacters()
     {
+        // 名稱不含雜湊：QuartzTaskSchedulerApi_<實例資料夾名稱>
         Assert.Equal("QuartzTaskSchedulerApi_報表API",
             StartupTaskManager.BuildTaskName(@"D:\Scheduler\報表API\Scheduler.Api.exe"));
         Assert.Equal("QuartzTaskSchedulerApi_備份_API",
             StartupTaskManager.BuildTaskName(@"D:\Scheduler\備份 API\Scheduler.Api.exe"));
+
+        // 建議配置 <根目錄>\<實例>\api\：略過泛用目錄（api / publish / bin / Debug / net8.0-windows），取實例資料夾
+        Assert.Equal("QuartzTaskSchedulerApi_InstanceA",
+            StartupTaskManager.BuildTaskName(@"D:\InstanceA\api\Scheduler.Api.exe"));
+        Assert.Equal("QuartzTaskSchedulerApi_InstanceB",
+            StartupTaskManager.BuildTaskName(@"D:\InstanceB\api\publish\Scheduler.Api.exe"));
+        Assert.Equal("QuartzTaskSchedulerApi_Repo",
+            StartupTaskManager.BuildTaskName(@"D:\Repo\Scheduler.Api\bin\Debug\net8.0-windows\Scheduler.Api.exe"));
+        Assert.Equal("QuartzTaskSchedulerApi_api",
+            StartupTaskManager.BuildTaskName(@"D:\api\Scheduler.Api.exe"));
+
+        // 實例預設顯示名稱（資料庫在 api 旁）與工作名稱同規則
+        Assert.Equal("Reports", StartupTaskNameHelper.ResolveReadableLabel(@"D:\Scheduler\Reports\api\quartz.db"));
+        Assert.Equal("15296", StartupTaskNameHelper.ResolveReadableLabel(@"C:\Temp\15296\quartz.db"));
+
         Assert.Equal("QuartzTaskSchedulerApi_A__________B", StartupTaskManager.FormatTaskName("A\\/:*?\"<>| B"));
         Assert.Equal(200, StartupTaskManager.FormatTaskName(new string('甲', 240)).Length);
+        Assert.True(StartupTaskNameHelper.BuildTaskName($@"D:\{new string('甲', 240)}\Scheduler.Api.exe").Length <= 200);
     }
 
     [Fact]
     public async Task m4_OnlyMatchingLegacyIsMigratedAndScriptsReceiveExactTaskName()
     {
-        const string apiPath = @"D:\Scheduler\報表API\Scheduler.Api.exe";
-        const string newName = "QuartzTaskSchedulerApi_報表API";
+        const string apiPath = @"D:\Scheduler\報表\api\Scheduler.Api.exe";
+        string newName = StartupTaskManager.BuildTaskName(apiPath);
+        string legacyScopedName = StartupTaskNameHelper.BuildLegacyScopedTaskName(apiPath);
         const string legacyName = "QuartzTaskSchedulerApi";
         string legacyPath = @"D:\Scheduler\備份API\Scheduler.Api.exe";
         string? scopedXml = null;
+        string? legacyScopedXml = null;
         var queries = new List<string>();
         var invocations = new List<IReadOnlyList<string>>();
+        Assert.Equal("QuartzTaskSchedulerApi_報表", newName);
+        Assert.Equal("QuartzTaskSchedulerApi_api", legacyScopedName);
         var manager = new StartupTaskManager(AppContext.BaseDirectory,
             name =>
             {
                 queries.Add(name);
-                return name == newName ? scopedXml : TaskXml(legacyPath);
+                if (name == newName) return scopedXml;
+                if (name == legacyScopedName) return legacyScopedXml;
+                return TaskXml(legacyPath);
             },
             (args, _) =>
             {
@@ -269,28 +293,41 @@ public sealed class SystemStatusTests
                 return Task.FromResult(new StartupTaskScriptResult(true, 0, "ok"));
             });
 
+        // 舊排程存在但路徑指向備份 API：查詢不誤判、註冊不遷移他人排程
         var different = manager.QueryStatus(apiPath);
-        Assert.Equal(new[] { newName, legacyName }, queries);
+        Assert.Equal(new[] { newName, legacyScopedName, legacyName }, queries);
         Assert.False(different.IsRegistered);
+        Assert.False(different.IsPathMismatch);
         Assert.Equal(string.Empty, different.RegisteredExePath);
         await manager.RegisterOrUpdateAsync(apiPath);
-        Assert.Equal(new[] { "-ExePath", apiPath, "-TaskName", newName }, invocations[0].Skip(5));
+        Assert.Equal(new[] { "-ExePath", apiPath, "-TaskName", newName }, invocations[0].Skip(5).SkipLast(2));
 
+        // 若舊無後綴排程確實指向目前 exe，註冊會帶 -MigrateLegacy 移轉
         legacyPath = apiPath.ToLowerInvariant();
         var matching = manager.QueryStatus(apiPath);
         Assert.True(matching.IsRegistered);
         Assert.True(matching.IsLegacy);
         Assert.Equal(legacyName, matching.TaskName);
         await manager.RegisterOrUpdateAsync(apiPath);
-        Assert.Equal(new[] { "-ExePath", apiPath, "-TaskName", newName, "-MigrateLegacy" }, invocations[1].Skip(5));
+        Assert.Equal(new[] { "-ExePath", apiPath, "-TaskName", newName, "-MigrateLegacy" }, invocations[1].Skip(5).SkipLast(2));
         await manager.UnregisterAsync(apiPath);
-        Assert.Equal(new[] { "-TaskName", legacyName, "-ExpectedExePath", apiPath }, invocations[2].Skip(5));
+        Assert.Equal(new[] { "-TaskName", legacyName, "-ExpectedExePath", apiPath }, invocations[2].Skip(5).SkipLast(2));
 
+        // 若舊目錄後綴排程確實指向目前 exe，註冊會帶 -MigrateLegacyTaskName 移轉
+        legacyScopedXml = TaskXml(apiPath);
+        var scopedLegacyMatch = manager.QueryStatus(apiPath);
+        Assert.True(scopedLegacyMatch.IsRegistered);
+        Assert.True(scopedLegacyMatch.IsLegacy);
+        Assert.Equal(legacyScopedName, scopedLegacyMatch.TaskName);
+        await manager.RegisterOrUpdateAsync(apiPath);
+        Assert.Equal(new[] { "-ExePath", apiPath, "-TaskName", newName, "-MigrateLegacyTaskName", legacyScopedName }, invocations[3].Skip(5).SkipLast(2));
+
+        // 若新版唯一排程已存在，直接操作新版名稱
         scopedXml = TaskXml(apiPath);
         queries.Clear();
         await manager.UnregisterAsync(apiPath);
         Assert.Equal(new[] { newName }, queries);
-        Assert.Equal(new[] { "-TaskName", newName }, invocations[3].Skip(5));
+        Assert.Equal(new[] { "-TaskName", newName }, invocations[4].Skip(5).SkipLast(2));
 
         static string TaskXml(string path) => $"<Task><Actions><Exec><Command>{path}</Command></Exec></Actions></Task>";
     }

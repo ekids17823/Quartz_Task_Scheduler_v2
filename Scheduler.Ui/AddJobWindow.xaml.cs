@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Windows;
 using Scheduler.Core.Models;
 using Scheduler.Ui.Services;
@@ -10,6 +11,11 @@ namespace Scheduler.Ui;
 public partial class AddJobWindow : FluentWindow
 {
     private readonly UiSettingsStore _settingsStore;
+    private bool _allowDiscardClose;
+    private bool _isPromptingOrSavingClose;
+    internal Func<Window, System.Windows.MessageBoxResult>? SaveChangesPromptHandler { get; set; }
+
+    internal void MarkSavedAndClosing() => _allowDiscardClose = true;
 
     public AddJobWindow(JobItemViewModel? existingJob = null, SchedulerApiService? apiService = null)
         : this(new AddJobViewModel(existingJob, apiService), null)
@@ -54,40 +60,81 @@ public partial class AddJobWindow : FluentWindow
 
     private void Cancel_Click(object sender, RoutedEventArgs e)
     {
-        this.DialogResult = false;
-        this.Close();
+        Close();
     }
 
     protected override void OnKeyDown(System.Windows.Input.KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        // 歷程關閉可以取消儲存提示，不能讓 IsCancel 自動關掉編輯窗。
-        if (!e.Handled && e.Key == System.Windows.Input.Key.Escape && HistoryCloseButton.IsVisible)
+        if (!e.Handled && e.Key == System.Windows.Input.Key.Escape)
         {
             e.Handled = true;
-            HistoryClose_Click(HistoryCloseButton, e);
+            Close();
         }
     }
 
-    private async void HistoryClose_Click(object sender, RoutedEventArgs e)
+    private void HistoryClose_Click(object sender, RoutedEventArgs e)
     {
-        if (DataContext is AddJobViewModel vm && vm.HasUnsavedChanges)
-        {
-            var choice = PromptSaveChanges(this);
-            if (choice == System.Windows.MessageBoxResult.Cancel)
-            {
-                return;
-            }
+        Close();
+    }
 
-            if (choice == System.Windows.MessageBoxResult.Yes)
-            {
-                await vm.TrySaveAsync(this);
-                return;
-            }
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (_allowDiscardClose || DialogResult == true || (!IsLoaded && !IsVisible))
+        {
+            base.OnClosing(e);
+            return;
         }
 
-        this.DialogResult = false;
-        this.Close();
+        if (DataContext is AddJobViewModel vm && vm.HasUnsavedChanges)
+        {
+            if (_isPromptingOrSavingClose)
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            _isPromptingOrSavingClose = true;
+            var choice = (SaveChangesPromptHandler ?? PromptSaveChanges)(this);
+            if (choice == System.Windows.MessageBoxResult.Cancel)
+            {
+                _isPromptingOrSavingClose = false;
+                e.Cancel = true;
+                return;
+            }
+
+            if (choice == System.Windows.MessageBoxResult.No)
+            {
+                _isPromptingOrSavingClose = false;
+                _allowDiscardClose = true;
+                base.OnClosing(e);
+                return;
+            }
+
+            e.Cancel = true;
+            _ = SaveAndCloseAfterPromptAsync(vm);
+            return;
+        }
+
+        base.OnClosing(e);
+    }
+
+    private async System.Threading.Tasks.Task SaveAndCloseAfterPromptAsync(AddJobViewModel vm)
+    {
+        try
+        {
+            await System.Windows.Threading.Dispatcher.Yield();
+            bool saved = await vm.TrySaveAsync(this);
+            if (saved && IsLoaded)
+            {
+                _allowDiscardClose = true;
+                Close();
+            }
+        }
+        finally
+        {
+            _isPromptingOrSavingClose = false;
+        }
     }
 
     private static System.Windows.MessageBoxResult PromptSaveChanges(Window owner)
@@ -106,12 +153,14 @@ public partial class AddJobWindow : FluentWindow
         var prompt = new Window
         {
             Title = "儲存變更",
-            Width = 340,
-            Height = 150,
+            Width = 380,
+            Height = 156,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             ResizeMode = ResizeMode.NoResize,
             ShowInTaskbar = false
         };
+        prompt.SetResourceReference(BackgroundProperty, "PanelBrush");
+        prompt.SetResourceReference(ForegroundProperty, "TextFillColorPrimaryBrush");
 
         var root = new System.Windows.Controls.Grid { Margin = new Thickness(18) };
         root.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -119,10 +168,12 @@ public partial class AddJobWindow : FluentWindow
 
         var text = new System.Windows.Controls.TextBlock
         {
-            Text = "是否儲存變更？",
+            Text = "目前有尚未儲存的修改，請問要如何處理？",
             FontSize = 14,
+            TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center
         };
+        text.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
         root.Children.Add(text);
 
         var buttons = new System.Windows.Controls.StackPanel
@@ -132,13 +183,13 @@ public partial class AddJobWindow : FluentWindow
         };
         System.Windows.Controls.Grid.SetRow(buttons, 1);
 
-        var saveBtn = new Wpf.Ui.Controls.Button { Content = "儲存", Appearance = ControlAppearance.Primary, Width = 76, Margin = new Thickness(0, 0, 8, 0) };
+        var saveBtn = new Wpf.Ui.Controls.Button { Content = "儲存變更", Appearance = ControlAppearance.Primary, MinWidth = 92, Margin = new Thickness(0, 0, 8, 0) };
         saveBtn.Click += (_, _) => { complete(System.Windows.MessageBoxResult.Yes); prompt.Close(); };
 
-        var discardBtn = new Wpf.Ui.Controls.Button { Content = "不儲存", Width = 76, Margin = new Thickness(0, 0, 8, 0) };
+        var discardBtn = new Wpf.Ui.Controls.Button { Content = "捨棄變更", MinWidth = 92, Margin = new Thickness(0, 0, 8, 0) };
         discardBtn.Click += (_, _) => { complete(System.Windows.MessageBoxResult.No); prompt.Close(); };
 
-        var cancelBtn = new Wpf.Ui.Controls.Button { Content = "取消", IsCancel = true, Width = 76 };
+        var cancelBtn = new Wpf.Ui.Controls.Button { Content = "返回編輯", IsCancel = true, MinWidth = 92 };
         cancelBtn.Click += (_, _) => { complete(System.Windows.MessageBoxResult.Cancel); prompt.Close(); };
 
         buttons.Children.Add(saveBtn);

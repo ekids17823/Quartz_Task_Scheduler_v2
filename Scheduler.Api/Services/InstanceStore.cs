@@ -17,7 +17,8 @@ public sealed class InstanceStore
     {
         _database = database;
         _audit = audit;
-        _folder = new DirectoryInfo(Path.GetDirectoryName(database.DbPath)!).Name;
+        // 預設顯示名稱與自動啟動工作名稱同規則：略過 api、publish、bin 等泛用資料夾，取實例資料夾名稱
+        _folder = Scheduler.Core.Helpers.StartupTaskNameHelper.ResolveReadableLabel(database.DbPath);
         using var connection = database.CreateConnection();
         connection.Open();
         using var cmd = connection.CreateCommand();

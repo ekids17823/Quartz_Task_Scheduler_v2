@@ -33,6 +33,7 @@ public sealed class TimelineRowViewModel
     public DateTime FirstFireTimeUtc { get; init; }
     public IReadOnlyList<UpcomingOccurrenceDto> Occurrences { get; init; } = Array.Empty<UpcomingOccurrenceDto>();
     public string CountDisplay => $"{Occurrences.Count} 次";
+    public string HeaderToolTip => string.IsNullOrWhiteSpace(JobGroup) ? JobName : $"{JobName}（{JobGroup}）";
 }
 
 public partial class TimelineViewModel : ObservableObject

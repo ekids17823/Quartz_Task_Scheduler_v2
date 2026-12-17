@@ -5,27 +5,54 @@
         Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextFillColorPrimaryBrush}"
         Width="540" SizeToContent="Height" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Icon="pack://application:,,,/Scheduler.Ui;component/Assets/scheduler-ui.ico">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+    </Window.Resources>
     <Grid Margin="20">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <StackPanel x:Name="AddPanel">
             <TextBlock Text="網址" Margin="0,0,0,4"/>
-            <ui:TextBox x:Name="Address" AutomationProperties.Name="網址"/>
+            <ui:TextBox x:Name="Address" AutomationProperties.Name="網址" PlaceholderText="例如：http://127.0.0.1:5196/"/>
             <TextBlock x:Name="ErrorText" TextWrapping="Wrap" Foreground="{DynamicResource ErrorTextBrush}"/>
         </StackPanel>
-        <ListBox x:Name="Saved" Height="240" AutomationProperties.Name="連線">
+        <ListBox x:Name="Saved" Height="220" AutomationProperties.Name="連線">
             <ListBox.ItemTemplate>
                 <DataTemplate>
                     <StackPanel Margin="4">
-                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold"
+                                   Visibility="{Binding HasDisplayName, Converter={StaticResource BoolToVis}}"/>
                         <TextBlock Text="{Binding Url}" TextWrapping="Wrap"/>
                     </StackPanel>
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
-        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+        <Border x:Name="LocalLaunchPanel" Grid.Row="1" Visibility="Collapsed" Margin="0,12,0,0" Padding="12"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6">
+            <StackPanel>
+                <CheckBox x:Name="AllowUiLaunchCheckBox" Content="允許由 UI 啟動此 API" Margin="0,0,0,8"
+                          Checked="AllowUiLaunch_Changed" Unchecked="AllowUiLaunch_Changed"/>
+                <TextBlock Text="本機 API 執行檔" Margin="0,0,0,4"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <ui:TextBox x:Name="LocalExePathBox" AutomationProperties.Name="本機 API 執行檔"
+                                PlaceholderText="例如：C:\Scheduler\Scheduler.Api.exe" Grid.Column="0"/>
+                    <ui:Button x:Name="BrowseLocalExeButton" Content="瀏覽…" Grid.Column="1" Margin="8,0,0,0" Click="BrowseLocalExe_Click"/>
+                    <ui:Button x:Name="SaveLocalExeButton" Content="套用路徑" Grid.Column="2" Margin="8,0,0,0" Click="SaveLocalExe_Click"/>
+                </Grid>
+                <TextBlock x:Name="LocalExeStatusText" Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+            </StackPanel>
+        </Border>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <ui:Button x:Name="Connect" Content="測試並新增" Appearance="Primary" IsDefault="True"
                        MinWidth="100" MinHeight="32" Click="Connect_Click" Margin="0,0,8,0"/>
             <ui:Button x:Name="Remove" Content="移除" MinWidth="100" MinHeight="32" Click="Remove_Click" Margin="0,0,8,0"/>

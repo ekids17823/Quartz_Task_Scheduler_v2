@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
+using Scheduler.Core.Helpers;
 
 namespace Scheduler.Ui.Services;
 
@@ -70,6 +71,36 @@ public static class LocalApiLauncher
             return siblingApiPath;
         }
 
+        return ProbeDevBuildApiExePath(baseDir);
+    }
+
+    public static string? ProbeDevBuildApiExePath(string? startDirectory = null)
+    {
+        var start = string.IsNullOrWhiteSpace(startDirectory) ? AppContext.BaseDirectory : startDirectory;
+        var dir = new DirectoryInfo(start);
+        while (dir != null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "QuartzTaskScheduler.slnx")))
+            {
+                string[] candidates =
+                {
+                    Path.Combine(dir.FullName, "Scheduler.Api", ApiExeFileName),
+                    Path.Combine(dir.FullName, "Scheduler.Api", "bin", "Release", "net8.0-windows", "win-x64", "publish", ApiExeFileName),
+                    Path.Combine(dir.FullName, "Scheduler.Api", "bin", "Release", "net8.0-windows", ApiExeFileName),
+                    Path.Combine(dir.FullName, "Scheduler.Api", "bin", "Debug", "net8.0-windows", ApiExeFileName)
+                };
+                foreach (var candidate in candidates)
+                {
+                    if (File.Exists(candidate))
+                    {
+                        return Path.GetFullPath(candidate);
+                    }
+                }
+                break;
+            }
+            dir = dir.Parent;
+        }
+
         return null;
     }
 
@@ -81,10 +112,12 @@ public static class LocalApiLauncher
         }
 
         var workingDirectory = Path.GetDirectoryName(exePath) ?? AppContext.BaseDirectory;
+        ManualStopFlagHelper.ClearFlag(workingDirectory);
         var psi = new ProcessStartInfo
         {
             FileName = exePath,
             WorkingDirectory = workingDirectory,
+            Arguments = "--clear-manual-stop",
             UseShellExecute = true
         };
 

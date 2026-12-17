@@ -38,7 +38,7 @@ public partial class EditTriggerViewModel : ObservableObject
     {
         if (!_suppressAdvancedPrefSave)
         {
-            _settingsStore.Update(data => data.ShowAdvancedSettings = value);
+            _settingsStore.Update(data => data.ShowTriggerAdvancedSettings = value);
         }
     }
 
@@ -96,7 +96,14 @@ public partial class EditTriggerViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanSave))]
     private bool _isEndTimeValid = true;
 
-    public bool CanSave => IsStartTimeValid && (!HasEndDate || IsEndTimeValid);
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
+    [NotifyPropertyChangedFor(nameof(HasInlineValidationError))]
+    private string _inlineValidationMessage = string.Empty;
+
+    public bool HasInlineValidationError => !string.IsNullOrEmpty(InlineValidationMessage);
+
+    public bool CanSave => IsStartTimeValid && (!HasEndDate || IsEndTimeValid) && string.IsNullOrEmpty(InlineValidationMessage);
 
     partial void OnHasEndDateChanged(bool value)
     {
@@ -130,18 +137,25 @@ public partial class EditTriggerViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotInterval))]
     [NotifyPropertyChangedFor(nameof(CanUseAdvancedSettingsPanel))]
+    [NotifyPropertyChangedFor(nameof(CanUseAdvancedRepeat))]
+    [NotifyPropertyChangedFor(nameof(AdvancedRepeatDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(HasAdvancedRepeatDisabledReason))]
     private bool _isOneTime = true;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotInterval))]
     [NotifyPropertyChangedFor(nameof(CanUseAdvancedSettingsPanel))]
     [NotifyPropertyChangedFor(nameof(CanUseAdvancedRepeat))]
+    [NotifyPropertyChangedFor(nameof(AdvancedRepeatDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(HasAdvancedRepeatDisabledReason))]
     private bool _isInterval;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotOnStartup))]
     [NotifyPropertyChangedFor(nameof(CanUseAdvancedSettingsPanel))]
     [NotifyPropertyChangedFor(nameof(CanUseAdvancedRepeat))]
+    [NotifyPropertyChangedFor(nameof(AdvancedRepeatDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(HasAdvancedRepeatDisabledReason))]
     private bool _isOnStartup;
 
     [ObservableProperty]
@@ -152,6 +166,23 @@ public partial class EditTriggerViewModel : ObservableObject
     public bool CanUseAdvancedSettingsPanel => CanEditRule && !IsInterval && !IsOnStartup;
     public bool CanUseAdvancedRepeat => CanEditRule && !IsInterval && !IsOnStartup && !IsMonthly && !(IsDaily && DailyInterval > 1);
 
+    /// <summary>
+    /// #09：進階重複因排程類型不適用時顯示的原因說明。
+    /// </summary>
+    public string AdvancedRepeatDisabledReason => !CanEditRule
+        ? string.Empty
+        : IsInterval
+            ? "「定期循環」已有專屬間隔設定，不重複套用進階重複。"
+            : IsOnStartup
+                ? "「API 啟動時」僅於啟動時觸發一次，不適用進階重複。"
+                : IsMonthly
+                    ? "「每月」排程目前不支援搭配進階重複。"
+                    : (IsDaily && DailyInterval > 1)
+                        ? "「每天（間隔大於 1 天）」排程目前不支援搭配進階重複。"
+                        : string.Empty;
+
+    public bool HasAdvancedRepeatDisabledReason => !string.IsNullOrEmpty(AdvancedRepeatDisabledReason);
+
     [ObservableProperty]
     private int _intervalValue = 5;
 
@@ -160,15 +191,23 @@ public partial class EditTriggerViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanUseAdvancedRepeat))]
+    [NotifyPropertyChangedFor(nameof(AdvancedRepeatDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(HasAdvancedRepeatDisabledReason))]
     private bool _isDaily;
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AdvancedRepeatDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(HasAdvancedRepeatDisabledReason))]
     private bool _isWeekly;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanUseAdvancedRepeat))]
+    [NotifyPropertyChangedFor(nameof(AdvancedRepeatDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(HasAdvancedRepeatDisabledReason))]
     private bool _isMonthly;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanUseAdvancedRepeat))]
+    [NotifyPropertyChangedFor(nameof(AdvancedRepeatDisabledReason))]
+    [NotifyPropertyChangedFor(nameof(HasAdvancedRepeatDisabledReason))]
     private int _dailyInterval = 1;
 
     partial void OnIsIntervalChanged(bool value) => ClearAdvancedRepeatIfUnsupported();
@@ -262,6 +301,7 @@ public partial class EditTriggerViewModel : ObservableObject
         MonthOct = MonthsList[9].IsSelected;
         MonthNov = MonthsList[10].IsSelected;
         MonthDec = MonthsList[11].IsSelected;
+        RefreshValidationState();
     }
 
     public System.Collections.ObjectModel.ObservableCollection<MonthDayItem> MonthDaysList { get; } = new();
@@ -271,7 +311,8 @@ public partial class EditTriggerViewModel : ObservableObject
     {
         var sel = System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(MonthDaysList, x => x.IsSelected));
         MonthDaysSummary = sel.Count == 0 ? "未選擇" : string.Join(",", System.Linq.Enumerable.Select(sel, x => x.Display));
-        MonthlyDaysText = sel.Count == 0 ? "1" : string.Join(",", System.Linq.Enumerable.Select(sel, x => x.Value));
+        MonthlyDaysText = sel.Count == 0 ? string.Empty : string.Join(",", System.Linq.Enumerable.Select(sel, x => x.Value));
+        RefreshValidationState();
     }
 
     public SchedulerApiService ApiService => _apiService;
@@ -285,7 +326,7 @@ public partial class EditTriggerViewModel : ObservableObject
     {
         _apiService = apiService ?? new SchedulerApiService();
         _settingsStore = settingsStore ?? UiSettingsStore.Default;
-        SetShowAdvancedSettingsSilent(_settingsStore.Load().ShowAdvancedSettings);
+        SetShowAdvancedSettingsSilent(_settingsStore.Load().ShowTriggerAdvancedSettings);
         string[] mNames = {"一月","二月","三月","四月","五月","六月","七月","八月","九月","十月","十一月","十二月"};
         for (int i=0; i<12; i++) MonthsList.Add(new MonthDayItem(mNames[i], (i+1).ToString(), UpdateMonthsSummary));
         foreach(var m in MonthsList) m.IsSelected = true;
@@ -297,7 +338,17 @@ public partial class EditTriggerViewModel : ObservableObject
         _original = existing ?? new TriggerDto();
         PropertyChanged += (_, e) =>
         {
+            if (e.PropertyName is nameof(InlineValidationMessage)
+                or nameof(HasInlineValidationError)
+                or nameof(AdvancedRepeatDisabledReason)
+                or nameof(HasAdvancedRepeatDisabledReason)
+                or nameof(CanSave))
+            {
+                return;
+            }
+
             if (e.PropertyName != nameof(ShowAdvancedSettings)) InvalidatePreview();
+            RefreshValidationState();
         };
         
         if (existing != null)
@@ -307,6 +358,7 @@ public partial class EditTriggerViewModel : ObservableObject
                 IsOnStartup = true;
                 IsOneTime = false;
                 StartupDelaySeconds = existing.StartupDelaySeconds ?? 30;
+                RefreshValidationState();
                 return;
             }
 
@@ -367,6 +419,14 @@ public partial class EditTriggerViewModel : ObservableObject
                 SetShowAdvancedSettingsSilent(true);
             }
         }
+
+        RefreshValidationState();
+    }
+
+    internal void RefreshValidationState()
+    {
+        InlineValidationMessage = ValidateInput(out _) ?? string.Empty;
+        OnPropertyChanged(nameof(CanSave));
     }
 
     internal void RevealAdvancedSettings() => SetShowAdvancedSettingsSilent(true);

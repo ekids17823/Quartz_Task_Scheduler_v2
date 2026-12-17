@@ -39,8 +39,8 @@ public sealed class ScheduleExecutionFileLoggerProvider : ILoggerProvider
         _retentionDays = Math.Max(1, section.GetValue("RetentionDays", 30));
         var maxFileMb = Math.Max(1, section.GetValue("MaxFileSizeMB", 100));
         var maxTotalMb = Math.Max(1, section.GetValue("MaxTotalSizeMB", 2048));
-        _maxFileBytes = maxFileBytesOverride ?? maxFileMb * 1024L * 1024L;
         _maxTotalBytes = maxTotalBytesOverride ?? maxTotalMb * 1024L * 1024L;
+        _maxFileBytes = Math.Min(maxFileBytesOverride ?? maxFileMb * 1024L * 1024L, _maxTotalBytes);
         _minimumLevel = Enum.TryParse<LogLevel>(section["MinimumLevel"], ignoreCase: true, out var level)
             ? level
             : LogLevel.Information;
@@ -193,7 +193,7 @@ public sealed class ScheduleExecutionFileLoggerProvider : ILoggerProvider
             {
                 OpenLogFileForDate(today, advanceRoll: false);
             }
-            else if (_currentFileBytes > 0 && _currentFileBytes + entryBytes > _maxFileBytes)
+            if (_currentFileBytes > 0 && _currentFileBytes + entryBytes > _maxFileBytes)
             {
                 OpenLogFileForDate(today, advanceRoll: true);
             }
@@ -325,7 +325,9 @@ public sealed class ScheduleExecutionFileLoggerProvider : ILoggerProvider
                 .ThenBy(f => f.Name, StringComparer.Ordinal)
                 .ToList();
 
-            long totalBytes = files.Sum(f => f.Length);
+            // Reserve the active file's remaining capacity until the next roll.
+            // This keeps writes within the budget without scanning on every entry.
+            long totalBytes = files.Sum(f => f.Length) + Math.Max(0, _maxFileBytes - _currentFileBytes);
             foreach (var file in files)
             {
                 if (totalBytes <= _maxTotalBytes)

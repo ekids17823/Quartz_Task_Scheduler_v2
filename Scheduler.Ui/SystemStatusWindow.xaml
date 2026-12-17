@@ -70,6 +70,10 @@
                                        Width="100" MinHeight="32" Click="ApplyIdentity_Click"/>
                             <TextBlock x:Name="IdentityError" Grid.Row="2" Grid.ColumnSpan="3" TextWrapping="Wrap"
                                        Foreground="{DynamicResource ErrorTextBrush}"/>
+                            <TextBlock x:Name="IdentitySuccess" Grid.Row="2" Grid.ColumnSpan="3"
+                                       Text="✓ 已套用實例識別設定"
+                                       Foreground="{DynamicResource SuccessTextBrush}"
+                                       Visibility="Collapsed" FontSize="12" Margin="0,6,0,0"/>
                         </Grid>
                     </GroupBox>
                     <!-- 區塊一：API -->
@@ -206,9 +210,18 @@
                                 <TextBlock x:Name="StartupRegisteredPathTextBlock" Grid.Row="1" Grid.Column="1" Text="{Binding StartupRegisteredPathText}"
                                            TextTrimming="CharacterEllipsis" controls:TruncatedTextToolTipBehavior.AutoToolTipWhenTruncated="True" Margin="0,4"/>
 
-                                <TextBlock Grid.Row="2" Grid.Column="0" Text="本機 API 路徑：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4"/>
-                                <TextBlock x:Name="DetectedApiPathTextBlock" Grid.Row="2" Grid.Column="1" Text="{Binding DetectedApiExePathDisplay}"
-                                           TextTrimming="CharacterEllipsis" controls:TruncatedTextToolTipBehavior.AutoToolTipWhenTruncated="True" Margin="0,4"/>
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="本機 API 路徑：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4" VerticalAlignment="Center"/>
+                                <Grid Grid.Row="2" Grid.Column="1" Margin="0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="DetectedApiPathTextBlock" Grid.Column="0" Text="{Binding DetectedApiExePathDisplay}"
+                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                               controls:TruncatedTextToolTipBehavior.AutoToolTipWhenTruncated="True"/>
+                                    <ui:Button x:Name="BrowseApiExeButton" Grid.Column="1" Content="瀏覽…" Command="{Binding BrowseApiExeCommand}"
+                                               Visibility="{Binding IsLocalApi, Converter={StaticResource BoolToVis}}" Margin="8,0,0,0" Padding="10,3"/>
+                                </Grid>
 
                                 <TextBlock Grid.Row="3" Grid.Column="0" Text="工作名稱：" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4"/>
                                 <TextBlock x:Name="StartupTaskNameTextBlock" Grid.Row="3" Grid.Column="1" Text="{Binding StartupTaskName}"

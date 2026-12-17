@@ -29,11 +29,20 @@ public partial class SystemStatusViewModel : ObservableObject
     private readonly SchedulerApiService _apiService;
     internal SchedulerApiService ApiService => _apiService;
     private readonly IStartupTaskService _startupTaskService;
+    private readonly UiSettingsStore _settingsStore;
+    private readonly bool _hasExplicitPathOverride;
+    private bool _isExePathConfirmed;
     private string? _localApiExePath;
 
+    internal Func<string, bool>? ConfirmExePathHandler { get; set; }
+    internal Func<string?>? BrowseExeFileHandler { get; set; }
+
     public bool IsLocalApi => _apiService.IsLocalApi;
+    public bool IsLoopbackApi => LocalApiUrlHelper.IsLoopbackAddress(_apiService.BaseUrl);
     public string UiVersion { get; }
-    public string DetectedApiExePathDisplay => string.IsNullOrWhiteSpace(_localApiExePath) ? "(找不到 Scheduler.Api.exe)" : _localApiExePath!;
+    public string DetectedApiExePathDisplay => string.IsNullOrWhiteSpace(_localApiExePath)
+        ? "(找不到 Scheduler.Api.exe)"
+        : (_isExePathConfirmed || _hasExplicitPathOverride ? _localApiExePath! : $"{_localApiExePath}（已預填，待確認）");
 
     public ObservableCollection<SystemJobStatusRowViewModel> SystemJobs { get; } = new();
 
@@ -86,6 +95,11 @@ public partial class SystemStatusViewModel : ObservableObject
     private bool _isStartupPathMismatch;
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RegisterOrUpdateStartupCommand))]
+    [NotifyCanExecuteChangedFor(nameof(UnregisterStartupCommand))]
+    private bool _isStartupNameConflict;
+
+    [ObservableProperty]
     private string _startupTaskName = "-";
 
     [ObservableProperty]
@@ -103,23 +117,58 @@ public partial class SystemStatusViewModel : ObservableObject
     public string RegisterStartupButtonText => IsStartupPathMismatch ? "更新自動啟動" : "註冊自動啟動";
 
     public SystemStatusViewModel(SchedulerApiService? apiService = null)
-        : this(apiService, null, null)
+        : this(apiService, null, null, null)
     {
     }
 
     internal SystemStatusViewModel(
         SchedulerApiService? apiService,
         IStartupTaskService? startupTaskService,
-        string? localApiExePathOverride = null)
+        string? localApiExePathOverride = null,
+        UiSettingsStore? settingsStore = null)
     {
         _apiService = apiService ?? new SchedulerApiService();
         _startupTaskService = startupTaskService ?? new StartupTaskManager();
-        _localApiExePath = localApiExePathOverride ?? (_apiService.IsDefaultConnection ? LocalApiLauncher.ResolveApiExePath() : null);
+        _settingsStore = settingsStore ?? UiSettingsStore.Default;
+        _hasExplicitPathOverride = localApiExePathOverride != null;
+        if (_hasExplicitPathOverride)
+        {
+            _localApiExePath = localApiExePathOverride;
+            _isExePathConfirmed = !string.IsNullOrWhiteSpace(localApiExePathOverride);
+        }
+        else
+        {
+            ResolveExePathFromSettingsOrFallback();
+        }
         UiVersion = typeof(SystemStatusViewModel).Assembly
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
             ?? typeof(SystemStatusViewModel).Assembly.GetName().Version?.ToString()
             ?? string.Empty;
         RefreshStartupStatus();
+    }
+
+    private void ResolveExePathFromSettingsOrFallback()
+    {
+        var normalizedUrl = ConnectionWindows.Normalize(_apiService.BaseUrl) ?? _apiService.BaseUrl;
+        var saved = _settingsStore.Load().Connections.Find(c => c.Url == normalizedUrl);
+
+        // 1. 使用者已確認或指定 2. 預填路徑 3. 預設安裝/開發建置位置(僅預設連線) 4. 找不到時保留給使用者瀏覽
+        if (saved != null && !string.IsNullOrWhiteSpace(saved.LocalApiExePath))
+        {
+            _localApiExePath = saved.LocalApiExePath;
+            _isExePathConfirmed = saved.IsExePathConfirmed;
+            return;
+        }
+
+        if (_apiService.IsDefaultConnection)
+        {
+            _localApiExePath = LocalApiLauncher.ResolveApiExePath();
+            _isExePathConfirmed = !string.IsNullOrWhiteSpace(_localApiExePath);
+            return;
+        }
+
+        _localApiExePath = null;
+        _isExePathConfirmed = false;
     }
 
     [RelayCommand]
@@ -137,16 +186,33 @@ public partial class SystemStatusViewModel : ObservableObject
         {
             var status = await _apiService.GetSystemStatusAsync();
             if (IsClosed) return;
-            if (IsLocalApi && !_apiService.IsDefaultConnection)
+            if (!_hasExplicitPathOverride && IsLoopbackApi && !string.IsNullOrWhiteSpace(status.ExecutablePath))
             {
-                var folder = System.IO.Path.GetDirectoryName(status.Database.Path);
-                var exe = folder == null ? null : System.IO.Path.Combine(folder, "Scheduler.Api.exe");
-                _localApiExePath = System.IO.File.Exists(exe) ? exe : null;
-                OnPropertyChanged(nameof(CanManageStartupTask));
-                RegisterOrUpdateStartupCommand.NotifyCanExecuteChanged();
-                UnregisterStartupCommand.NotifyCanExecuteChanged();
-                OnPropertyChanged(nameof(DetectedApiExePathDisplay));
-                RefreshStartupStatus();
+                var prefill = status.ExecutablePath.Trim();
+                var normalizedUrl = ConnectionWindows.Normalize(_apiService.BaseUrl);
+                if (normalizedUrl != null)
+                {
+                    _settingsStore.Update(data =>
+                    {
+                        var idx = data.Connections.FindIndex(c => c.Url == normalizedUrl);
+                        if (idx >= 0 && string.IsNullOrWhiteSpace(data.Connections[idx].LocalApiExePath))
+                        {
+                            data.Connections[idx] = data.Connections[idx] with
+                            {
+                                LocalApiExePath = prefill,
+                                IsExePathConfirmed = false
+                            };
+                        }
+                    });
+                }
+
+                if (string.IsNullOrWhiteSpace(_localApiExePath))
+                {
+                    _localApiExePath = prefill;
+                    _isExePathConfirmed = false;
+                    NotifyExePathStateChanged();
+                    RefreshStartupStatus();
+                }
             }
             ApplyStatus(status);
             StatusMessage = $"已更新（{DateTime.Now:HH:mm:ss}）";
@@ -162,12 +228,68 @@ public partial class SystemStatusViewModel : ObservableObject
         }
     }
 
+    private void NotifyExePathStateChanged()
+    {
+        OnPropertyChanged(nameof(CanManageStartupTask));
+        OnPropertyChanged(nameof(DetectedApiExePathDisplay));
+        RegisterOrUpdateStartupCommand.NotifyCanExecuteChanged();
+        UnregisterStartupCommand.NotifyCanExecuteChanged();
+    }
+
+    [RelayCommand]
+    private void BrowseApiExe()
+    {
+        if (!IsLocalApi) return;
+        string? picked;
+        if (BrowseExeFileHandler != null)
+        {
+            picked = BrowseExeFileHandler();
+        }
+        else
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "選取 Scheduler.Api.exe",
+                Filter = "Scheduler.Api.exe|Scheduler.Api.exe|執行檔 (*.exe)|*.exe",
+                CheckFileExists = true
+            };
+            picked = dialog.ShowDialog() == true ? dialog.FileName : null;
+        }
+
+        if (string.IsNullOrWhiteSpace(picked)) return;
+        _localApiExePath = picked.Trim();
+        _isExePathConfirmed = true;
+        PersistConfirmedExePath(_localApiExePath);
+        NotifyExePathStateChanged();
+        RefreshStartupStatus();
+        StatusMessage = $"已選取並確認本機 API 路徑：{_localApiExePath}";
+    }
+
+    private void PersistConfirmedExePath(string exePath)
+    {
+        var normalizedUrl = ConnectionWindows.Normalize(_apiService.BaseUrl);
+        if (normalizedUrl == null) return;
+        _settingsStore.Update(data =>
+        {
+            var idx = data.Connections.FindIndex(c => c.Url == normalizedUrl);
+            if (idx >= 0)
+            {
+                data.Connections[idx] = data.Connections[idx] with
+                {
+                    LocalApiExePath = exePath,
+                    IsExePathConfirmed = true
+                };
+            }
+        });
+    }
+
     public void RefreshStartupStatus()
     {
         if (!IsLocalApi)
         {
             IsStartupRegistered = false;
             IsStartupPathMismatch = false;
+            IsStartupNameConflict = false;
             StartupTaskName = "-";
             StartupStatusText = "僅限本機連線管理";
             StartupRegisteredPathText = "-";
@@ -176,7 +298,8 @@ public partial class SystemStatusViewModel : ObservableObject
 
         var query = _startupTaskService.QueryStatus(_localApiExePath);
         IsStartupRegistered = query.IsRegistered;
-        IsStartupPathMismatch = query.IsPathMismatch || query.IsLegacy;
+        IsStartupPathMismatch = (query.IsPathMismatch || query.IsLegacy) && !query.IsNameConflict;
+        IsStartupNameConflict = query.IsNameConflict;
         StartupTaskName = query.TaskName ?? "-";
         if (!string.IsNullOrWhiteSpace(query.ErrorMessage))
         {
@@ -185,7 +308,9 @@ public partial class SystemStatusViewModel : ObservableObject
         else
         {
             StartupStatusText = query.IsRegistered
-                ? "已註冊（登入時啟動，每 5 分鐘檢查）"
+                ? (query.IsNameConflict
+                    ? "名稱已被其他實例使用，請改實例資料夾名稱"
+                    : "已註冊（登入時啟動，每 5 分鐘檢查）")
                 : "未註冊";
         }
 
@@ -194,14 +319,51 @@ public partial class SystemStatusViewModel : ObservableObject
             : query.RegisteredExePath;
     }
 
-    private bool CanExecuteRegisterOrUpdateStartup() => CanManageStartupTask && !IsRunningStartupAction;
-    private bool CanExecuteUnregisterStartup() => CanManageStartupTask && !IsRunningStartupAction && IsStartupRegistered;
+    private bool CanExecuteRegisterOrUpdateStartup() => CanManageStartupTask && !IsRunningStartupAction && !IsStartupNameConflict;
+    private bool CanExecuteUnregisterStartup() => CanManageStartupTask && !IsRunningStartupAction && IsStartupRegistered && !IsStartupNameConflict;
 
     [RelayCommand(CanExecute = nameof(CanExecuteRegisterOrUpdateStartup))]
     private async Task RegisterOrUpdateStartupAsync()
     {
         if (string.IsNullOrWhiteSpace(_localApiExePath))
         {
+            return;
+        }
+
+        if (!_hasExplicitPathOverride)
+        {
+            if (!File.Exists(_localApiExePath))
+            {
+                BrowseApiExe();
+                if (string.IsNullOrWhiteSpace(_localApiExePath) || !File.Exists(_localApiExePath))
+                {
+                    StatusMessage = "找不到指定的 Scheduler.Api.exe，已取消註冊。";
+                    return;
+                }
+            }
+            else
+            {
+                bool confirmed = ConfirmExePathHandler != null
+                    ? ConfirmExePathHandler(_localApiExePath)
+                    : System.Windows.MessageBox.Show(
+                        $"即將以系統管理員權限註冊自動啟動工作，請確認執行的檔案路徑：{Environment.NewLine}{Environment.NewLine}{_localApiExePath}",
+                        "確認本機 API 執行檔路徑",
+                        System.Windows.MessageBoxButton.YesNo,
+                        System.Windows.MessageBoxImage.Question) == System.Windows.MessageBoxResult.Yes;
+                if (!confirmed)
+                {
+                    StatusMessage = "已取消註冊自動啟動。";
+                    return;
+                }
+
+                _isExePathConfirmed = true;
+                PersistConfirmedExePath(_localApiExePath);
+                OnPropertyChanged(nameof(DetectedApiExePathDisplay));
+            }
+        }
+        else if (ConfirmExePathHandler != null && !ConfirmExePathHandler(_localApiExePath))
+        {
+            StatusMessage = "已取消註冊自動啟動。";
             return;
         }
 

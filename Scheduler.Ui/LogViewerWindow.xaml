@@ -28,6 +28,7 @@
         <Grid Grid.Row="1" Margin="20,0,20,20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -35,8 +36,9 @@
         
         <Grid Grid.Row="0" Margin="0,0,0,10">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="📁" VerticalAlignment="Center" Margin="0,0,5,0" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                <ui:SymbolIcon Symbol="Folder24" VerticalAlignment="Center" Margin="0,0,5,0" Foreground="{DynamicResource SecondaryTextBrush}"/>
                 <TextBlock x:Name="LogCountText" VerticalAlignment="Center" FontSize="14"/>
+                <TextBlock x:Name="StatusTextBlock" VerticalAlignment="Center" Margin="12,0,0,0" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <TextBlock Text="期間：" VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -44,44 +46,63 @@
                 <ui:Button Content="重新整理" Icon="{ui:SymbolIcon ArrowClockwise24}" ToolTip="重新整理 (F5)" Click="RefreshButton_Click" Padding="10,4"/>
             </StackPanel>
         </Grid>
+
+        <Border x:Name="ErrorBanner" Grid.Row="1" Visibility="Collapsed" Margin="0,0,0,8" Padding="10,6" CornerRadius="6"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource ErrorTextBrush}" BorderThickness="1">
+            <DockPanel>
+                <ui:Button x:Name="RetryLogsButton" DockPanel.Dock="Right" Content="重試" Padding="10,4" Click="RefreshButton_Click"/>
+                <TextBlock x:Name="ErrorBannerText" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0" Foreground="{DynamicResource ErrorTextBrush}" FontSize="12"/>
+            </DockPanel>
+        </Border>
         
-        <DataGrid Grid.Row="1" x:Name="LogsGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" CanUserResizeColumns="True"
-                  SelectionChanged="LogsGrid_SelectionChanged"
-                  RowHeight="26" GridLinesVisibility="Horizontal" HeadersVisibility="Column" BorderThickness="0" Background="{DynamicResource PanelBrush}" CellStyle="{StaticResource ResultCellStyle}">
-            <DataGrid.Resources>
-                <Style x:Key="CellTextStyle" TargetType="TextBlock">
-                    <Setter Property="VerticalAlignment" Value="Center"/>
-                    <Setter Property="HorizontalAlignment" Value="Stretch"/>
-                    <Setter Property="TextAlignment" Value="Left"/>
-                    <Setter Property="Margin" Value="10,0,10,0"/>
-                    <Setter Property="controls:TruncatedTextToolTipBehavior.AutoToolTipWhenTruncated" Value="True"/>
-                </Style>
-            </DataGrid.Resources>
-            <DataGrid.RowStyle>
-                <Style TargetType="DataGridRow">
-                    <Setter Property="Background" Value="Transparent" />
-                    <Style.Triggers>
-                        <Trigger Property="IsSelected" Value="True">
-                            <Setter Property="Background" Value="{DynamicResource ResultSelectionBrush}" />
-                        </Trigger>
-                    </Style.Triggers>
-                </Style>
-            </DataGrid.RowStyle>
-            <DataGrid.Columns>
-                <DataGridTemplateColumn Header="等級" SortMemberPath="LevelText" Width="80" CellTemplate="{StaticResource LogLevelTemplate}"/>
-                <DataGridTextColumn Header="日期和時間" Binding="{Binding EventTime}" SortMemberPath="Original.FireTimeUtc" Width="220" ElementStyle="{StaticResource CellTextStyle}"/>
-                <DataGridTextColumn Header="事件識別碼" Binding="{Binding EventId}" Width="90" ElementStyle="{StaticResource CellTextStyle}"/>
-                <DataGridTextColumn Header="說明" Binding="{Binding EventTitle}" Width="140" ElementStyle="{StaticResource CellTextStyle}"/>
-                <DataGridTextColumn Header="工作類別" Binding="{Binding Category}" Width="320" ElementStyle="{StaticResource CellTextStyle}"/>
-                <DataGridTextColumn Header="相互關聯識別碼" Binding="{Binding CorrelationId}" Width="*" ElementStyle="{StaticResource CellTextStyle}"/>
-            </DataGrid.Columns>
-        </DataGrid>
+        <Grid Grid.Row="2">
+            <DataGrid x:Name="LogsGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" CanUserResizeColumns="True"
+                      SelectionChanged="LogsGrid_SelectionChanged"
+                      RowHeight="26" GridLinesVisibility="Horizontal" HeadersVisibility="Column" BorderThickness="0" Background="{DynamicResource PanelBrush}" CellStyle="{StaticResource ResultCellStyle}">
+                <DataGrid.Resources>
+                    <Style x:Key="CellTextStyle" TargetType="TextBlock">
+                        <Setter Property="VerticalAlignment" Value="Center"/>
+                        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                        <Setter Property="TextAlignment" Value="Left"/>
+                        <Setter Property="Margin" Value="10,0,10,0"/>
+                        <Setter Property="controls:TruncatedTextToolTipBehavior.AutoToolTipWhenTruncated" Value="True"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource ResultSelectionForegroundBrush}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </DataGrid.Resources>
+                <DataGrid.RowStyle>
+                    <Style TargetType="DataGridRow">
+                        <Setter Property="Background" Value="Transparent" />
+                        <Style.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource ResultSelectionBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ResultSelectionForegroundBrush}" />
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </DataGrid.RowStyle>
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="等級" SortMemberPath="LevelText" Width="80" CellTemplate="{StaticResource LogLevelTemplate}"/>
+                    <DataGridTextColumn Header="日期和時間" Binding="{Binding EventTime}" SortMemberPath="Original.FireTimeUtc" Width="220" ElementStyle="{StaticResource CellTextStyle}"/>
+                    <DataGridTextColumn Header="事件識別碼" Binding="{Binding EventId}" Width="90" ElementStyle="{StaticResource CellTextStyle}"/>
+                    <DataGridTextColumn Header="說明" Binding="{Binding EventTitle}" Width="140" ElementStyle="{StaticResource CellTextStyle}"/>
+                    <DataGridTextColumn Header="工作類別" Binding="{Binding Category}" Width="320" ElementStyle="{StaticResource CellTextStyle}"/>
+                    <DataGridTextColumn Header="操作代碼" Binding="{Binding OpCode}" Width="80" ElementStyle="{StaticResource CellTextStyle}"/>
+                    <DataGridTextColumn Header="相互關聯識別碼" Binding="{Binding CorrelationId}" Width="*" ElementStyle="{StaticResource CellTextStyle}"/>
+                </DataGrid.Columns>
+            </DataGrid>
+            <TextBlock x:Name="EmptyStateText" Text="此期間沒有執行紀錄" Visibility="Collapsed"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="13" IsHitTestVisible="False"/>
+        </Grid>
 
-        <GridSplitter Grid.Row="2" Height="5" HorizontalAlignment="Stretch" Background="{DynamicResource DividerBrush}" Margin="0,5"/>
+        <GridSplitter Grid.Row="3" Height="5" HorizontalAlignment="Stretch" Background="{DynamicResource DividerBrush}" Margin="0,5"/>
 
-        <GroupBox Grid.Row="3" Header="{Binding SelectedItem.EventId, ElementName=LogsGrid, StringFormat='事件 \{0\}，TaskScheduler', TargetNullValue='(未選取事件)'}">
+        <GroupBox Grid.Row="4" Header="{Binding SelectedItem.EventId, ElementName=LogsGrid, StringFormat='事件 \{0\}，TaskScheduler', TargetNullValue='(未選取事件)'}">
             <controls:LogDetail x:Name="DetailsView" Margin="5" DataContext="{Binding SelectedItem, ElementName=LogsGrid}"
-                                CopyRequested="CopyFullButton_Click"/>
+                                CopyRequested="CopyFullButton_Click" RetryOutputRequested="DetailsView_RetryOutputRequested"/>
         </GroupBox>
         </Grid>
     </Grid>

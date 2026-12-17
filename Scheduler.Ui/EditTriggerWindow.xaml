@@ -34,19 +34,11 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*" MinHeight="165"/>
         </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,15">
-            <TextBlock Text="開始工作(G): " VerticalAlignment="Center"/>
-            <ComboBox AutomationProperties.Name="開始工作" SelectedIndex="0" Width="250" Margin="10,0,0,0">
-                <ComboBoxItem Content="依排程執行"/>
-            </ComboBox>
-        </StackPanel>
-
         <!-- 設定區塊 (左右分欄) -->
-        <GroupBox Grid.Row="1" Header="設定" Margin="0,0,0,15">
+        <GroupBox Grid.Row="0" Header="設定" Margin="0,0,0,15">
             <Grid VerticalAlignment="Top">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="165" />
@@ -56,12 +48,12 @@
                 
                 <!-- 左側：單選按鈕 -->
                 <StackPanel Grid.Column="0" Margin="10" IsEnabled="{Binding CanEditRule}">
-                    <RadioButton x:Name="OneTimeRadio" Content="僅一次(N)" IsChecked="{Binding IsOneTime}" Margin="0,0,0,15" FontSize="14"/>
-                    <RadioButton x:Name="IntervalRadio" Content="定期循環(I)" IsChecked="{Binding IsInterval}" Margin="0,0,0,15" FontSize="14"/>
-                    <RadioButton x:Name="DailyRadio" Content="每天(D)" IsChecked="{Binding IsDaily}" Margin="0,0,0,15" FontSize="14"/>
-                    <RadioButton x:Name="WeeklyRadio" Content="每週(W)" IsChecked="{Binding IsWeekly}" Margin="0,0,0,15" FontSize="14"/>
-                    <RadioButton x:Name="MonthlyRadio" Content="每月(M)" IsChecked="{Binding IsMonthly}" Margin="0,0,0,15" FontSize="14"/>
-                    <RadioButton x:Name="OnStartupRadio" Content="API 啟動時(A)" IsChecked="{Binding IsOnStartup}" Margin="0,0,0,15" FontSize="14"/>
+                    <RadioButton x:Name="OneTimeRadio" Content="僅一次(_N)" IsChecked="{Binding IsOneTime}" Margin="0,0,0,15" FontSize="14"/>
+                    <RadioButton x:Name="IntervalRadio" Content="定期循環(_I)" IsChecked="{Binding IsInterval}" Margin="0,0,0,15" FontSize="14"/>
+                    <RadioButton x:Name="DailyRadio" Content="每天(_D)" IsChecked="{Binding IsDaily}" Margin="0,0,0,15" FontSize="14"/>
+                    <RadioButton x:Name="WeeklyRadio" Content="每週(_W)" IsChecked="{Binding IsWeekly}" Margin="0,0,0,15" FontSize="14"/>
+                    <RadioButton x:Name="MonthlyRadio" Content="每月(_M)" IsChecked="{Binding IsMonthly}" Margin="0,0,0,15" FontSize="14"/>
+                    <RadioButton x:Name="OnStartupRadio" Content="API 啟動時(_A)" IsChecked="{Binding IsOnStartup}" Margin="0,0,0,15" FontSize="14"/>
                 </StackPanel>
                 
                 <!-- 分隔線 -->
@@ -71,14 +63,16 @@
                 <StackPanel Grid.Column="2" Margin="15,10,10,10">
                     
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10" Visibility="{Binding IsNotOnStartup, Converter={StaticResource BoolToVis}}">
-                        <TextBlock Text="開始(S):" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <Label Target="{Binding ElementName=StartDatePicker}" Padding="0" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0">
+                            <AccessText Text="開始(_S):"/>
+                        </Label>
                         <DatePicker AutomationProperties.Name="起始日期" x:Name="StartDatePicker" SelectedDate="{Binding StartAtDate}" VerticalAlignment="Center" Width="185" Margin="0,0,10,0"/>
                         <local:TimePickerControl AutomationProperties.Name="起始時間" x:Name="StartTimePicker" Time="{Binding StartAtTimeString, Mode=TwoWay}" IsValid="{Binding IsStartTimeValid, Mode=TwoWay}" VerticalAlignment="Center"/>
                     </StackPanel>
 
                     <StackPanel x:Name="EndDateRow" Orientation="Horizontal" Margin="0,0,0,16" IsEnabled="{Binding IsNotOnStartup}"
                                 Visibility="{Binding ShowAdvancedSettings, Converter={StaticResource BoolToVis}}">
-                        <CheckBox Content="到期(X):" IsChecked="{Binding HasEndDate}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <CheckBox Content="到期(_X):" IsChecked="{Binding HasEndDate}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                         <DatePicker AutomationProperties.Name="結束日期" x:Name="EndDatePicker" SelectedDate="{Binding EndAtDate}" IsEnabled="{Binding HasEndDate}" VerticalAlignment="Center" Width="185" Margin="0,0,10,0"/>
                         <local:TimePickerControl AutomationProperties.Name="結束時間" x:Name="EndTimePicker" Time="{Binding EndAtTimeString, Mode=TwoWay}" IsValid="{Binding IsEndTimeValid, Mode=TwoWay}" IsEnabled="{Binding HasEndDate}" VerticalAlignment="Center"/>
                     </StackPanel>
@@ -99,8 +93,10 @@
                         <!-- 定期循環面板 -->
                         <StackPanel Visibility="{Binding IsInterval, Converter={StaticResource BoolToVis}}">
                             <StackPanel Orientation="Horizontal" Height="45" Margin="0,0,0,0">
-                                <TextBlock Text="每隔(C): " VerticalAlignment="Center" Width="60"/>
-                                <TextBox AutomationProperties.Name="間隔" x:Name="IntervalValueBox" Text="{Binding IntervalValue}" Width="50" Margin="0,0,10,0"/>
+                                <Label Target="{Binding ElementName=IntervalValueBox}" Padding="0" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center" Width="60">
+                                    <AccessText Text="每隔(_C): "/>
+                                </Label>
+                                <TextBox AutomationProperties.Name="間隔" x:Name="IntervalValueBox" Text="{Binding IntervalValue, UpdateSourceTrigger=PropertyChanged}" Width="50" Margin="0,0,10,0"/>
                                 <ComboBox AutomationProperties.Name="間隔單位" SelectedIndex="{Binding IntervalUnitIndex}" Width="80">
                                     <ComboBoxItem Content="分鐘"/>
                                     <ComboBoxItem Content="小時"/>
@@ -112,8 +108,10 @@
                         <!-- 每天 UI -->
                         <StackPanel Visibility="{Binding IsDaily, Converter={StaticResource BoolToVis}}">
                             <StackPanel Orientation="Horizontal" Height="45" Margin="0,0,0,0">
-                                <TextBlock Text="每隔(C): " VerticalAlignment="Center" Width="60"/>
-                                <TextBox AutomationProperties.Name="間隔天數" x:Name="DailyIntervalBox" Text="{Binding DailyInterval}" Width="50" Margin="0,0,10,0"/>
+                                <Label Target="{Binding ElementName=DailyIntervalBox}" Padding="0" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center" Width="60">
+                                    <AccessText Text="每隔(_C): "/>
+                                </Label>
+                                <TextBox AutomationProperties.Name="間隔天數" x:Name="DailyIntervalBox" Text="{Binding DailyInterval, UpdateSourceTrigger=PropertyChanged}" Width="50" Margin="0,0,10,0"/>
                                 <TextBlock Text="天" VerticalAlignment="Center"/>
                             </StackPanel>
                         </StackPanel>
@@ -121,18 +119,20 @@
                         <!-- 每週 UI -->
                         <StackPanel Visibility="{Binding IsWeekly, Converter={StaticResource BoolToVis}}">
                             <StackPanel Orientation="Horizontal" Height="45" Margin="0,0,0,10">
-                                <TextBlock Text="每隔(C): " VerticalAlignment="Center" Width="60"/>
-                                <TextBox AutomationProperties.Name="間隔週數" x:Name="WeeklyIntervalBox" Text="{Binding WeeklyInterval}" Width="50" Margin="0,0,10,0"/>
+                                <Label Target="{Binding ElementName=WeeklyIntervalBox}" Padding="0" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center" Width="60">
+                                    <AccessText Text="每隔(_C): "/>
+                                </Label>
+                                <TextBox AutomationProperties.Name="間隔週數" x:Name="WeeklyIntervalBox" Text="{Binding WeeklyInterval, UpdateSourceTrigger=PropertyChanged}" Width="50" Margin="0,0,10,0"/>
                                 <TextBlock Text="星期 的:" VerticalAlignment="Center"/>
                             </StackPanel>
                             <WrapPanel>
-                                <CheckBox x:Name="SundayBox" Content="星期日(U)" IsChecked="{Binding WeekSun}" Width="100" Margin="0,0,0,10"/>
-                                <CheckBox Content="星期一(A)" IsChecked="{Binding WeekMon}" Width="100" Margin="0,0,0,10"/>
-                                <CheckBox Content="星期二(T)" IsChecked="{Binding WeekTue}" Width="100" Margin="0,0,0,10"/>
-                                <CheckBox Content="星期三(E)" IsChecked="{Binding WeekWed}" Width="100" Margin="0,0,0,10"/>
-                                <CheckBox Content="星期四(H)" IsChecked="{Binding WeekThu}" Width="100" Margin="0,0,0,10"/>
-                                <CheckBox Content="星期五(F)" IsChecked="{Binding WeekFri}" Width="100" Margin="0,0,0,10"/>
-                                <CheckBox Content="星期六(R)" IsChecked="{Binding WeekSat}" Width="100" Margin="0,0,0,10"/>
+                                <CheckBox x:Name="SundayBox" Content="星期日" IsChecked="{Binding WeekSun}" Width="100" Margin="0,0,0,10"/>
+                                <CheckBox Content="星期一" IsChecked="{Binding WeekMon}" Width="100" Margin="0,0,0,10"/>
+                                <CheckBox Content="星期二" IsChecked="{Binding WeekTue}" Width="100" Margin="0,0,0,10"/>
+                                <CheckBox Content="星期三" IsChecked="{Binding WeekWed}" Width="100" Margin="0,0,0,10"/>
+                                <CheckBox Content="星期四" IsChecked="{Binding WeekThu}" Width="100" Margin="0,0,0,10"/>
+                                <CheckBox Content="星期五" IsChecked="{Binding WeekFri}" Width="100" Margin="0,0,0,10"/>
+                                <CheckBox Content="星期六" IsChecked="{Binding WeekSat}" Width="100" Margin="0,0,0,10"/>
                             </WrapPanel>
                         </StackPanel>
                         
@@ -149,7 +149,9 @@
                                     <RowDefinition Height="45"/>
                                 </Grid.RowDefinitions>
                                 
-                                <TextBlock Text="月份(H):" Grid.Row="0" Grid.Column="0" VerticalAlignment="Center"/>
+                                <Label Target="{Binding ElementName=MonthsPopupToggle}" Grid.Row="0" Grid.Column="0" Padding="0" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center">
+                                    <AccessText Text="月份(_H):"/>
+                                </Label>
                                 <ToggleButton x:Name="MonthsPopupToggle" Content="{Binding MonthsSummary}" Grid.Row="0" Grid.Column="1" Width="250" HorizontalAlignment="Left" HorizontalContentAlignment="Left" />
                                 <Popup IsOpen="{Binding IsChecked, ElementName=MonthsPopupToggle}" StaysOpen="False" PlacementTarget="{Binding ElementName=MonthsPopupToggle}">
                                     <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10">
@@ -171,7 +173,7 @@
                                     </Border>
                                 </Popup>
                                 
-                                <RadioButton Content="天(A):" IsChecked="{Binding IsMonthlyModeDays}" GroupName="MonthlyMode" Grid.Row="1" Grid.Column="0" VerticalAlignment="Center"/>
+                                <RadioButton Content="天:" IsChecked="{Binding IsMonthlyModeDays}" GroupName="MonthlyMode" Grid.Row="1" Grid.Column="0" VerticalAlignment="Center"/>
                                 <ToggleButton x:Name="DaysPopupToggle" Content="{Binding MonthDaysSummary}" Grid.Row="1" Grid.Column="1" Width="250" HorizontalAlignment="Left" HorizontalContentAlignment="Left" IsEnabled="{Binding IsMonthlyModeDays}" />
                                 <Popup IsOpen="{Binding IsChecked, ElementName=DaysPopupToggle}" StaysOpen="False" PlacementTarget="{Binding ElementName=DaysPopupToggle}">
                                     <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10">
@@ -190,7 +192,7 @@
                                     </Border>
                                 </Popup>
                                 
-                                <RadioButton Content="於(O):" IsChecked="{Binding IsMonthlyModeOn}" GroupName="MonthlyMode" Grid.Row="2" Grid.Column="0" VerticalAlignment="Center"/>
+                                <RadioButton Content="於:" IsChecked="{Binding IsMonthlyModeOn}" GroupName="MonthlyMode" Grid.Row="2" Grid.Column="0" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" IsEnabled="{Binding IsMonthlyModeOn}">
                                     <ComboBox AutomationProperties.Name="每月第幾個" SelectedIndex="{Binding MonthlyOnSeqIndex}" Width="110" Margin="0,0,10,0">
                                         <ComboBoxItem Content="第一個"/>
@@ -217,21 +219,24 @@
         </GroupBox>
 
         <!-- 進階設定區塊 -->
-        <GroupBox x:Name="AdvancedTriggerGroupBox" Grid.Row="2" Header="進階設定" Padding="10" IsEnabled="{Binding CanUseAdvancedSettingsPanel}"
+        <GroupBox x:Name="AdvancedTriggerGroupBox" Grid.Row="1" Header="進階設定" Padding="10" IsEnabled="{Binding CanUseAdvancedSettingsPanel}"
                   Visibility="{Binding ShowAdvancedSettings, Converter={StaticResource BoolToVis}}">
             <StackPanel>
                 <!-- 每隔多久重複 -->
                 <StackPanel Orientation="Horizontal" Margin="0,5,0,10">
-                    <CheckBox Content="重複工作每隔(P): " IsChecked="{Binding IsRepeating}" IsEnabled="{Binding CanUseAdvancedRepeat}" VerticalAlignment="Center" Width="180"/>
+                    <CheckBox Content="重複工作每隔(_P): " IsChecked="{Binding IsRepeating}" IsEnabled="{Binding CanUseAdvancedRepeat}" VerticalAlignment="Center" Width="180"/>
                     <TextBox AutomationProperties.Name="重複間隔" x:Name="RepeatIntervalBox" Text="{Binding RepeatInterval, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsRepeating}" Width="50" Margin="0,0,5,0"/>
                     <ComboBox AutomationProperties.Name="重複間隔單位" SelectedIndex="{Binding RepeatIntervalUnitIndex}" IsEnabled="{Binding IsRepeating}" Width="80">
                         <ComboBoxItem Content="分鐘"/>
                         <ComboBoxItem Content="小時"/>
                     </ComboBox>
                 </StackPanel>
+                <TextBlock x:Name="AdvancedRepeatReasonText" Text="{Binding AdvancedRepeatDisabledReason}"
+                           Visibility="{Binding HasAdvancedRepeatDisabledReason, Converter={StaticResource BoolToVis}}"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>
                 
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                    <CheckBox Content="持續時間(D): " IsChecked="{Binding HasRepeatDuration}" IsEnabled="{Binding IsRepeating}" VerticalAlignment="Center" Width="180" Margin="20,0,0,0"/>
+                    <CheckBox Content="持續時間(_U): " IsChecked="{Binding HasRepeatDuration}" IsEnabled="{Binding IsRepeating}" VerticalAlignment="Center" Width="180" Margin="20,0,0,0"/>
                     <TextBox AutomationProperties.Name="持續時間" x:Name="RepeatDurationBox" Text="{Binding RepeatDuration, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding HasRepeatDuration}" Width="50" Margin="0,0,5,0"/>
                     <ComboBox AutomationProperties.Name="持續時間單位" SelectedIndex="{Binding RepeatDurationUnitIndex}" IsEnabled="{Binding HasRepeatDuration}" Width="80">
                         <ComboBoxItem Content="分鐘"/>
@@ -243,22 +248,30 @@
         </GroupBox>
 
         <!-- 預覽未來 10 次 -->
-        <GroupBox Grid.Row="3" Header="預覽未來 10 次執行時間" Padding="8" Margin="0,10,0,10">
+        <GroupBox Grid.Row="2" Header="預覽未來 10 次執行時間" Padding="8" Margin="0,10,0,10">
             <ListBox x:Name="PreviewList" ItemsSource="{Binding PreviewTimes}" FontFamily="Consolas" FontSize="12"/>
         </GroupBox>
 
         </Grid>
         </ScrollViewer>
 
-        <!-- 按鈕 -->
+        <!-- 按鈕與即時驗證訊息 -->
         <Grid Grid.Row="1">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <CheckBox x:Name="ShowAdvancedSettingsCheckBox" Grid.Column="0" Content="顯示進階設定"
-                      IsChecked="{Binding ShowAdvancedSettings, Mode=TwoWay}" VerticalAlignment="Center"/>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <TextBlock x:Name="InlineValidationText" Grid.Row="0" Text="{Binding InlineValidationMessage}"
+                       Visibility="{Binding HasInlineValidationError, Converter={StaticResource BoolToVis}}"
+                       Foreground="{DynamicResource ErrorTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"/>
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <CheckBox x:Name="ShowAdvancedSettingsCheckBox" Grid.Column="0" Content="顯示進階設定"
+                          IsChecked="{Binding ShowAdvancedSettings, Mode=TwoWay}" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
                 <ui:Button x:Name="PreviewButton" Command="{Binding PreviewCommand}" Width="144" Margin="0,0,8,0">
                     <TextBlock>
                         <TextBlock.Style>
@@ -276,6 +289,7 @@
                 <ui:Button x:Name="SaveButton" Appearance="Primary" Content="確定" IsEnabled="{Binding CanSave}" Command="{Binding SaveCommand}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}" Width="100" Margin="0,0,10,0"/>
                 <ui:Button Content="取消" IsCancel="True" Click="Cancel_Click" Width="80"/>
             </StackPanel>
+            </Grid>
         </Grid>
         </Grid>
     </Grid>

@@ -139,6 +139,7 @@ public sealed class AdminController : ControllerBase
             StartedAtUtc = _apiRuntimeInfo.StartedAtUtc,
             ProcessId = Environment.ProcessId,
             WorkingSetMB = Math.Round(currentProc.WorkingSet64 / 1024d / 1024d, 1),
+            ExecutablePath = Environment.ProcessPath ?? string.Empty,
             Database = new DatabaseStatusDto
             {
                 Path = dbPath,

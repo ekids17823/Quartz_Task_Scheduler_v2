@@ -1,8 +1,12 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using System.Xml.Linq;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Quartz;
+using Scheduler.Core.Helpers;
+using Scheduler.Core.Services;
 
 namespace Scheduler.Api.Services;
 
@@ -28,6 +32,7 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
     private readonly ISchedulerFactory _schedulerFactory;
     private readonly ILogger<TrayApplicationService> _logger;
     private readonly ShutdownReasonTracker? _shutdownReasonTracker;
+    private readonly string _instanceDataDirectory;
     private readonly object _trayStateLock = new();
     private readonly TaskCompletionSource _trayStopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Thread? _trayThread;
@@ -47,7 +52,8 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
         InstanceStore instances,
         ISchedulerFactory schedulerFactory,
         ILogger<TrayApplicationService> logger,
-        ShutdownReasonTracker? shutdownReasonTracker = null)
+        ShutdownReasonTracker? shutdownReasonTracker = null,
+        ISchedulerDatabase? database = null)
     {
         _applicationLifetime = applicationLifetime;
         _server = server;
@@ -55,6 +61,7 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
         _schedulerFactory = schedulerFactory;
         _logger = logger;
         _shutdownReasonTracker = shutdownReasonTracker;
+        _instanceDataDirectory = Path.GetDirectoryName(database?.DbPath) ?? AppContext.BaseDirectory;
     }
 
     public Task StartAsync(CancellationToken cancellationToken)
@@ -251,6 +258,11 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
 
             if (executingJobs.Count == 0 || ConfirmExitWhileJobsAreRunning(executingJobs))
             {
+                if (!ConfirmAndHandleAutoRestartOnExit())
+                {
+                    return;
+                }
+
                 _isExitRequested = true;
                 _shutdownReasonTracker?.SetReason("Tray 選單結束");
                 DisposeTrayIconOnTrayThread();
@@ -270,11 +282,120 @@ public sealed class TrayApplicationService : IHostedService, IDisposable
 
             if (result == DialogResult.Yes)
             {
+                if (!ConfirmAndHandleAutoRestartOnExit())
+                {
+                    return;
+                }
+
                 _isExitRequested = true;
                 _shutdownReasonTracker?.SetReason("Tray 選單結束");
                 DisposeTrayIconOnTrayThread();
                 _applicationLifetime.StopApplication();
             }
+        }
+    }
+
+    private bool ConfirmAndHandleAutoRestartOnExit()
+    {
+        if (!IsStartupTaskRegisteredForCurrentExecutable())
+        {
+            return true;
+        }
+
+        var pauseBtn = new TaskDialogCommandLinkButton("結束並暫停自動復原", "本機工作階段內不再由每 5 分鐘巡檢自動重啟，直到重新登入或由 UI 手動啟動");
+        var onceBtn = new TaskDialogCommandLinkButton("僅結束本次", "Windows 工作排程器將在 5 分鐘內自動重新拉起 API");
+        var cancelBtn = TaskDialogButton.Cancel;
+
+        var page = new TaskDialogPage
+        {
+            Caption = "確認結束 API",
+            Heading = "偵測到已註冊自動啟動／每 5 分鐘巡檢任務",
+            Text = "請選擇結束方式：",
+            Icon = TaskDialogIcon.Information,
+            Buttons = { pauseBtn, onceBtn, cancelBtn },
+            DefaultButton = pauseBtn
+        };
+
+        var clicked = TaskDialog.ShowDialog(page);
+        if (clicked == cancelBtn)
+        {
+            return false;
+        }
+
+        if (clicked == pauseBtn)
+        {
+            ManualStopFlagHelper.WriteFlag(_instanceDataDirectory);
+        }
+
+        return true;
+    }
+
+    private static bool IsStartupTaskRegisteredForCurrentExecutable()
+    {
+        var currentExe = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(currentExe))
+        {
+            return false;
+        }
+
+        var candidateNames = new List<string> { StartupTaskNameHelper.BuildTaskName(currentExe) };
+        candidateNames.AddRange(StartupTaskNameHelper.GetLegacyCandidateTaskNames(currentExe));
+
+        foreach (var taskName in candidateNames.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var xml = ReadScheduledTaskXml(taskName);
+            if (string.IsNullOrWhiteSpace(xml))
+            {
+                continue;
+            }
+
+            try
+            {
+                var doc = XDocument.Parse(xml.Trim());
+                var commandText = doc.Descendants()
+                    .FirstOrDefault(e => string.Equals(e.Name.LocalName, "Command", StringComparison.OrdinalIgnoreCase))
+                    ?.Value?.Trim().Trim('"') ?? string.Empty;
+                if (!string.IsNullOrWhiteSpace(commandText)
+                    && string.Equals(Path.GetFullPath(commandText), Path.GetFullPath(currentExe), StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        return false;
+    }
+
+    private static string? ReadScheduledTaskXml(string taskName)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = "schtasks.exe",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            psi.ArgumentList.Add("/Query");
+            psi.ArgumentList.Add("/TN");
+            psi.ArgumentList.Add(@"\" + taskName);
+            psi.ArgumentList.Add("/XML");
+
+            using var proc = Process.Start(psi);
+            if (proc == null) return null;
+            proc.BeginErrorReadLine();
+            string xml = proc.StandardOutput.ReadToEnd();
+            proc.WaitForExit(3000);
+            return proc.ExitCode == 0 ? xml : null;
+        }
+        catch
+        {
+            return null;
         }
     }
 

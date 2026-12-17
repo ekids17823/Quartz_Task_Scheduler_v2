@@ -68,42 +68,95 @@ public partial class LogViewerWindow : FluentWindow
 
     private bool _closed;
     private int _loadVersion;
+    private bool _hasLoadedSuccessfully;
+    private DateTime? _lastSuccessTime;
+
+    internal Task LoadLogsForTestAsync() => LoadLogsAsync();
 
     private async Task LoadLogsAsync()
     {
         var preset = TimeRangeComboBox.SelectedItem as string ?? LogTimeRangeHelper.Last7Days;
         var (fromUtc, toUtc) = LogTimeRangeHelper.ResolvePresetRange(preset);
         var version = ++_loadVersion;
+        StatusTextBlock.Text = "正在讀取執行紀錄…";
+        ErrorBanner.Visibility = Visibility.Collapsed;
+        EmptyStateText.Visibility = Visibility.Collapsed;
+
         List<Scheduler.Core.Models.JobLogEntry> logs;
-        try { logs = await _apiService.GetJobLogsAsync(_jobGroup, _jobName, fromUtc, toUtc); }
-        catch (Exception) { return; }
-        if (version != _loadVersion) return;
+        try
+        {
+            logs = await _apiService.GetJobLogsAsync(_jobGroup, _jobName, fromUtc, toUtc);
+        }
+        catch (Exception ex)
+        {
+            if (_closed || version != _loadVersion) return;
+            var lastTimeHint = _lastSuccessTime.HasValue
+                ? $"最後成功更新：{_lastSuccessTime.Value:HH:mm:ss}｜"
+                : string.Empty;
+            StatusTextBlock.Text = "讀取失敗";
+            ErrorBannerText.Text = $"{lastTimeHint}無法連線至 API，請重新整理（{ex.Message}）";
+            ErrorBanner.Visibility = Visibility.Visible;
+            if (!_hasLoadedSuccessfully)
+            {
+                LogCountText.Text = "事件數目: 0";
+            }
+            return;
+        }
+
+        if (_closed || version != _loadVersion) return;
+        _hasLoadedSuccessfully = true;
+        _lastSuccessTime = DateTime.Now;
         var formattedLogs = logs.Select(x => new JobLogEntryViewModel(x)).ToList();
         var selectedId = (LogsGrid.SelectedItem as JobLogEntryViewModel)?.Original.Id;
         LogsGrid.ItemsSource = formattedLogs;
         LogsGrid.SelectedItem = formattedLogs.FirstOrDefault(row => row.Original.Id == selectedId);
         if (LogsGrid.SelectedItem != null) LogsGrid.ScrollIntoView(LogsGrid.SelectedItem);
         LogCountText.Text = $"事件數目: {formattedLogs.Count}";
+        StatusTextBlock.Text = formattedLogs.Count == 0 ? "此期間沒有執行紀錄" : $"已更新（{_lastSuccessTime:HH:mm:ss}）";
+        EmptyStateText.Visibility = formattedLogs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async void LogsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        await LoadSelectedOutputAsync();
+    }
+
+    private async void DetailsView_RetryOutputRequested(object sender, RoutedEventArgs e)
+    {
+        await LoadSelectedOutputAsync();
+    }
+
+    private async Task LoadSelectedOutputAsync()
+    {
         DetailsView.StdOut = string.Empty;
         DetailsView.StdErr = string.Empty;
+        DetailsView.OutputErrorMessage = string.Empty;
 
         if (LogsGrid.SelectedItem is not JobLogEntryViewModel selected || !selected.Original.HasOutput)
         {
             return;
         }
 
-        var output = await _apiService.GetJobLogOutputAsync(_jobGroup, _jobName, selected.Original.Id);
-        if (_closed || LogsGrid.SelectedItem is not JobLogEntryViewModel current || !ReferenceEquals(current, selected) || output == null)
+        try
         {
-            return;
-        }
+            var output = await _apiService.GetJobLogOutputStrictAsync(_jobGroup, _jobName, selected.Original.Id);
+            if (_closed || LogsGrid.SelectedItem is not JobLogEntryViewModel current || !ReferenceEquals(current, selected))
+            {
+                return;
+            }
 
-        DetailsView.StdOut = output.StdOut ?? string.Empty;
-        DetailsView.StdErr = output.StdErr ?? string.Empty;
+            DetailsView.StdOut = output.StdOut ?? string.Empty;
+            DetailsView.StdErr = output.StdErr ?? string.Empty;
+        }
+        catch (Exception ex)
+        {
+            if (_closed || LogsGrid.SelectedItem is not JobLogEntryViewModel current || !ReferenceEquals(current, selected))
+            {
+                return;
+            }
+
+            DetailsView.OutputErrorMessage = $"無法取得標準輸出，請重試（{ex.Message}）";
+        }
     }
 
     private void CopyFullButton_Click(object sender, RoutedEventArgs e)

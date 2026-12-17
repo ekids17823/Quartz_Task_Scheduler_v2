@@ -18,7 +18,12 @@ public partial class App : Application
     internal void ApplyTheme(ApplicationTheme theme)
     {
         ApplicationThemeManager.Apply(theme);
-        var name = theme == ApplicationTheme.Dark ? "Dark" : "Light";
+        var name = theme switch
+        {
+            ApplicationTheme.HighContrast => "HighContrast",
+            ApplicationTheme.Dark => "Dark",
+            _ => "Light"
+        };
         var palette = new ResourceDictionary
         {
             Source = new Uri($"pack://application:,,,/Scheduler.Ui;component/Themes/{name}.xaml")
@@ -30,9 +35,11 @@ public partial class App : Application
             dictionaries[dictionaries.IndexOf(_palette)] = palette;
         _palette = palette;
 
-        // Native backdrops do not follow DynamicResource changes.
+        // Native backdrops do not follow DynamicResource changes; disable Mica in High Contrast.
         foreach (var window in Windows.OfType<Wpf.Ui.Controls.FluentWindow>().Where(w => w.IsLoaded))
-            WindowBackgroundManager.UpdateBackground(window, theme, window.WindowBackdropType);
+        {
+            WindowPlacementHelper.ApplyBackdropForTheme(window, theme);
+        }
     }
 
     private static ApplicationTheme ReadSystemTheme()

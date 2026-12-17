@@ -14,13 +14,15 @@
     <SolidColorBrush x:Key="SpinnerArrowBrush" Color="#D0D0D0"/>
     <SolidColorBrush x:Key="SpinnerBrush" Color="#383838"/>
     <SolidColorBrush x:Key="ErrorTextBrush" Color="#FF9999"/>
+    <SolidColorBrush x:Key="SuccessTextBrush" Color="#82DA86"/>
     <SolidColorBrush x:Key="TimelineGridBrush" Color="#484848"/>
     <SolidColorBrush x:Key="TimelinePointBrush" Color="#77BEFF"/>
     <SolidColorBrush x:Key="TimelineMergedBrush" Color="#BCDFFF"/>
     <SolidColorBrush x:Key="TimelineBarBrush" Color="#59B6FF"/>
     <SolidColorBrush x:Key="TimelineAxisBrush" Color="#808890"/>
     <SolidColorBrush x:Key="TimelineLabelBrush" Color="#CCCCCC"/>
-    <SolidColorBrush x:Key="ResultSelectionBrush" Color="#22578A"/>
+    <SolidColorBrush x:Key="ResultSelectionBrush" Color="#264F78"/>
+    <SolidColorBrush x:Key="ResultSelectionForegroundBrush" Color="#FFFFFF"/>
     <BorderGapMaskConverter x:Key="GroupBoxHeaderGap"/>
     <Style TargetType="GroupBox">
         <Setter Property="BorderBrush" Value="{DynamicResource PanelBorderBrush}"/>

@@ -39,3 +39,6 @@ Scheduler.Api/quartz.db
 # 本機建置記錄檔
 build.log
 build_errors.txt
+
+# Visual Studio 發行輸出（發行設定檔 SelfContained-win-x64）
+publish/

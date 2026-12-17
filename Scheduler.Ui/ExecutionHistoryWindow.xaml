@@ -106,6 +106,11 @@
                         <Setter Property="Margin" Value="10,0,10,0"/>
                         <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
                         <Setter Property="controls:TruncatedTextToolTipBehavior.AutoToolTipWhenTruncated" Value="True"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource ResultSelectionForegroundBrush}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
                     </Style>
                 </DataGrid.Resources>
                 <DataGrid.RowStyle>
@@ -115,6 +120,7 @@
                         <Style.Triggers>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter Property="Background" Value="{DynamicResource ResultSelectionBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ResultSelectionForegroundBrush}" />
                             </Trigger>
                         </Style.Triggers>
                     </Style>
@@ -159,7 +165,7 @@
                                                         <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
                                                     </DataTrigger>
                                                     <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
-                                                        <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource ResultSelectionForegroundBrush}"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -184,7 +190,7 @@
                                                         <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
                                                     </DataTrigger>
                                                     <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
-                                                        <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource ResultSelectionForegroundBrush}"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -205,7 +211,9 @@
             <GroupBox Grid.Row="3" Header="{Binding SelectedItem.EventId, ElementName=ExecutionLogsGrid, StringFormat='事件 \{0\}，TaskScheduler', TargetNullValue='(未選取事件)'}">
                 <controls:LogDetail x:Name="DetailsView" Margin="5" DataContext="{Binding SelectedItem, ElementName=ExecutionLogsGrid}"
                                     StdOut="{Binding DataContext.SelectedStdOut, ElementName=ExecutionLogsGrid}"
-                                    StdErr="{Binding DataContext.SelectedStdErr, ElementName=ExecutionLogsGrid}"/>
+                                    StdErr="{Binding DataContext.SelectedStdErr, ElementName=ExecutionLogsGrid}"
+                                    OutputErrorMessage="{Binding DataContext.SelectedLogOutputError, ElementName=ExecutionLogsGrid}"
+                                    RetryOutputCommand="{Binding DataContext.RetryLoadSelectedLogOutputCommand, ElementName=ExecutionLogsGrid}"/>
             </GroupBox>
         </Grid>
     </Grid>

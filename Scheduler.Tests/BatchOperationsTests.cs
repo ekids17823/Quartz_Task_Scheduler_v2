@@ -98,7 +98,7 @@ public sealed class BatchOperationsTests
     [Fact]
     public async Task A2_MultiSelect_DisablesSingleOnlyCommands_AndPreservesSelectionOnRefresh()
     {
-        await using var vm = new MainViewModel(new SchedulerApiService());
+        await using var vm = SnapshotTestHost.CreateViewModel();
         vm.ApplyJobsSnapshot(new[]
         {
             new JobInfo { JobGroup = "G1", JobName = "Job1", State = "就緒" },
@@ -242,7 +242,7 @@ public sealed class BatchOperationsTests
     [Fact]
     public async Task B10_RevealJob_ClearsHidingFiltersSelectsGroupAndScrollsToTarget()
     {
-        await using var vm = new MainViewModel(new SchedulerApiService());
+        await using var vm = SnapshotTestHost.CreateViewModel();
         vm.ApplyJobsSnapshot(new[]
         {
             new JobInfo { JobGroup = "OtherGroup", JobName = "OtherJob", State = "就緒" }
@@ -277,7 +277,7 @@ public sealed class BatchOperationsTests
     [Fact]
     public async Task B12_GroupTreeContextMenu_ResolvesSubgroupJobsAndHidesRenameOnAll()
     {
-        await using var vm = new MainViewModel(new SchedulerApiService());
+        await using var vm = SnapshotTestHost.CreateViewModel();
         vm.ApplyJobsSnapshot(new[]
         {
             new JobInfo { JobGroup = "Corp\\Finance", JobName = "F1", State = "就緒" },

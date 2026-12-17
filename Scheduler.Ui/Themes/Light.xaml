@@ -14,11 +14,13 @@
     <SolidColorBrush x:Key="SpinnerArrowBrush" Color="Black"/>
     <SolidColorBrush x:Key="SpinnerBrush" Color="#FFF0F0F0"/>
     <SolidColorBrush x:Key="ErrorTextBrush" Color="DarkRed"/>
+    <SolidColorBrush x:Key="SuccessTextBrush" Color="#1B5E20"/>
     <SolidColorBrush x:Key="TimelineGridBrush" Color="#EBEEF2"/>
     <SolidColorBrush x:Key="TimelinePointBrush" Color="#1976D2"/>
     <SolidColorBrush x:Key="TimelineMergedBrush" Color="#0D47A1"/>
     <SolidColorBrush x:Key="TimelineBarBrush" Color="#1976D2"/>
     <SolidColorBrush x:Key="TimelineAxisBrush" Color="#D2D7DE"/>
     <SolidColorBrush x:Key="TimelineLabelBrush" Color="DimGray"/>
-    <SolidColorBrush x:Key="ResultSelectionBrush" Color="#005FB8"/>
+    <SolidColorBrush x:Key="ResultSelectionBrush" Color="#D6E9FA"/>
+    <SolidColorBrush x:Key="ResultSelectionForegroundBrush" Color="#111111"/>
 </ResourceDictionary>

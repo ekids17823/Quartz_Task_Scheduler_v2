@@ -36,6 +36,62 @@ internal sealed class ConnectionWindows
 
     internal void Remove(string url) => _store.Update(data => data.Connections.RemoveAll(c => c.Url == url));
 
+    internal SavedConnection? GetSaved(string url)
+    {
+        var norm = Normalize(url);
+        if (norm == null) return null;
+        return _store.Load().Connections.Find(c => c.Url == norm);
+    }
+
+    internal void UpdateLocalApiSettings(string url, string exePath, bool allowUiLaunch, bool isConfirmed)
+    {
+        var norm = Normalize(url);
+        if (norm == null) return;
+        _store.Update(data =>
+        {
+            var idx = data.Connections.FindIndex(c => c.Url == norm);
+            if (idx < 0) return;
+            var old = data.Connections[idx];
+            data.Connections[idx] = old with
+            {
+                LocalApiExePath = exePath.Trim(),
+                AllowUiLaunch = allowUiLaunch,
+                IsExePathConfirmed = isConfirmed
+            };
+        });
+        NotifyLocalApiSettingsChanged(norm);
+    }
+
+    internal void PrefillLocalApiExePath(string url, string exePath)
+    {
+        var norm = Normalize(url);
+        if (norm == null || string.IsNullOrWhiteSpace(exePath) || !LocalApiUrlHelper.IsLoopbackAddress(norm)) return;
+        bool updated = false;
+        _store.Update(data =>
+        {
+            var idx = data.Connections.FindIndex(c => c.Url == norm);
+            if (idx < 0) return;
+            var old = data.Connections[idx];
+            if (!string.IsNullOrWhiteSpace(old.LocalApiExePath)) return;
+            data.Connections[idx] = old with
+            {
+                LocalApiExePath = exePath.Trim(),
+                IsExePathConfirmed = false
+            };
+            updated = true;
+        });
+        if (updated) NotifyLocalApiSettingsChanged(norm);
+    }
+
+    private void NotifyLocalApiSettingsChanged(string normalizedUrl)
+    {
+        if (_open.TryGetValue(normalizedUrl, out var window)
+            && window.DataContext is ViewModels.MainViewModel vm)
+        {
+            vm.ReloadLocalApiSettings();
+        }
+    }
+
     private void Remember(SchedulerApiService api, bool opened)
     {
         _store.Update(data =>
@@ -43,8 +99,17 @@ internal sealed class ConnectionWindows
             var old = data.Connections.Find(c => c.Url == api.BaseUrl);
             if (!opened && old == null) return;
             data.Connections.RemoveAll(c => c.Url == api.BaseUrl);
-            data.Connections.Add(new SavedConnection(api.BaseUrl, api.Instance?.EffectiveDisplayName ?? "",
-                api.Instance?.AccentColor ?? "", opened ? DateTime.UtcNow : old!.LastUsedUtc));
+            var prefillPath = !string.IsNullOrWhiteSpace(old?.LocalApiExePath)
+                ? old.LocalApiExePath
+                : (LocalApiUrlHelper.IsLoopbackAddress(api.BaseUrl) ? (api.ReportedExecutablePath ?? "") : "");
+            data.Connections.Add(new SavedConnection(
+                api.BaseUrl,
+                api.Instance?.EffectiveDisplayName ?? "",
+                api.Instance?.AccentColor ?? "",
+                opened ? DateTime.UtcNow : old!.LastUsedUtc,
+                prefillPath,
+                old?.AllowUiLaunch,
+                old?.IsExePathConfirmed ?? false));
         });
     }
 

@@ -11,6 +11,8 @@ public static class WindowPlacementHelper
     private const uint NoZOrderOrActivation = 0x0014;
     private static readonly DependencyProperty PlacedProperty =
         DependencyProperty.RegisterAttached("Placed", typeof(bool), typeof(WindowPlacementHelper));
+    private static readonly DependencyProperty SavedBackdropProperty =
+        DependencyProperty.RegisterAttached("SavedBackdrop", typeof(Wpf.Ui.Controls.WindowBackdropType?), typeof(WindowPlacementHelper));
     private static bool _registered;
 
     // WPF-UI 4.2 subscribes each FluentWindow to this static event in its constructor.
@@ -88,6 +90,12 @@ public static class WindowPlacementHelper
         }
 
         window.SetValue(PlacedProperty, true);
+        if (window is Wpf.Ui.Controls.FluentWindow fluentWindow
+            && Wpf.Ui.Appearance.ApplicationThemeManager.GetAppTheme() == Wpf.Ui.Appearance.ApplicationTheme.HighContrast)
+        {
+            ApplyBackdropForTheme(fluentWindow, Wpf.Ui.Appearance.ApplicationTheme.HighContrast);
+        }
+
         if (window.WindowState != WindowState.Normal)
         {
             return;
@@ -113,6 +121,37 @@ public static class WindowPlacementHelper
         var fit = ApplyWorkArea(window, current, workArea, anchor);
         SetWindowPos(handle, IntPtr.Zero, (int)Math.Round(fit.Left * dpi), (int)Math.Round(fit.Top * dpi),
             (int)Math.Round(fit.Width * dpi), (int)Math.Round(fit.Height * dpi), NoZOrderOrActivation);
+    }
+
+    internal static void ApplyBackdropForTheme(
+        Wpf.Ui.Controls.FluentWindow window,
+        Wpf.Ui.Appearance.ApplicationTheme theme)
+    {
+        if (theme == Wpf.Ui.Appearance.ApplicationTheme.HighContrast)
+        {
+            if (window.WindowBackdropType != Wpf.Ui.Controls.WindowBackdropType.None)
+            {
+                if (window.GetValue(SavedBackdropProperty) is not Wpf.Ui.Controls.WindowBackdropType)
+                {
+                    window.SetValue(SavedBackdropProperty, window.WindowBackdropType);
+                }
+
+                window.WindowBackdropType = Wpf.Ui.Controls.WindowBackdropType.None;
+            }
+        }
+        else if (window.GetValue(SavedBackdropProperty) is Wpf.Ui.Controls.WindowBackdropType saved)
+        {
+            window.ClearValue(SavedBackdropProperty);
+            if (window.WindowBackdropType != saved)
+            {
+                window.WindowBackdropType = saved;
+            }
+        }
+
+        if (window.IsLoaded)
+        {
+            Wpf.Ui.Appearance.WindowBackgroundManager.UpdateBackground(window, theme, window.WindowBackdropType);
+        }
     }
 
     public static IReadOnlyList<Rect> GetMonitorWorkAreas()

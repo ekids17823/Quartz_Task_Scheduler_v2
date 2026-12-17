@@ -18,6 +18,7 @@ using SymbolRegular = Wpf.Ui.Controls.SymbolRegular;
 
 namespace Scheduler.Tests;
 
+[Collection("StaUi")]
 public sealed partial class UiWindowConstructionTests
 {
     [Theory]
@@ -1446,12 +1447,12 @@ public sealed partial class UiWindowConstructionTests
         return dispatcher!;
     }
 
-    private static Task RunOnStaAsync(Func<Task> action)
+    internal static Task RunOnStaAsync(Func<Task> action)
     {
         return StaDispatcher.Value.InvokeAsync(action).Task.Unwrap();
     }
 
-    private static void RunOnSta(Action action)
+    internal static void RunOnSta(Action action)
     {
         StaDispatcher.Value.Invoke(action);
     }
@@ -1894,7 +1895,7 @@ public sealed partial class UiWindowConstructionTests
                 (() => new LogViewerWindow("Demo", "Demo", api, store), new[] { "重新整理" }),
                 (() => new SystemLogViewerWindow(api, store), new[] { "重新整理" }),
                 (() => new BatchResultWindow("結果", "結果", Array.Empty<string>()), new[] { "關閉" }),
-                (() => AddJobWindow.CreateSaveChangesPrompt(_ => { }), new[] { "儲存", "取消" }),
+                (() => AddJobWindow.CreateSaveChangesPrompt(_ => { }), new[] { "儲存變更", "返回編輯" }),
                 (() => MainViewModel.CreateGroupRenamePrompt("Demo", _ => { }), new[] { "確定", "取消" })
             };
             var workArea = new Rect(0, 0, 1280, 672);
@@ -2645,8 +2646,8 @@ public sealed partial class UiWindowConstructionTests
                     {
                         // The detailed system log is embedded in LogDetail.
                         var detail = Assert.IsType<Scheduler.Ui.Controls.LogDetail>(window.FindName("DetailsView"));
-                        var error = Assert.Single(FindVisualChildren<TextBlock>(detail),
-                            t => t.GetBindingExpression(TextBlock.TextProperty)?.ParentBinding.Path.Path == "Original.ErrorMessage");
+                        var error = Assert.Single(FindVisualChildren<TextBox>(detail),
+                            t => t.GetBindingExpression(TextBox.TextProperty)?.ParentBinding.Path.Path == "Original.ErrorMessage");
                         Assert.Same(window.FindResource("ErrorTextBrush"), error.Foreground);
                     }
                 }
@@ -3386,11 +3387,11 @@ public sealed partial class UiWindowConstructionTests
 
         try
         {
-            // 1. 預設未勾選
+            // 1. 核心 A：排程編輯視窗「設定」分頁永遠展開全部項目，不再使用全域 ShowAdvancedSettings
             var newVm = new AddJobViewModel(null, null, store);
-            Assert.False(newVm.ShowAdvancedSettings);
+            Assert.True(newVm.ShowAdvancedSettings);
 
-            // 2. 編輯含有非預設進階設定的排程 -> 自動展開但不覆寫保存偏好
+            // 2. 編輯含有非預設設定的排程 -> 展開且不寫入 ShowTriggerAdvancedSettings
             var existing = new JobItemViewModel();
             existing.UpdateFromInfo(new JobInfo
             {
@@ -3403,10 +3404,9 @@ public sealed partial class UiWindowConstructionTests
             });
             var editVm = new AddJobViewModel(existing, null, store);
             Assert.True(editVm.ShowAdvancedSettings);
-            Assert.False(store.Load().ShowAdvancedSettings);
+            Assert.False(store.Load().ShowTriggerAdvancedSettings);
 
-            // 3. 即使隱藏進階設定，隱藏欄位仍保留並照常送出
-            editVm.ShowAdvancedSettings = false;
+            // 3. 匯入預覽同樣保留所有設定欄位並照常送出
             var previewVm = AddJobViewModel.CreateForImportPreview(new ScheduleRequest
             {
                 JobName = "ImportAdv",
@@ -3419,9 +3419,7 @@ public sealed partial class UiWindowConstructionTests
                 MisfireActionFireAndProceed = false,
                 MisfireGraceMinutes = 25
             }, null, store);
-            previewVm.ShowAdvancedSettings = false;
 
-            // 使用 ImportPreviewMode 測試 BuildScheduleRequest 輸出保留所有隱藏欄位
             Assert.True(await previewVm.TrySaveAsync(null));
             Assert.NotNull(previewVm.ResultRequest);
             Assert.Equal("0-3", previewVm.ResultRequest!.SuccessExitCodes);
@@ -3449,7 +3447,7 @@ public sealed partial class UiWindowConstructionTests
             var t1 = new EditTriggerViewModel(null, null, store);
             Assert.False(t1.ShowAdvancedSettings);
 
-            // 既有觸發程序含 RepeatInterval -> 自動展開，不改偏好
+            // 既有觸發程序含 RepeatInterval -> 自動展開，不改獨立觸發器偏好
             var existingDto = new TriggerDto
             {
                 UiTabType = "Daily",
@@ -3460,11 +3458,13 @@ public sealed partial class UiWindowConstructionTests
             };
             var t2 = new EditTriggerViewModel(existingDto, null, store);
             Assert.True(t2.ShowAdvancedSettings);
-            Assert.False(store.Load().ShowAdvancedSettings);
+            Assert.False(store.Load().ShowTriggerAdvancedSettings);
 
-            // 共用偏好：從 AddJobViewModel 切換後 EditTriggerViewModel 讀到相同偏好
-            var jobVm = new AddJobViewModel(null, null, store);
-            jobVm.ShowAdvancedSettings = true;
+            // 獨立偏好：AddJobViewModel 與 EditTriggerViewModel 分離，觸發器開關只寫入 ShowTriggerAdvancedSettings
+            _ = new AddJobViewModel(null, null, store);
+            t1.ShowAdvancedSettings = true;
+            Assert.True(store.Load().ShowTriggerAdvancedSettings);
+            Assert.False(store.Load().ShowAdvancedSettings);
             var t3 = new EditTriggerViewModel(null, null, store);
             Assert.True(t3.ShowAdvancedSettings);
         }
@@ -3511,15 +3511,14 @@ public sealed partial class UiWindowConstructionTests
                     var endDateRow = (FrameworkElement)trigWin.FindName("EndDateRow");
                     var advTrigBox = (FrameworkElement)trigWin.FindName("AdvancedTriggerGroupBox");
 
-                    System.Windows.Data.BindingOperations.GetBindingExpression(advJobPanel, UIElement.VisibilityProperty)?.UpdateTarget();
+                    Assert.Null(jobWin.FindName("ShowAdvancedSettingsCheckBox"));
                     System.Windows.Data.BindingOperations.GetBindingExpression(endDateRow, UIElement.VisibilityProperty)?.UpdateTarget();
                     System.Windows.Data.BindingOperations.GetBindingExpression(advTrigBox, UIElement.VisibilityProperty)?.UpdateTarget();
 
-                    Assert.Equal(Visibility.Collapsed, advJobPanel.Visibility);
+                    Assert.Equal(Visibility.Visible, advJobPanel.Visibility);
                     Assert.Equal(Visibility.Collapsed, endDateRow.Visibility);
                     Assert.Equal(Visibility.Collapsed, advTrigBox.Visibility);
 
-                    jobVm.ShowAdvancedSettings = true;
                     trigVm.ShowAdvancedSettings = true;
                     Assert.Equal(Visibility.Visible, advJobPanel.Visibility);
                     Assert.Equal(Visibility.Visible, endDateRow.Visibility);
@@ -3587,12 +3586,12 @@ public sealed partial class UiWindowConstructionTests
                         content.UpdateLayout();
                     }
 
-                    // 1. 無重複的「開始工作(G):」標籤（只應保留上方下拉旁的 1 個）
+                    // 1. #09 已移除只有單項的「開始工作(G):」假下拉與標籤
                     var searchRoot = (DependencyObject)win.Content;
                     var labels = FindVisualChildren<TextBlock>(searchRoot)
                         .Where(t => string.Equals(t.Text?.Trim(), "開始工作(G):", StringComparison.Ordinal))
                         .ToList();
-                    Assert.Single(labels);
+                    Assert.Empty(labels);
 
                     // 2. 所有可見標籤與左側類型選項未截斷
                     foreach (var tb in FindVisualChildren<TextBlock>(searchRoot).Where(t => t.IsVisible && t.ActualWidth > 0 && !string.IsNullOrWhiteSpace(t.Text)))
@@ -4019,6 +4018,7 @@ public sealed partial class UiWindowConstructionTests
                 {
                     var importExportMenu = (ContextMenu)win.FindName("ImportExportMenu");
                     var viewMenu = (ContextMenu)win.FindName("ViewMenu");
+                    var systemMenu = (ContextMenu)win.FindName("SystemMenu");
 
                     var vm = Assert.IsType<MainViewModel>(win.DataContext);
 
@@ -4034,8 +4034,19 @@ public sealed partial class UiWindowConstructionTests
                     }
 
                     var viewItems = viewMenu.Items.OfType<MenuItem>().ToList();
-                    Assert.Equal(4, viewItems.Count);
+                    Assert.Equal(3, viewItems.Count);
                     foreach (var item in viewItems)
+                    {
+                        var binding = System.Windows.Data.BindingOperations.GetBinding(item, MenuItem.CommandProperty);
+                        Assert.NotNull(binding);
+                        var cmdProp = typeof(MainViewModel).GetProperty(binding!.Path.Path);
+                        Assert.NotNull(cmdProp);
+                        Assert.IsAssignableFrom<System.Windows.Input.ICommand>(cmdProp!.GetValue(vm));
+                    }
+
+                    var systemItems = systemMenu.Items.OfType<MenuItem>().ToList();
+                    Assert.Equal(3, systemItems.Count);
+                    foreach (var item in systemItems)
                     {
                         var binding = System.Windows.Data.BindingOperations.GetBinding(item, MenuItem.CommandProperty);
                         Assert.NotNull(binding);
@@ -4204,7 +4215,7 @@ public sealed partial class UiWindowConstructionTests
                     var menu = Assert.IsType<ContextMenu>(contextMenuSetter.Value);
                     var menuItem = menu.Items
                         .OfType<MenuItem>()
-                        .FirstOrDefault(m => string.Equals(m.Header?.ToString(), "查看最近一次輸出(O)", StringComparison.Ordinal));
+                        .FirstOrDefault(m => string.Equals(m.Header?.ToString(), "查看最近一次輸出(_O)", StringComparison.Ordinal));
 
                     Assert.NotNull(menuItem);
                     var binding = System.Windows.Data.BindingOperations.GetBinding(menuItem!, MenuItem.CommandProperty);
@@ -4734,7 +4745,7 @@ public sealed partial class UiWindowConstructionTests
                 var grid = Assert.IsType<Grid>(window.Content);
                 var controls = Assert.Single(grid.Children.OfType<StackPanel>());
                 var buttons = controls.Children.OfType<Wpf.Ui.Controls.Button>().ToArray();
-                Assert.Equal(new[] { "儲存", "不儲存", "取消" }, buttons.Select(button => button.Content?.ToString()));
+                Assert.Equal(new[] { "儲存變更", "捨棄變更", "返回編輯" }, buttons.Select(button => button.Content?.ToString()));
             }
             finally
             {
@@ -5068,6 +5079,7 @@ public sealed partial class UiWindowConstructionTests
             finally
             {
                 main.Close();
+                window.MarkSavedAndClosing();
                 window.Close();
                 directory.Delete(true);
             }
@@ -5113,6 +5125,7 @@ public sealed partial class UiWindowConstructionTests
             }
             finally
             {
+                window.MarkSavedAndClosing();
                 window.Close();
                 directory.Delete(true);
             }
@@ -5209,6 +5222,7 @@ public sealed partial class UiWindowConstructionTests
             }
             finally
             {
+                window.MarkSavedAndClosing();
                 window.Close();
                 directory.Delete(true);
             }
@@ -5233,15 +5247,12 @@ public sealed partial class UiWindowConstructionTests
                 window.Show();
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 model.SelectedTabIndex = 3;
-                model.ShowAdvancedSettings = true;
                 model.SuccessExitCodes = "0,7";
                 var delay = (TextBox)window.FindName("RetryDelaySecondsInput");
                 Assert.False(delay.IsEnabled);
-                model.ShowAdvancedSettings = false;
                 model.RetryCount = 1;
                 Assert.True(delay.IsEnabled);
                 Assert.Equal("60", delay.Text);
-                model.ShowAdvancedSettings = true;
                 Assert.Equal("0,7", model.SuccessExitCodes);
                 window.UpdateLayout();
                 var save = (Button)window.FindName("SaveButton");
@@ -5250,6 +5261,7 @@ public sealed partial class UiWindowConstructionTests
             }
             finally
             {
+                window.MarkSavedAndClosing();
                 window.Close();
                 directory.Delete(true);
             }
@@ -5274,21 +5286,13 @@ public sealed partial class UiWindowConstructionTests
                 WindowPlacementHelper.ApplyWorkArea(window, new Rect(0, 0, 900, 780), area, area);
                 window.Show();
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-                var toggle = (CheckBox)window.FindName("ShowAdvancedSettingsCheckBox");
-                foreach (var preference in new[] { true, false })
-                {
-                    model.ShowAdvancedSettings = preference;
-                    model.SelectedTabIndex = 4;
-                    window.UpdateLayout();
-                    Assert.Equal(Visibility.Hidden, toggle.Visibility);
-                    Assert.False(toggle.IsTabStop);
-                    Assert.True(((Button)window.FindName("HistoryCloseButton")).IsVisible);
-                    model.SelectedTabIndex = 3;
-                    window.UpdateLayout();
-                    Assert.True(toggle.IsVisible && toggle.IsTabStop);
-                    Assert.Equal(preference, toggle.IsChecked);
-                    Assert.Equal(preference, model.ShowAdvancedSettings);
-                }
+                Assert.Null(window.FindName("ShowAdvancedSettingsCheckBox"));
+                model.SelectedTabIndex = 4;
+                window.UpdateLayout();
+                Assert.True(((Button)window.FindName("HistoryCloseButton")).IsVisible);
+                model.SelectedTabIndex = 3;
+                window.UpdateLayout();
+                Assert.True(((FrameworkElement)window.FindName("AdvancedJobSettingsPanel")).IsVisible);
             }
             finally
             {
@@ -5339,14 +5343,25 @@ public sealed partial class UiWindowConstructionTests
                                 PresentationSource.FromVisual(calendar), 0, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
                             firstStep &= !picker.IsDropDownOpen && dialog.IsVisible;
                         }
-                        if (dialog is AddJobWindow)
+                        if (dialog is AddJobWindow addJobWin)
                         {
+                            bool prompted = false;
+                            addJobWin.SaveChangesPromptHandler = _ =>
+                            {
+                                prompted = true;
+                                return MessageBoxResult.No;
+                            };
                             var description = (TextBox)dialog.FindName("DescriptionInput");
                             description.Focus();
                             System.Windows.Documents.EditingCommands.EnterParagraphBreak.Execute(null, description);
                             firstStep = description.Text.Contains('\n') && dialog.IsVisible;
+                            AccessKeyManager.ProcessKey(PresentationSource.FromVisual(dialog), "\x1b", false);
+                            firstStep &= prompted;
                         }
-                        AccessKeyManager.ProcessKey(PresentationSource.FromVisual(dialog), "\x1b", false);
+                        else
+                        {
+                            AccessKeyManager.ProcessKey(PresentationSource.FromVisual(dialog), "\x1b", false);
+                        }
                         closed = !dialog.IsVisible;
                         if (!closed) dialog.Close();
                     };

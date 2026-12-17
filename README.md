@@ -36,7 +36,8 @@
 
 ### 1. 環境需求
 - Windows 10 / 11 或 Windows Server（含桌面工作階段）
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)（若要編譯執行 `Scheduler.Simulator` 則另需 .NET 10 SDK）
+- 開發：Visual Studio（「.NET 桌面開發」與「ASP.NET 與網頁程式開發」工作負載），含 .NET 8 SDK（若要編譯執行 `Scheduler.Simulator` 則另需 .NET 10 SDK）
+- 部署目標電腦：**不需安裝 .NET**。對 `Scheduler.Api` 與 `Scheduler.Ui` 按右鍵 →「發行…」→ 設定檔 `SelfContained-win-x64`，輸出於 `publish\QuartzScheduler\`，整個資料夾複製過去即可（詳見 [部署維運與測試手冊](docs/03_部署維運與測試手冊.md) 第 5、6 節）
 
 ### 2. 建置與執行測試
 於專案根目錄開啟終端機：
@@ -49,7 +50,7 @@ dotnet test QuartzTaskScheduler.slnx --no-build -v minimal
 ### 3. 啟動順序
 1. **啟動後端 API 引擎**：執行 `Scheduler.Api`（以偵錯或發佈後的 `Scheduler.Api.exe` 執行），程式常駐於系統通知區圖示。以 `dotnet run --project Scheduler.Api\Scheduler.Api.csproj` 啟動時為 Development 環境，可開啟 `http://localhost:5196/swagger` 檢視 API 文件；直接執行 `Scheduler.Api.exe`（Production 環境）不提供 Swagger。
 2. **啟動前端 WPF 桌面端**：執行 `Scheduler.Ui`（可先確認 `Scheduler.Ui/appsettings.json` 中之 `SchedulerApi:BaseUrl`），主畫面自動檢查 API 連線與清單狀態。
-3. **註冊 Windows 開機常駐（選用）**：以系統管理員身分執行 `.\scripts\register-startup-task.ps1 -ExePath "<Scheduler.Api.exe 路徑>"`。
+3. **註冊登入自動啟動（選用）**：UI「系統 ▾」→「自動啟動管理」→「註冊自動啟動」（登入時啟動＋每 5 分鐘檢查，工作名稱 `QuartzTaskSchedulerApi_<實例資料夾名稱>`）。也可以系統管理員身分執行 `.\scripts\register-startup-task.ps1 -ExePath "<Scheduler.Api.exe 路徑>"`。
 
 ---
 

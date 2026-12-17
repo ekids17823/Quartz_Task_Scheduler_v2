@@ -10,6 +10,27 @@ namespace Scheduler.Tests;
 public sealed class OutputAndFileLoggerTests
 {
     [Fact]
+    public void TotalLimitIncludesGrowthBeforeNextRollover()
+    {
+        var root = Directory.CreateTempSubdirectory("QuartzLogLimit-");
+        try
+        {
+            var logs = root.CreateSubdirectory("logs/schedules");
+            var prior = Path.Combine(logs.FullName, "schedule-execution-20250101.log");
+            File.WriteAllText(prior, new string('x', 900));
+            using (var provider = new ScheduleExecutionFileLoggerProvider(
+                new ConfigurationBuilder().Build(), root.FullName, maxFileBytesOverride: 800, maxTotalBytesOverride: 1024))
+            {
+                provider.CreateLogger("Scheduler.Api.LimitTest").LogInformation("New entry {Data}", new string('y', 300));
+            }
+            var files = logs.GetFiles("*.log");
+            Assert.True(files.Sum(f => f.Length) <= 1024);
+            Assert.Contains("New entry", File.ReadAllText(Assert.Single(files).FullName));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
     public void b1d_ExactCapacityDoesNotReportTruncation()
     {
         var buffer = new TailOutputBuffer(1);

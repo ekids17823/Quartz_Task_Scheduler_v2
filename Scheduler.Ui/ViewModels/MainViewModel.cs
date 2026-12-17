@@ -22,6 +22,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     private static readonly TimeSpan HealthCheckTimeout = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan JobsRefreshTimeout = TimeSpan.FromSeconds(10);
     private readonly SchedulerApiService _apiService;
+    private readonly UiSettingsStore _settingsStore;
     private readonly ConnectionDiagnosticsLog _connectionLog;
     private readonly ConnectionStateTracker _connectionState = new(OfflineFailureThreshold);
     private static readonly JsonSerializerOptions ExportJsonOptions = new()
@@ -37,6 +38,10 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     public event Action<IReadOnlyList<JobItemViewModel>>? RestoreMultiSelectionRequested;
     public event Action<JobItemViewModel>? RevealJobRequested;
+    public event Action? ManageConnectionsRequested;
+
+    private TimelineWindow? _timelineWindow;
+    internal TimelineWindow? ActiveTimelineWindow => _timelineWindow;
 
     private (string Group, string Name)? _pendingRevealTarget;
 
@@ -108,11 +113,31 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     internal TimeSpan ApiLaunchTimeout { get; set; } = TimeSpan.FromSeconds(30);
     internal Func<string, bool>? LaunchApiHandler { get; set; }
+    internal Func<string, bool>? ConfirmExePathHandler { get; set; }
+    internal Func<string?>? BrowseExeFileHandler { get; set; }
     private bool _disposed;
+    private bool _isExePathConfirmed;
+    private bool _allowUiLaunch = true;
+    private bool _prefilledLocalExeAttempted;
     private CancellationTokenSource? _apiLaunchCts;
 
+    internal bool AllowUiLaunch
+    {
+        get => _allowUiLaunch;
+        set
+        {
+            if (_allowUiLaunch == value) return;
+            _allowUiLaunch = value;
+            OnPropertyChanged(nameof(CanShowStartApiButton));
+            StartLocalApiCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    internal bool IsExePathConfirmed => _isExePathConfirmed;
+
     public bool CanShowStartApiButton =>
-        _apiService.IsDefaultConnection && _apiService.IsLocalApi
+        (LocalApiUrlHelper.IsLoopbackAddress(_apiService.BaseUrl) || (_apiService.IsDefaultConnection && _apiService.IsLocalApi))
+        && AllowUiLaunch
         && !string.IsNullOrWhiteSpace(LocalApiExePath)
         && (string.Equals(ConnectionVisualState, "Disconnected", StringComparison.Ordinal) || IsStartingApi);
 
@@ -134,16 +159,21 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     public SchedulerApiService ApiService => _apiService;
 
-    public MainViewModel() : this(null)
+    public MainViewModel() : this(null, null)
     {
     }
 
-    public MainViewModel(SchedulerApiService? apiService = null)
+    public MainViewModel(SchedulerApiService? apiService = null) : this(apiService, null)
+    {
+    }
+
+    internal MainViewModel(SchedulerApiService? apiService, UiSettingsStore? settingsStore)
     {
         _apiService = apiService ?? new SchedulerApiService();
+        _settingsStore = settingsStore ?? UiSettingsStore.Default;
         _connectionLog = new ConnectionDiagnosticsLog();
         ApiHostName = _apiService.BaseUrl;
-        _localApiExePath = LocalApiLauncher.ResolveApiExePath();
+        ReloadLocalApiSettings();
 
         JobsView = CollectionViewSource.GetDefaultView(Jobs);
         JobsView.Filter = FilterJob;
@@ -312,15 +342,146 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         ApiStatusText = update.StatusText;
         LastUpdatedText = update.LastUpdatedText;
 
-        if (update.IsConnected && IsStartingApi)
+        if (update.IsConnected)
         {
-            _apiLaunchCts?.Cancel();
-            IsStartingApi = false;
-            if (string.Equals(StatusBarMessage, "API 未在 30 秒內回應", StringComparison.Ordinal))
+            if (IsStartingApi)
             {
-                StatusBarMessage = string.Empty;
+                _apiLaunchCts?.Cancel();
+                IsStartingApi = false;
+                if (string.Equals(StatusBarMessage, "API 未在 30 秒內回應", StringComparison.Ordinal))
+                {
+                    StatusBarMessage = string.Empty;
+                }
+            }
+
+            if (!_prefilledLocalExeAttempted && LocalApiUrlHelper.IsLoopbackAddress(_apiService.BaseUrl))
+            {
+                _prefilledLocalExeAttempted = true;
+                _ = PrefillLoopbackExecutablePathAsync();
             }
         }
+    }
+
+    internal void ReloadLocalApiSettings()
+    {
+        var normalizedUrl = ConnectionWindows.Normalize(_apiService.BaseUrl) ?? _apiService.BaseUrl;
+        var saved = _settingsStore.Load().Connections.Find(c => c.Url == normalizedUrl);
+        AllowUiLaunch = saved?.CanLaunchFromUi ?? true;
+
+        // 4 級優先順序：1. 已確認路徑 -> 2. 已保存(含預填)路徑 -> 3. 預設位置/開發輸出(僅預設連線) -> 4. 未設定
+        if (saved != null && !string.IsNullOrWhiteSpace(saved.LocalApiExePath))
+        {
+            LocalApiExePath = saved.LocalApiExePath;
+            _isExePathConfirmed = saved.IsExePathConfirmed;
+            return;
+        }
+
+        if (_apiService.IsDefaultConnection)
+        {
+            LocalApiExePath = LocalApiLauncher.ResolveApiExePath();
+            _isExePathConfirmed = !string.IsNullOrWhiteSpace(LocalApiExePath);
+            return;
+        }
+
+        LocalApiExePath = null;
+        _isExePathConfirmed = false;
+    }
+
+    private async Task PrefillLoopbackExecutablePathAsync()
+    {
+        if (_disposed || !LocalApiUrlHelper.IsLoopbackAddress(_apiService.BaseUrl))
+        {
+            return;
+        }
+
+        try
+        {
+            var status = await _apiService.GetSystemStatusAsync();
+            if (_disposed || string.IsNullOrWhiteSpace(status.ExecutablePath))
+            {
+                return;
+            }
+
+            var exePath = status.ExecutablePath.Trim();
+            var normalizedUrl = ConnectionWindows.Normalize(_apiService.BaseUrl);
+            if (normalizedUrl != null)
+            {
+                bool hasExistingInStore = _settingsStore.Load().Connections.Any(c => c.Url == normalizedUrl);
+                if (hasExistingInStore)
+                {
+                    _settingsStore.Update(data =>
+                    {
+                        var idx = data.Connections.FindIndex(c => c.Url == normalizedUrl);
+                        if (idx >= 0 && string.IsNullOrWhiteSpace(data.Connections[idx].LocalApiExePath))
+                        {
+                            data.Connections[idx] = data.Connections[idx] with
+                            {
+                                LocalApiExePath = exePath,
+                                IsExePathConfirmed = false
+                            };
+                        }
+                    });
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(LocalApiExePath))
+            {
+                LocalApiExePath = exePath;
+                _isExePathConfirmed = false;
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private void SaveConfirmedExePathToStore(string exePath)
+    {
+        var normalizedUrl = ConnectionWindows.Normalize(_apiService.BaseUrl);
+        if (normalizedUrl == null) return;
+        _settingsStore.Update(data =>
+        {
+            var idx = data.Connections.FindIndex(c => c.Url == normalizedUrl);
+            if (idx >= 0)
+            {
+                data.Connections[idx] = data.Connections[idx] with
+                {
+                    LocalApiExePath = exePath,
+                    IsExePathConfirmed = true
+                };
+            }
+        });
+    }
+
+    private string? PromptBrowseApiExe()
+    {
+        if (BrowseExeFileHandler != null)
+        {
+            return BrowseExeFileHandler();
+        }
+
+        var dialog = new OpenFileDialog
+        {
+            Title = "選取本機 Scheduler.Api.exe",
+            Filter = "Scheduler.Api.exe|Scheduler.Api.exe|執行檔 (*.exe)|*.exe",
+            CheckFileExists = true
+        };
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
+    }
+
+    private bool ConfirmExePathWithUser(string exePath, string actionLabel)
+    {
+        if (ConfirmExePathHandler != null)
+        {
+            return ConfirmExePathHandler(exePath);
+        }
+
+        var result = System.Windows.MessageBox.Show(
+            $"確定要{actionLabel}以下本機 API 執行檔嗎？{Environment.NewLine}{Environment.NewLine}{exePath}",
+            "確認本機 API 執行檔路徑",
+            System.Windows.MessageBoxButton.YesNo,
+            System.Windows.MessageBoxImage.Question);
+        return result == System.Windows.MessageBoxResult.Yes;
     }
 
     private bool CanStartLocalApi() => !IsStartingApi && CanShowStartApiButton;
@@ -331,6 +492,44 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (string.IsNullOrWhiteSpace(LocalApiExePath) || IsStartingApi)
         {
             return;
+        }
+
+        var targetExePath = LocalApiExePath;
+        if (LaunchApiHandler == null)
+        {
+            if (!System.IO.File.Exists(targetExePath))
+            {
+                var picked = PromptBrowseApiExe();
+                if (string.IsNullOrWhiteSpace(picked) || !System.IO.File.Exists(picked))
+                {
+                    StatusBarMessage = "已取消啟動（找不到本機 API 執行檔）。";
+                    return;
+                }
+
+                targetExePath = picked;
+                LocalApiExePath = picked;
+                _isExePathConfirmed = true;
+                SaveConfirmedExePathToStore(picked);
+            }
+            else if (!_isExePathConfirmed)
+            {
+                if (!ConfirmExePathWithUser(targetExePath, "啟動"))
+                {
+                    return;
+                }
+
+                _isExePathConfirmed = true;
+                SaveConfirmedExePathToStore(targetExePath);
+            }
+        }
+        else if (!_isExePathConfirmed && ConfirmExePathHandler != null)
+        {
+            if (!ConfirmExePathHandler(targetExePath))
+            {
+                return;
+            }
+            _isExePathConfirmed = true;
+            SaveConfirmedExePathToStore(targetExePath);
         }
 
         _apiLaunchCts?.Cancel();
@@ -345,7 +544,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         try
         {
             var launcher = LaunchApiHandler ?? LocalApiLauncher.StartApiProcess;
-            if (!launcher(LocalApiExePath))
+            if (!launcher(targetExePath))
             {
                 StatusBarMessage = "無法啟動本機 API 執行檔。";
                 return;
@@ -743,6 +942,12 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        if (_timelineWindow != null)
+        {
+            var timeline = _timelineWindow;
+            _timelineWindow = null;
+            timeline.Close();
+        }
         _apiLaunchCts?.Cancel();
         _apiLaunchCts?.Dispose();
         _refreshTimer.Stop();
@@ -1442,16 +1647,34 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     [RelayCommand]
     private void OpenTimeline()
     {
+        if (_timelineWindow is { IsLoaded: true })
+        {
+            if (_timelineWindow.WindowState == System.Windows.WindowState.Minimized)
+            {
+                _timelineWindow.WindowState = System.Windows.WindowState.Normal;
+            }
+            _timelineWindow.Activate();
+            return;
+        }
+
         var groups = Jobs
             .Select(j => j.JobGroup)
             .Where(g => !string.IsNullOrWhiteSpace(g));
         var vm = new TimelineViewModel(_apiService, groups, OpenJobDetailsAsync);
-        var window = new TimelineWindow(vm);
-        if (_apiService.Owner is System.Windows.Window owner && owner != window)
+        var window = new TimelineWindow(vm, _settingsStore);
+        if (_apiService.Owner is System.Windows.Window owner && owner != window && owner.IsLoaded)
         {
             window.Owner = owner;
         }
-        window.ShowDialog();
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_timelineWindow, window))
+            {
+                _timelineWindow = null;
+            }
+        };
+        _timelineWindow = window;
+        window.Show();
     }
 
     private async Task<bool> OpenJobDetailsAsync(string group, string name)
@@ -1500,15 +1723,27 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     }
 
     [RelayCommand]
-    private void OpenSystemStatus()
+    private void OpenSystemStatus() => OpenSystemStatusCore(focusStartupSection: false);
+
+    [RelayCommand]
+    private void OpenStartupManagement() => OpenSystemStatusCore(focusStartupSection: true);
+
+    [RelayCommand]
+    private void ManageConnections() => ManageConnectionsRequested?.Invoke();
+
+    private void OpenSystemStatusCore(bool focusStartupSection)
     {
-        var vm = new SystemStatusViewModel(_apiService);
-        var window = new SystemStatusWindow(vm);
-        if (_apiService.Owner is System.Windows.Window owner && owner != window)
+        var vm = new SystemStatusViewModel(_apiService, null, null, _settingsStore);
+        var window = new SystemStatusWindow(vm, _settingsStore)
+        {
+            FocusStartupOnLoad = focusStartupSection
+        };
+        if (_apiService.Owner is System.Windows.Window owner && owner != window && owner.IsLoaded)
         {
             window.Owner = owner;
         }
         window.ShowDialog();
+        ReloadLocalApiSettings();
     }
 
     public static List<JobItemViewModel> FilterJobsInGroupSubtree(IEnumerable<JobItemViewModel> jobs, string? groupPath)
@@ -1732,13 +1967,15 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             Title = "重新命名群組",
             Width = 420,
-            Height = 210,
+            Height = 220,
             WindowStartupLocation = System.Windows.WindowStartupLocation.CenterOwner,
             ResizeMode = System.Windows.ResizeMode.NoResize,
             ShowInTaskbar = false
         };
+        prompt.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "PanelBrush");
+        prompt.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "TextFillColorPrimaryBrush");
 
-        var grid = new System.Windows.Controls.Grid { Margin = new System.Windows.Thickness(18) };
+        var grid = new System.Windows.Controls.Grid { Margin = new System.Windows.Thickness(20) };
         grid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = System.Windows.GridLength.Auto });
         grid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = System.Windows.GridLength.Auto });
         grid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = new System.Windows.GridLength(1, System.Windows.GridUnitType.Star) });

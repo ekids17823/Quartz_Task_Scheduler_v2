@@ -16,12 +16,32 @@ public partial class LogDetail : UserControl
         nameof(StdOut), typeof(string), typeof(LogDetail), new PropertyMetadata("", OutputChanged));
     public static readonly DependencyProperty StdErrProperty = DependencyProperty.Register(
         nameof(StdErr), typeof(string), typeof(LogDetail), new PropertyMetadata("", OutputChanged));
+    public static readonly DependencyProperty OutputErrorMessageProperty = DependencyProperty.Register(
+        nameof(OutputErrorMessage), typeof(string), typeof(LogDetail), new PropertyMetadata("", OutputErrorChanged));
+    public static readonly DependencyProperty RetryOutputCommandProperty = DependencyProperty.Register(
+        nameof(RetryOutputCommand), typeof(System.Windows.Input.ICommand), typeof(LogDetail), new PropertyMetadata(null));
 
     public string StdOut { get => (string)GetValue(StdOutProperty); set => SetValue(StdOutProperty, value); }
     public string StdErr { get => (string)GetValue(StdErrProperty); set => SetValue(StdErrProperty, value); }
+    public string OutputErrorMessage { get => (string)GetValue(OutputErrorMessageProperty); set => SetValue(OutputErrorMessageProperty, value); }
+    public System.Windows.Input.ICommand? RetryOutputCommand
+    {
+        get => (System.Windows.Input.ICommand?)GetValue(RetryOutputCommandProperty);
+        set => SetValue(RetryOutputCommandProperty, value);
+    }
 
     public event RoutedEventHandler? CopyRequested;
+    public event RoutedEventHandler? RetryOutputRequested;
     private void Copy_Click(object sender, RoutedEventArgs e) => CopyRequested?.Invoke(this, e);
+    private void RetryOutput_Click(object sender, RoutedEventArgs e) => RetryOutputRequested?.Invoke(this, e);
+
+    private static void OutputErrorChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
+    {
+        var view = (LogDetail)sender;
+        var msg = e.NewValue as string ?? string.Empty;
+        view.OutputErrorText.Text = msg;
+        view.OutputErrorBanner.Visibility = string.IsNullOrWhiteSpace(msg) ? Visibility.Collapsed : Visibility.Visible;
+    }
 
     private static void OutputChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
     {

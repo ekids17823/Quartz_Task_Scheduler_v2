@@ -9,6 +9,17 @@
                        Command="{Binding DataContext.CopySelectedLogDetailCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
             <TextBlock x:Name="Summary" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"/>
         </DockPanel>
+        <TextBlock x:Name="DescriptionText" DockPanel.Dock="Top" Text="{Binding Description}" TextWrapping="Wrap" MaxHeight="44" TextTrimming="CharacterEllipsis" ToolTip="{Binding Description}" Margin="0,4,0,6"/>
+        <Border x:Name="OutputErrorBanner" DockPanel.Dock="Top" Visibility="Collapsed"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource ErrorTextBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4" Margin="0,0,0,6">
+            <DockPanel>
+                <ui:Button x:Name="RetryOutputButton" DockPanel.Dock="Right" Content="重新載入" Padding="8,2" MinHeight="24"
+                           Click="RetryOutput_Click" Command="{Binding RetryOutputCommand, ElementName=Root}"/>
+                <TextBlock x:Name="OutputErrorText" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0"
+                           Foreground="{DynamicResource ErrorTextBrush}" FontSize="12"/>
+            </DockPanel>
+        </Border>
         <ScrollViewer x:Name="OutputScroll" VerticalScrollBarVisibility="Auto">
             <Grid>
                 <Grid.RowDefinitions>
@@ -21,12 +32,11 @@
                     <TextBox x:Name="StdErrBox" Text="{Binding StdErr, ElementName=Root, Mode=OneWay}"
                              IsReadOnly="True" FontFamily="Consolas" TextWrapping="Wrap"/>
                 </StackPanel>
-                <StackPanel Grid.Row="1">
-                    <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Margin="0,4,0,8"/>
-                    <StackPanel Visibility="{Binding ErrorMessageVisibility, FallbackValue=Collapsed}">
-                        <TextBlock Text="[詳細系統日誌 / 原生錯誤內容]" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                        <TextBlock Text="{Binding Original.ErrorMessage}" TextWrapping="Wrap" Margin="0,0,0,8" FontFamily="Consolas" Foreground="{DynamicResource ErrorTextBrush}"/>
-                    </StackPanel>
+                <StackPanel Grid.Row="1" Visibility="{Binding ErrorMessageVisibility, FallbackValue=Collapsed}">
+                    <TextBlock Text="[詳細系統日誌 / 原生錯誤內容]" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                    <TextBox x:Name="NativeErrorBox" Text="{Binding Original.ErrorMessage, Mode=OneWay}"
+                             IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0"
+                             TextWrapping="Wrap" Margin="0,0,0,8" FontFamily="Consolas" Foreground="{DynamicResource ErrorTextBrush}"/>
                 </StackPanel>
                 <StackPanel x:Name="StandardOutput" Grid.Row="0" Margin="0,4,0,8" Visibility="Collapsed">
                     <TextBlock Text="[標準輸出 (StdOut)]" FontWeight="SemiBold" Margin="0,0,0,4"/>

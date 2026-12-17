@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Xml.Linq;
+using Scheduler.Core.Helpers;
 
 namespace Scheduler.Ui.Services;
 
@@ -14,7 +15,8 @@ public sealed record StartupTaskQueryResult(
     bool IsPathMismatch,
     string? ErrorMessage = null,
     string? TaskName = null,
-    bool IsLegacy = false);
+    bool IsLegacy = false,
+    bool IsNameConflict = false);
 
 public sealed record StartupTaskScriptResult(
     bool Launched,
@@ -33,14 +35,14 @@ public interface IStartupTaskService
 /// </summary>
 public sealed class StartupTaskManager : IStartupTaskService
 {
-    internal const string LegacyTaskName = "QuartzTaskSchedulerApi";
-    private const int TaskNameLimit = 200;
+    internal const string LegacyTaskName = StartupTaskNameHelper.LegacyTaskName;
     public const string RegisterScriptFileName = "register-startup-task.ps1";
     public const string UnregisterScriptFileName = "unregister-startup-task.ps1";
 
     private readonly string _uiBaseDirectory;
     private readonly Func<string, string?> _queryTaskXml;
     private readonly Func<IReadOnlyList<string>, string, Task<StartupTaskScriptResult>> _runScript;
+    private readonly Func<string, bool> _fileExists;
 
     public StartupTaskManager(string? uiBaseDirectory = null)
         : this(uiBaseDirectory, ReadTaskXml, RunElevatedPowerShellAsync)
@@ -48,28 +50,20 @@ public sealed class StartupTaskManager : IStartupTaskService
     }
 
     internal StartupTaskManager(string? uiBaseDirectory, Func<string, string?> queryTaskXml,
-        Func<IReadOnlyList<string>, string, Task<StartupTaskScriptResult>> runScript)
+        Func<IReadOnlyList<string>, string, Task<StartupTaskScriptResult>> runScript,
+        Func<string, bool>? fileExists = null)
     {
         _uiBaseDirectory = string.IsNullOrWhiteSpace(uiBaseDirectory) ? AppContext.BaseDirectory : uiBaseDirectory;
         _queryTaskXml = queryTaskXml;
         _runScript = runScript;
+        _fileExists = fileExists ?? File.Exists;
     }
 
     internal static string BuildTaskName(string apiExePath) =>
-        FormatTaskName(Path.GetFileName(Path.GetDirectoryName(apiExePath)) ?? string.Empty);
+        StartupTaskNameHelper.BuildTaskName(apiExePath);
 
-    internal static string FormatTaskName(string directory)
-    {
-        var sanitized = string.Concat(directory.Select(c =>
-            char.IsWhiteSpace(c) || @"\/:*?""<>|".Contains(c) ? '_' : c));
-        int length = Math.Min(sanitized.Length, TaskNameLimit - LegacyTaskName.Length - 1);
-        if (length > 0 && char.IsHighSurrogate(sanitized[length - 1]))
-        {
-            length--;
-        }
-
-        return $"{LegacyTaskName}_{sanitized[..length]}";
-    }
+    internal static string FormatTaskName(string directory) =>
+        StartupTaskNameHelper.FormatLegacyTaskName(directory);
 
     public StartupTaskQueryResult QueryStatus(string? currentApiExePath)
     {
@@ -84,13 +78,24 @@ public sealed class StartupTaskManager : IStartupTaskService
             var currentXml = _queryTaskXml(taskName);
             if (!string.IsNullOrWhiteSpace(currentXml))
             {
-                return ParseTaskXml(currentXml, currentApiExePath) with { TaskName = taskName };
+                var current = ParseTaskXml(currentXml, currentApiExePath) with { TaskName = taskName };
+                // 名稱不含雜湊：同名工作指向另一個仍存在的 API 執行檔，代表被其他實例使用（撞名），不可覆蓋；
+                // 原執行檔已不存在（搬移或升級）則視為本實例的舊設定，可更新。
+                bool conflict = current.IsRegistered && current.IsPathMismatch
+                    && !string.IsNullOrWhiteSpace(current.RegisteredExePath)
+                    && _fileExists(current.RegisteredExePath);
+                return current with { IsNameConflict = conflict };
             }
 
-            var legacy = ParseTaskXml(_queryTaskXml(LegacyTaskName) ?? string.Empty, currentApiExePath);
-            if (legacy.IsRegistered && !string.IsNullOrWhiteSpace(legacy.RegisteredExePath) && !legacy.IsPathMismatch)
+            // 僅當舊版工作名稱確實指向目前 API 執行檔時，才視為本實例的舊排程（可遷移）；
+            // 若舊排程屬於其他目錄的 API（路徑不符），則忽略以免誤判為「更新自動啟動」並覆蓋其他實例。
+            foreach (var candidate in StartupTaskNameHelper.GetLegacyCandidateTaskNames(currentApiExePath))
             {
-                return legacy with { TaskName = LegacyTaskName, IsLegacy = true };
+                var legacy = ParseTaskXml(_queryTaskXml(candidate) ?? string.Empty, currentApiExePath);
+                if (legacy.IsRegistered && !string.IsNullOrWhiteSpace(legacy.RegisteredExePath) && !legacy.IsPathMismatch)
+                {
+                    return legacy with { TaskName = candidate, IsLegacy = true };
+                }
             }
 
             return new StartupTaskQueryResult(false, string.Empty, false, TaskName: taskName);
@@ -161,10 +166,26 @@ public sealed class StartupTaskManager : IStartupTaskService
 
     public Task<StartupTaskScriptResult> RegisterOrUpdateAsync(string apiExePath)
     {
-        var args = new List<string> { "-ExePath", apiExePath, "-TaskName", BuildTaskName(apiExePath) };
-        if (QueryStatus(apiExePath).IsLegacy)
+        var taskName = BuildTaskName(apiExePath);
+        var args = new List<string> { "-ExePath", apiExePath, "-TaskName", taskName };
+        var status = QueryStatus(apiExePath);
+        if (status.IsNameConflict)
         {
-            args.Add("-MigrateLegacy");
+            return Task.FromResult(new StartupTaskScriptResult(false, null,
+                BuildNameConflictMessage(taskName, status.RegisteredExePath)));
+        }
+
+        if (status.IsLegacy && !string.IsNullOrWhiteSpace(status.TaskName))
+        {
+            if (string.Equals(status.TaskName, LegacyTaskName, StringComparison.OrdinalIgnoreCase))
+            {
+                args.Add("-MigrateLegacy");
+            }
+            else
+            {
+                args.Add("-MigrateLegacyTaskName");
+                args.Add(status.TaskName);
+            }
         }
 
         return RunScript(RegisterScriptFileName, args, "註冊自動啟動");
@@ -173,6 +194,12 @@ public sealed class StartupTaskManager : IStartupTaskService
     public Task<StartupTaskScriptResult> UnregisterAsync(string apiExePath)
     {
         var task = QueryStatus(apiExePath);
+        if (task.IsNameConflict)
+        {
+            return Task.FromResult(new StartupTaskScriptResult(false, null,
+                $"工作「{task.TaskName}」屬於另一個實例（{task.RegisteredExePath}），未移除。"));
+        }
+
         var args = new List<string> { "-TaskName", task.TaskName ?? BuildTaskName(apiExePath) };
         if (task.IsLegacy)
         {
@@ -183,16 +210,82 @@ public sealed class StartupTaskManager : IStartupTaskService
         return RunScript(UnregisterScriptFileName, args, "移除自動啟動");
     }
 
-    private Task<StartupTaskScriptResult> RunScript(string fileName, IReadOnlyList<string> arguments, string actionLabel)
+    internal static string BuildNameConflictMessage(string taskName, string otherExePath) =>
+        $"工作名稱「{taskName}」已被另一個實例使用：{otherExePath}。請將此 API 的實例資料夾改成不同名稱後再註冊。";
+
+    private async Task<StartupTaskScriptResult> RunScript(string fileName, IReadOnlyList<string> arguments, string actionLabel)
     {
         var scriptPath = GetScriptPath(fileName);
         if (!File.Exists(scriptPath))
         {
-            return Task.FromResult(new StartupTaskScriptResult(false, null, $"找不到腳本：{scriptPath}"));
+            return new StartupTaskScriptResult(false, null, $"找不到腳本：{scriptPath}");
         }
 
-        return _runScript(new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath }
-            .Concat(arguments).ToArray(), actionLabel);
+        // PowerShell 以隱藏視窗執行，腳本把結果寫入此檔，再由 UI 顯示於狀態列。
+        var resultPath = Path.Combine(Path.GetTempPath(), $"QuartzStartupTask_{Guid.NewGuid():N}.txt");
+        try
+        {
+            var result = await _runScript(new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath }
+                .Concat(arguments).Concat(new[] { "-ResultPath", resultPath }).ToArray(), actionLabel);
+            return WithScriptOutput(result, ReadResultFile(resultPath), actionLabel);
+        }
+        finally
+        {
+            try { File.Delete(resultPath); } catch { }
+        }
+    }
+
+    private static string ReadResultFile(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return string.Empty;
+            var lines = File.ReadAllLines(path)
+                .Select(line => line.Trim())
+                .Where(line => line.Length > 0);
+            return string.Join("；", lines);
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
+
+    internal static StartupTaskScriptResult WithScriptOutput(StartupTaskScriptResult result, string scriptOutput, string actionLabel)
+    {
+        if (!result.Launched || string.IsNullOrWhiteSpace(scriptOutput))
+        {
+            return result;
+        }
+
+        return result with
+        {
+            Message = result.ExitCode == 0
+                ? $"{actionLabel}成功：{scriptOutput}"
+                : $"{actionLabel}失敗（結束代碼 {result.ExitCode}）：{scriptOutput}"
+        };
+    }
+
+    /// <summary>
+    /// 以系統管理員權限、隱藏視窗啟動 Windows PowerShell（仍會出現 UAC 確認）。
+    /// </summary>
+    internal static ProcessStartInfo BuildElevatedStartInfo(IReadOnlyList<string> arguments)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = "powershell.exe",
+            UseShellExecute = true,
+            Verb = "runas",
+            WindowStyle = ProcessWindowStyle.Hidden
+        };
+        psi.ArgumentList.Add("-WindowStyle");
+        psi.ArgumentList.Add("Hidden");
+        foreach (var argument in arguments)
+        {
+            psi.ArgumentList.Add(argument);
+        }
+
+        return psi;
     }
 
     public string GetScriptPath(string scriptFileName)
@@ -204,17 +297,7 @@ public sealed class StartupTaskManager : IStartupTaskService
     {
         try
         {
-            var psi = new ProcessStartInfo
-            {
-                FileName = "powershell.exe",
-                UseShellExecute = true,
-                Verb = "runas"
-            };
-            foreach (var argument in arguments)
-            {
-                psi.ArgumentList.Add(argument);
-            }
-
+            var psi = BuildElevatedStartInfo(arguments);
             using var process = Process.Start(psi);
             if (process == null)
             {

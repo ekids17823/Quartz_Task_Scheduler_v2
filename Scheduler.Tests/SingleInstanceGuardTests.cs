@@ -87,7 +87,11 @@ public sealed class SingleInstanceGuardTests
 
         var content = File.ReadAllText(registerScript);
         Assert.Contains("Register-ScheduledTask", content);
-        Assert.Contains("-AtLogOn", content);
+        Assert.Contains("New-ScheduledTaskTrigger -AtLogOn -User $UserId", content);
+        Assert.Contains("-Trigger @($triggerLogon, $triggerKeepAlive)", content);
+        Assert.Contains("-Once", content);
+        Assert.Contains("-RepetitionInterval (New-TimeSpan -Minutes 5)", content);
+        Assert.Contains("-StartWhenAvailable", content);
         Assert.Contains("-MultipleInstances IgnoreNew", content);
         Assert.Contains("-ExecutionTimeLimit ([TimeSpan]::Zero)", content);
         Assert.Contains("-LogonType Interactive", content);

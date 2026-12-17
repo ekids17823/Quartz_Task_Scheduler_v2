@@ -390,17 +390,23 @@ public class SchedulerApiService : IDisposable
             ?? throw new HttpRequestException();
     }
 
+    public async Task<JobLogOutputDto> GetJobLogOutputStrictAsync(string group, string name, long logId)
+    {
+        using var response = await _httpClient.GetAsync($"{BuildJobPath(group, name)}/logs/{logId}/output");
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return new JobLogOutputDto();
+        }
+
+        await EnsureSuccessAsync(response);
+        return await response.Content.ReadFromJsonAsync<JobLogOutputDto>() ?? new JobLogOutputDto();
+    }
+
     public async Task<JobLogOutputDto?> GetJobLogOutputAsync(string group, string name, long logId)
     {
         try
         {
-            using var response = await _httpClient.GetAsync($"{BuildJobPath(group, name)}/logs/{logId}/output");
-            if (!response.IsSuccessStatusCode)
-            {
-                return null;
-            }
-
-            return await response.Content.ReadFromJsonAsync<JobLogOutputDto>();
+            return await GetJobLogOutputStrictAsync(group, name, logId);
         }
         catch
         {
@@ -408,9 +414,25 @@ public class SchedulerApiService : IDisposable
         }
     }
 
-    public async Task<List<AuditLogEntry>> GetAuditLogsAsync()
+    public async Task<List<AuditLogEntry>> GetAuditLogsAsync(DateTime? fromUtc = null, DateTime? toUtc = null)
     {
-        return await _httpClient.GetFromJsonAsync<List<AuditLogEntry>>("api/jobs/auditlogs") ?? throw new HttpRequestException();
+        var queryParts = new List<string>();
+        if (fromUtc.HasValue)
+        {
+            queryParts.Add($"from={Uri.EscapeDataString(fromUtc.Value.ToUniversalTime().ToString("O"))}");
+        }
+
+        if (toUtc.HasValue)
+        {
+            queryParts.Add($"to={Uri.EscapeDataString(toUtc.Value.ToUniversalTime().ToString("O"))}");
+        }
+
+        string path = queryParts.Count > 0
+            ? "api/jobs/auditlogs?" + string.Join("&", queryParts)
+            : "api/jobs/auditlogs";
+        using var response = await _httpClient.GetAsync(path);
+        await EnsureSuccessAsync(response);
+        return await response.Content.ReadFromJsonAsync<List<AuditLogEntry>>() ?? new List<AuditLogEntry>();
     }
 
     public async Task<UpcomingScheduleResponse> GetUpcomingScheduleAsync(int hours = 24, CancellationToken cancellationToken = default)
@@ -444,8 +466,16 @@ public class SchedulerApiService : IDisposable
                 && Core.Constants.InstanceColors.Palette.ContainsKey(status.AccentColor ?? "")
                 ? new InstanceInfo(status.InstanceId, status.DisplayName, status.AccentColor!, status.EffectiveDisplayName)
                 : null);
+        if (!string.IsNullOrWhiteSpace(status.ExecutablePath) && LocalApiUrlHelper.IsLoopbackAddress(BaseUrl))
+        {
+            ReportedExecutablePath = status.ExecutablePath.Trim();
+            ReportedExecutablePathChanged?.Invoke(ReportedExecutablePath);
+        }
         return status;
     }
+
+    internal string? ReportedExecutablePath { get; private set; }
+    internal event Action<string>? ReportedExecutablePathChanged;
 
     public async Task BackupDatabaseAsync(CancellationToken cancellationToken = default)
     {

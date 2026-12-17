@@ -10,7 +10,7 @@ public sealed class MainFilterTests
     [Fact]
     public async Task F2_SearchFilter_MatchesNameGroupDescriptionFileNameAndArguments_CaseInsensitive()
     {
-        await using var vm = new MainViewModel(new SchedulerApiService());
+        await using var vm = SnapshotTestHost.CreateViewModel();
         vm.ApplyJobsSnapshot(BuildSampleJobs());
 
         Assert.Equal(5, vm.JobsView.Cast<object>().Count());
@@ -46,7 +46,7 @@ public sealed class MainFilterTests
     [Fact]
     public async Task F2_StatusFilter_CoversAllSixOptions_AndCombinesWithSearch()
     {
-        await using var vm = new MainViewModel(new SchedulerApiService());
+        await using var vm = SnapshotTestHost.CreateViewModel();
         vm.ApplyJobsSnapshot(BuildSampleJobs());
 
         vm.SelectedStatusFilter = "就緒";
@@ -77,7 +77,7 @@ public sealed class MainFilterTests
     [Fact]
     public async Task F2_RefreshUpdateFromInfo_PreservesSelectionWhenStillVisible_ClearsWhenHidden()
     {
-        await using var vm = new MainViewModel(new SchedulerApiService());
+        await using var vm = SnapshotTestHost.CreateViewModel();
         var snapshot1 = BuildSampleJobs();
         vm.ApplyJobsSnapshot(snapshot1);
 
