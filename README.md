@@ -1,6 +1,6 @@
 # Quartz Task Scheduler v2
 
-文件版本：2026-12-12
+文件版本：2026-12-18
 
 一個整合 **ASP.NET Core API + Quartz.NET 3.16.1 + SQLite WAL 持久化** 與 **WPF (Fluent UI) 桌面管理端** 的 Windows 排程管理系統，適合需要完整執行歷程與輸出留存、錯過補跑時間窗與失敗重試、Windows 工作排程器匯入，以及穩定長期常駐執行的環境。
 
@@ -108,6 +108,8 @@ dotnet test QuartzTaskScheduler.slnx --no-build -v minimal
 ---
 
 ## 交接與維運文件
+
+**2026.12.18** 修正日誌輪替期間的容量控管。雙 API 與發行版負載測試各跑滿四小時。請參閱[四小時耐久測試驗收報告](docs/15_四小時耐久測試驗收報告.md)，查看記憶體趨勢、清理與還原結果，以及磁碟用量估算。
 
 系統完整操作與維護文件位於 `docs/` 目錄下：
 

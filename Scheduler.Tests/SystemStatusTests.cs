@@ -76,7 +76,7 @@ public sealed class SystemStatusTests
     {
         var status = await _client.GetFromJsonAsync<SystemStatusDto>("/api/admin/status");
         Assert.NotNull(status);
-        Assert.StartsWith("2026.12.12", status!.ApiVersion, StringComparison.Ordinal);
+        Assert.StartsWith("2026.12.18", status!.ApiVersion, StringComparison.Ordinal);
         Assert.True(status.ProcessId > 0);
         Assert.True(status.WorkingSetMB > 0);
         Assert.True(File.Exists(status.Database.Path));

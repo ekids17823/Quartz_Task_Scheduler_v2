@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <!-- 統一方案版本號（日期版號，SourceRevisionId 於建置時帶入 git 短碼） -->
-    <Version>2026.12.12</Version>
+    <Version>2026.12.18</Version>
     <IncludeSourceRevisionInInformationalVersion>true</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 

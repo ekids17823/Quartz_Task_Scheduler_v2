@@ -4408,7 +4408,7 @@ public sealed partial class UiWindowConstructionTests
                 try
                 {
                     Assert.EndsWith(" — 系統狀態", win.Title);
-                    Assert.StartsWith("2026.12.12", vm.UiVersion, StringComparison.Ordinal);
+                    Assert.StartsWith("2026.12.18", vm.UiVersion, StringComparison.Ordinal);
                     Assert.Equal("2026.12.11+oldhash", vm.ApiVersion);
                     Assert.Equal(2, vm.SystemJobs.Count);
 

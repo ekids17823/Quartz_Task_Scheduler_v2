@@ -216,9 +216,7 @@ public class DocumentationConsistencyTests
         {
             Assert.True(File.Exists(docPath), $"文件不存在：{docPath}");
             var content = File.ReadAllText(docPath);
-            var version = Path.GetFileName(docPath) is "01_前端使用者操作手冊.md" or "09_版本更新說明.md"
-                ? "2026-12-13" : "2026-12-12";
-            Assert.Contains($"文件版本：{version}", content);
+            Assert.Contains("文件版本：2026-12-18", content);
             Assert.DoesNotContain("注意：", content);
             Assert.DoesNotContain("⚠️", content);
             Assert.DoesNotContain("🚨", content);
